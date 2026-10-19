@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Glasser</string>
+
+    <!-- Sistema de diseño: textos de los componentes -->
+    <string name="state_loading">Cargando</string>
+    <string name="state_in_progress">En curso</string>
+    <string name="state_completed">Completada</string>
+    <string name="state_pending">Pendiente</string>
+    <string name="password_show">Mostrar contraseña</string>
+    <string name="password_hide">Ocultar contraseña</string>
+
+    <!-- Galería del sistema de diseño (verificación visual, no es una pantalla de funcionalidad) -->
+    <string name="gallery_title">Sistema de diseño</string>
+    <string name="gallery_close">Cerrar</string>
+    <string name="gallery_section_typography">Tipografía</string>
+    <string name="gallery_section_buttons">Botones</string>
+    <string name="gallery_section_cards">Tarjetas</string>
+    <string name="gallery_section_chips">Chips</string>
+    <string name="gallery_section_numeric">Campo numérico y stepper</string>
+    <string name="gallery_section_form">Formulario</string>
+    <string name="gallery_section_feedback">Error y progreso</string>
+    <string name="gallery_greeting">Hola, Tomás.</string>
+    <string name="gallery_exercise_title">Press de banca</string>
+    <string name="gallery_card_title">Entrenamiento de hoy</string>
+    <string name="gallery_body">Registrá tus series y seguí tu progreso, también sin conexión.</string>
+    <string name="gallery_caption">Leyenda de apoyo</string>
+    <string name="gallery_rest_time">01:30</string>
+    <string name="gallery_button_primary">iniciar entrenamiento</string>
+    <string name="gallery_button_primary_disabled">completar serie</string>
+    <string name="gallery_button_primary_loading">iniciar sesión</string>
+    <string name="gallery_button_compact">cargar</string>
+    <string name="gallery_button_text">ver detalle</string>
+    <string name="gallery_button_text_accent">finalizar entrenamiento</string>
+    <string name="gallery_icon_close_description">Cerrar</string>
+    <string name="gallery_card_normal">Tarjeta normal</string>
+    <string name="gallery_card_active">Serie en curso</string>
+    <string name="gallery_card_completed">Almuerzo cargado</string>
+    <string name="gallery_card_pending">Cena sin cargar</string>
+    <string name="gallery_card_small">Racha: 4 días</string>
+    <string name="gallery_chip_pending">Pendiente</string>
+    <string name="gallery_chip_loaded">Cargada</string>
+    <string name="gallery_chip_active">Activa</string>
+    <string name="gallery_level_beginner">Principiante</string>
+    <string name="gallery_level_intermediate">Intermedio</string>
+    <string name="gallery_level_advanced">Avanzado</string>
+    <string name="gallery_field_weight">Carga (kg)</string>
+    <string name="gallery_field_weight_unit">kg</string>
+    <string name="gallery_field_reps">Repeticiones</string>
+    <string name="gallery_stepper_reps_value">%1$d repeticiones</string>
+    <string name="gallery_stepper_reps_decrease">Restar 1 repetición</string>
+    <string name="gallery_stepper_reps_increase">Sumar 1 repetición</string>
+    <string name="gallery_stepper_days_unit">días</string>
+    <string name="gallery_stepper_days_value">%1$d días</string>
+    <string name="gallery_stepper_days_decrease">Restar un día</string>
+    <string name="gallery_stepper_days_increase">Sumar un día</string>
+    <string name="gallery_numeric_error">Ingresá un número válido</string>
+    <string name="gallery_form_name">Nombre</string>
+    <string name="gallery_form_name_hint">Cómo se llama tu alumno</string>
+    <string name="gallery_form_email">Email</string>
+    <string name="gallery_form_email_help">Le mandamos la invitación a este correo.</string>
+    <string name="gallery_form_email_error">Revisá el formato del email</string>
+    <string name="gallery_form_password">Contraseña</string>
+    <string name="gallery_banner_error">No pudimos guardar. Probá de nuevo.</string>
+    <string name="gallery_progress_description">1 de 4 comidas cargadas</string>
+    <string name="gallery_progress_empty_description">Todavía no cargaste comidas</string>
+</resources>

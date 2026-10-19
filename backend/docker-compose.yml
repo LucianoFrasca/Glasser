@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:17.6-alpine
+    container_name: glasser-db
+    environment:
+      POSTGRES_DB: ${DB_NAME:-glasser}
+      POSTGRES_USER: ${DB_USER:-glasser}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-glasser}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - glasser-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  glasser-db-data:

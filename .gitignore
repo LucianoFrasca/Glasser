@@ -1,0 +1,17 @@
+# Configuración personal de Claude Code (cada integrante tiene la suya)
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Sistema operativo / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Archivos temporales de Office
+~$*
+
+# Backend
+target/
+.env

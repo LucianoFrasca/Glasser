@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mismo valor que GlassGradient.Default al 70 %: evita un destello claro al abrir la app. -->
+    <color name="window_background">#FF0C076D</color>
+    <color name="launcher_background">#FF0C076D</color>
+    <color name="launcher_foreground">#FFA8F02A</color>
+</resources>

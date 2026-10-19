@@ -1,0 +1,11 @@
+# Gradle y Kotlin
+.gradle/
+build/
+.kotlin/
+
+# Local
+local.properties
+
+# IDE
+.idea/
+*.iml
