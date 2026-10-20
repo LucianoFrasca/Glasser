@@ -106,6 +106,12 @@ public class AuthService {
 		return abrirSesion(usuario, coachIdDe(usuario));
 	}
 
+	/** Cierra la sesión del dispositivo revocando su refresh token. Las demás sesiones del usuario siguen. */
+	@Transactional
+	public void logout(RefreshRequest request) {
+		refreshTokenService.revocar(request.refreshToken());
+	}
+
 	/** El id sale del JWT del llamador; nunca de un parámetro del cliente. */
 	@Transactional(readOnly = true)
 	public UsuarioResponse me(UUID usuarioId) {

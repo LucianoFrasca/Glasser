@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/auth")
-@Tag(name = "Auth", description = "Registro, inicio de sesión y renovación de la sesión. Endpoints públicos.")
+@Tag(name = "Auth", description = "Registro, inicio y cierre de sesión, y renovación de la sesión. Endpoints públicos.")
 public class AuthController {
 
 	private final AuthService authService;
@@ -68,5 +68,17 @@ public class AuthController {
 			content = @Content(schema = @Schema(implementation = ApiError.class)))
 	public AuthResponse refresh(@Valid @RequestBody RefreshRequest request) {
 		return authService.refresh(request);
+	}
+
+	@PostMapping("/logout")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Operation(summary = "Cierra la sesión",
+			description = "Revoca el refresh token enviado. No requiere access token, para poder cerrar sesión "
+					+ "aunque haya vencido. Responde 204 aunque el token no exista o ya estuviera revocado.")
+	@ApiResponse(responseCode = "204", description = "Sesión cerrada")
+	@ApiResponse(responseCode = "400", description = "Datos inválidos (código VALIDACION)",
+			content = @Content(schema = @Schema(implementation = ApiError.class)))
+	public void logout(@Valid @RequestBody RefreshRequest request) {
+		authService.logout(request);
 	}
 }

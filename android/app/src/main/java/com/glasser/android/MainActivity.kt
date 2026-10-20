@@ -7,7 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.glasser.android.core.designsystem.GlasserTheme
-import com.glasser.android.core.designsystem.gallery.DesignSystemGallery
+import com.glasser.android.navigation.GlasserNavHost
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -21,7 +21,10 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             GlasserTheme {
-                DesignSystemGallery(onClose = ::finish)
+                // Arranca en auth (parte 5): observa la sesión y decide Login o el destino
+                // post-login. La galería del sistema de diseño (parte 3) sigue disponible como
+                // una ruta extra de debug (ver GlasserNavHost), no se borró.
+                GlasserNavHost()
             }
         }
     }

@@ -3,9 +3,14 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+// URL del backend en release. No se versiona: se pasa con
+// -Pglasser.apiBaseUrl.release=https://... o en ~/.gradle/gradle.properties (ver D-22).
+val apiBaseUrlRelease = providers.gradleProperty("glasser.apiBaseUrl.release").orElse("")
 
 android {
     namespace = "com.glasser.android"
@@ -21,10 +26,16 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 10.0.2.2 es el localhost de la PC visto desde el emulador. El http solo se
+            // permite en debug, por el network_security_config de src/debug.
+            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080/\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrlRelease.get()}\"")
         }
     }
 
@@ -35,6 +46,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -44,6 +56,29 @@ kotlin {
     }
 }
 
+/** RNF-12: un build de release que no apunte a HTTPS no se arma. */
+abstract class VerificarUrlHttps : DefaultTask() {
+    @get:Input
+    abstract val url: Property<String>
+
+    @TaskAction
+    fun verificar() {
+        if (!url.get().startsWith("https://")) {
+            throw GradleException(
+                "Falta la URL HTTPS del backend para release: pasala con -Pglasser.apiBaseUrl.release=https://..."
+            )
+        }
+    }
+}
+
+val verificarApiBaseUrlRelease = tasks.register<VerificarUrlHttps>("verificarApiBaseUrlRelease") {
+    url.set(apiBaseUrlRelease)
+}
+
+tasks.named { it == "preReleaseBuild" }.configureEach {
+    dependsOn(verificarApiBaseUrlRelease)
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -51,13 +86,24 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.datastore.preferences)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
+    testImplementation(libs.okhttp.mockwebserver3)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
