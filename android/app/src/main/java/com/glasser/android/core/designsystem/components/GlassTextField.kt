@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,7 +47,9 @@ import com.glasser.android.core.designsystem.GlasserTheme
  * Campo de texto de formulario: etiqueta arriba, caja clara de 12 dp de radio y ayuda o error
  * debajo. Con [isPassword] suma el botón de ojo para mostrar u ocultar. El foco dibuja un anillo
  * lima por fuera; el error, un anillo `errorContainer` más el [GlassErrorBanner] compacto.
- * Usá `ImeAction.Next` entre campos y `Done` en el último.
+ * Usá `ImeAction.Next` entre campos y `Done` en el último. [onDone] es opcional: se dispara al
+ * tocar `Done` en el teclado (por ejemplo, para enviar un formulario); si se omite, `Done` solo
+ * cierra el teclado, como antes.
  */
 @Composable
 fun GlassTextField(
@@ -62,6 +65,7 @@ fun GlassTextField(
     imeAction: ImeAction = ImeAction.Next,
     isPassword: Boolean = false,
     singleLine: Boolean = true,
+    onDone: (() -> Unit)? = null,
 ) {
     val colors = GlasserTheme.colors
     val scheme = MaterialTheme.colorScheme
@@ -112,6 +116,9 @@ fun GlassTextField(
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (isPassword) KeyboardType.Password else keyboardType,
                     imeAction = imeAction,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = { onDone?.invoke() ?: defaultKeyboardAction(ImeAction.Done) },
                 ),
                 singleLine = singleLine,
                 visualTransformation = if (isPassword && !passwordVisible) {

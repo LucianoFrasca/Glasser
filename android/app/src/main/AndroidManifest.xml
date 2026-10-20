@@ -1,14 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!--
-        Sin permiso INTERNET: esta parte no usa la red. Se agrega junto con Retrofit.
-        allowBackup en false: la app va a guardar datos de salud del alumno y no
-        queremos que salgan del dispositivo por el backup automatico de Android.
+        allowBackup en false: la app guarda la sesion y va a guardar datos de salud del
+        alumno, y no queremos que salgan del dispositivo por el backup automatico de Android.
+        dataExtractionRules cubre lo mismo en Android 12+, incluida la transferencia entre equipos.
+        usesCleartextTraffic en false: solo HTTPS (RNF-12). El build debug suma un
+        network_security_config propio que habilita http unicamente hacia el emulador.
     -->
     <application
         android:name=".GlasserApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

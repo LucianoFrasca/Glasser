@@ -64,4 +64,25 @@
     <string name="gallery_banner_error">No pudimos guardar. Probá de nuevo.</string>
     <string name="gallery_progress_description">1 de 4 comidas cargadas</string>
     <string name="gallery_progress_empty_description">Todavía no cargaste comidas</string>
+
+    <!-- Auth: Login (docs/diseno/auth.md) -->
+    <string name="auth_login_title">Glasser</string>
+    <string name="auth_login_subtitle">Entrená y planificá en un solo lugar.</string>
+    <string name="auth_login_email_label">Email</string>
+    <string name="auth_login_email_hint">tu@mail.com</string>
+    <string name="auth_login_password_label">Contraseña</string>
+    <string name="auth_login_email_format_error">Revisá el formato del email</string>
+    <string name="auth_login_button">ingresar</string>
+    <string name="auth_login_error_credenciales">Revisá el email y la contraseña.</string>
+    <string name="auth_login_error_red">No pudimos conectar. Revisá tu conexión y probá de nuevo.</string>
+    <string name="auth_login_error_servidor">Tuvimos un problema de nuestro lado. Probá de nuevo en un rato.</string>
+
+    <!-- Auth: pantalla transitoria post-login (docs/diseno/auth.md) -->
+    <string name="auth_session_title">Sesión iniciada</string>
+    <string name="auth_session_greeting">Hola, %1$s</string>
+    <string name="auth_session_role_coach">Coach</string>
+    <string name="auth_session_role_alumno">Alumno</string>
+    <string name="auth_session_sin_datos">No pudimos leer tu usuario.</string>
+    <string name="auth_session_nota_provisoria">Esta pantalla es provisoria. En la próxima parte vas a ver tu panel de alumnos.</string>
+    <string name="auth_session_logout_button">cerrar sesión</string>
 </resources>

@@ -75,6 +75,20 @@ public class RefreshTokenService {
 		return token.getUsuario();
 	}
 
+	/**
+	 * Revoca el token presentado si sigue vigente. Si no existe o ya estaba revocado no hace nada:
+	 * el logout es idempotente y no revela si el token era válido. A diferencia de {@link #rotar},
+	 * un token ya revocado no dispara la revocación de toda la familia, porque cerrar sesión con un
+	 * token viejo (por ejemplo, tras perder la respuesta de un refresh) no es señal de robo.
+	 */
+	@Transactional
+	public void revocar(String valor) {
+		Instant ahora = clock.instant();
+		repository.findByHash(hash(valor))
+				.filter(token -> !token.estaRevocado())
+				.ifPresent(token -> token.revocar(ahora));
+	}
+
 	static String hash(String valor) {
 		try {
 			byte[] digest = MessageDigest.getInstance("SHA-256").digest(valor.getBytes(StandardCharsets.UTF_8));
