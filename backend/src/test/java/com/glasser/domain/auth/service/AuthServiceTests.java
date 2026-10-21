@@ -16,6 +16,9 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.glasser.domain.alumno.entity.Alumno;
+import com.glasser.domain.alumno.entity.EstadoAlumno;
+import com.glasser.domain.alumno.repository.AlumnoRepository;
 import com.glasser.domain.auth.dto.AuthResponse;
 import com.glasser.domain.auth.dto.LoginRequest;
 import com.glasser.domain.auth.dto.RefreshRequest;
@@ -54,6 +57,8 @@ class AuthServiceTests {
 	@Mock
 	private CoachRepository coachRepository;
 	@Mock
+	private AlumnoRepository alumnoRepository;
+	@Mock
 	private PasswordEncoder passwordEncoder;
 	@Mock
 	private AccessTokenService accessTokenService;
@@ -67,9 +72,9 @@ class AuthServiceTests {
 	@BeforeEach
 	void setUp() {
 		when(passwordEncoder.encode(anyString())).thenReturn(HASH_FICTICIO);
-		service = new AuthService(usuarioRepository, coachRepository, passwordEncoder, accessTokenService,
-				refreshTokenService, clock);
-		when(accessTokenService.emitir(any(), any())).thenReturn("access");
+		service = new AuthService(usuarioRepository, coachRepository, alumnoRepository, passwordEncoder,
+				accessTokenService, refreshTokenService, clock);
+		when(accessTokenService.emitir(any(), any(), any())).thenReturn("access");
 		when(accessTokenService.segundosDeVida()).thenReturn(900L);
 		when(refreshTokenService.emitir(any())).thenReturn("refresh");
 	}
@@ -84,6 +89,12 @@ class AuthServiceTests {
 		Coach coach = new Coach(usuario);
 		ReflectionTestUtils.setField(coach, "id", UUID.randomUUID());
 		return coach;
+	}
+
+	private Alumno alumnoDe(Usuario usuario, Coach coach) {
+		Alumno alumno = new Alumno(usuario, coach, clock.instant());
+		ReflectionTestUtils.setField(alumno, "id", UUID.randomUUID());
+		return alumno;
 	}
 
 	@Test
@@ -165,7 +176,24 @@ class AuthServiceTests {
 
 		assertThat(respuesta.usuario().id()).isEqualTo(usuario.getId());
 		assertThat(respuesta.usuario().coachId()).isEqualTo(coach.getId());
-		verify(accessTokenService).emitir(usuario, coach.getId());
+		assertThat(respuesta.usuario().alumnoId()).isNull();
+		verify(accessTokenService).emitir(usuario, coach.getId(), null);
+	}
+
+	@Test
+	void loginDeUnAlumnoDevuelveElAlumnoIdYNoElCoachId() {
+		Usuario usuario = usuario(Rol.ALUMNO);
+		Coach coachDelAlumno = coachDe(usuario(Rol.COACH));
+		Alumno alumno = alumnoDe(usuario, coachDelAlumno);
+		when(usuarioRepository.findByEmail("ana@ejemplo.com")).thenReturn(Optional.of(usuario));
+		when(passwordEncoder.matches("contraseña-segura", "hash-real")).thenReturn(true);
+		when(alumnoRepository.findByUsuarioId(usuario.getId())).thenReturn(Optional.of(alumno));
+
+		AuthResponse respuesta = service.login(new LoginRequest("ana@ejemplo.com", "contraseña-segura"));
+
+		assertThat(respuesta.usuario().alumnoId()).isEqualTo(alumno.getId());
+		assertThat(respuesta.usuario().coachId()).isNull();
+		verify(accessTokenService).emitir(usuario, null, alumno.getId());
 	}
 
 	@Test
@@ -189,6 +217,76 @@ class AuthServiceTests {
 		verify(refreshTokenService, never()).emitir(any());
 	}
 
+	/**
+	 * Hallazgo MEDIO 2 / D-26: un alumno dado de baja no puede loguearse, aunque la contraseña sea
+	 * correcta. El error es el mismo genérico de siempre: no revela que la cuenta existe pero está
+	 * dada de baja.
+	 */
+	@Test
+	void loginDeUnAlumnoDadoDeBajaLanzaCredencialesInvalidasYNoEmiteTokens() {
+		Usuario usuario = usuario(Rol.ALUMNO);
+		Alumno alumno = alumnoDe(usuario, coachDe(usuario(Rol.COACH)));
+		ReflectionTestUtils.setField(alumno, "estado", EstadoAlumno.BAJA);
+		when(usuarioRepository.findByEmail("ana@ejemplo.com")).thenReturn(Optional.of(usuario));
+		when(passwordEncoder.matches("contraseña-segura", "hash-real")).thenReturn(true);
+		when(alumnoRepository.findByUsuarioId(usuario.getId())).thenReturn(Optional.of(alumno));
+
+		assertThatThrownBy(() -> service.login(new LoginRequest("ana@ejemplo.com", "contraseña-segura")))
+				.isInstanceOf(CredencialesInvalidasException.class)
+				.hasMessage(CredencialesInvalidasException.MENSAJE);
+		verify(accessTokenService, never()).emitir(any(), any(), any());
+		verify(refreshTokenService, never()).emitir(any());
+	}
+
+	/**
+	 * D-26, test de regresión explícito: pausar es una restricción temporal, no un bloqueo de acceso.
+	 * Un alumno PAUSADO tiene que poder seguir logueándose con normalidad.
+	 */
+	@Test
+	void loginDeUnAlumnoPausadoSiguePudiendoLoguearse() {
+		Usuario usuario = usuario(Rol.ALUMNO);
+		Alumno alumno = alumnoDe(usuario, coachDe(usuario(Rol.COACH)));
+		ReflectionTestUtils.setField(alumno, "estado", EstadoAlumno.PAUSADO);
+		when(usuarioRepository.findByEmail("ana@ejemplo.com")).thenReturn(Optional.of(usuario));
+		when(passwordEncoder.matches("contraseña-segura", "hash-real")).thenReturn(true);
+		when(alumnoRepository.findByUsuarioId(usuario.getId())).thenReturn(Optional.of(alumno));
+
+		AuthResponse respuesta = service.login(new LoginRequest("ana@ejemplo.com", "contraseña-segura"));
+
+		assertThat(respuesta.usuario().alumnoId()).isEqualTo(alumno.getId());
+		verify(accessTokenService).emitir(usuario, null, alumno.getId());
+	}
+
+	/** Hallazgo MEDIO 2 / D-26: tampoco puede renovar la sesión con el refresh token. */
+	@Test
+	void refreshDeUnAlumnoDadoDeBajaLanzaSesionInvalidaYNoEmiteTokens() {
+		Usuario usuario = usuario(Rol.ALUMNO);
+		Alumno alumno = alumnoDe(usuario, coachDe(usuario(Rol.COACH)));
+		ReflectionTestUtils.setField(alumno, "estado", EstadoAlumno.BAJA);
+		when(refreshTokenService.rotar("viejo")).thenReturn(usuario);
+		when(alumnoRepository.findByUsuarioId(usuario.getId())).thenReturn(Optional.of(alumno));
+
+		assertThatThrownBy(() -> service.refresh(new RefreshRequest("viejo")))
+				.isInstanceOf(SesionInvalidaException.class);
+		verify(accessTokenService, never()).emitir(any(), any(), any());
+		verify(refreshTokenService, never()).emitir(any());
+	}
+
+	/** D-26, test de regresión explícito: un alumno PAUSADO sigue pudiendo renovar su sesión. */
+	@Test
+	void refreshDeUnAlumnoPausadoSigueFuncionando() {
+		Usuario usuario = usuario(Rol.ALUMNO);
+		Alumno alumno = alumnoDe(usuario, coachDe(usuario(Rol.COACH)));
+		ReflectionTestUtils.setField(alumno, "estado", EstadoAlumno.PAUSADO);
+		when(refreshTokenService.rotar("viejo")).thenReturn(usuario);
+		when(alumnoRepository.findByUsuarioId(usuario.getId())).thenReturn(Optional.of(alumno));
+
+		AuthResponse respuesta = service.refresh(new RefreshRequest("viejo"));
+
+		assertThat(respuesta.usuario().alumnoId()).isEqualTo(alumno.getId());
+		verify(accessTokenService).emitir(usuario, null, alumno.getId());
+	}
+
 	@Test
 	void refreshRotaElTokenYEmiteUnParNuevo() {
 		Usuario usuario = usuario(Rol.COACH);
@@ -200,6 +298,20 @@ class AuthServiceTests {
 		verify(refreshTokenService).rotar("viejo");
 		verify(refreshTokenService).emitir(usuario);
 		assertThat(respuesta.refreshToken()).isEqualTo("refresh");
+		assertThat(respuesta.usuario().alumnoId()).isNull();
+	}
+
+	@Test
+	void refreshDeUnAlumnoIncluyeElAlumnoIdEnElTokenNuevo() {
+		Usuario usuario = usuario(Rol.ALUMNO);
+		Alumno alumno = alumnoDe(usuario, coachDe(usuario(Rol.COACH)));
+		when(refreshTokenService.rotar("viejo")).thenReturn(usuario);
+		when(alumnoRepository.findByUsuarioId(usuario.getId())).thenReturn(Optional.of(alumno));
+
+		AuthResponse respuesta = service.refresh(new RefreshRequest("viejo"));
+
+		assertThat(respuesta.usuario().alumnoId()).isEqualTo(alumno.getId());
+		verify(accessTokenService).emitir(usuario, null, alumno.getId());
 	}
 
 	@Test
@@ -208,7 +320,7 @@ class AuthServiceTests {
 
 		assertThatThrownBy(() -> service.refresh(new RefreshRequest("malo")))
 				.isInstanceOf(SesionInvalidaException.class);
-		verify(accessTokenService, never()).emitir(any(), any());
+		verify(accessTokenService, never()).emitir(any(), any(), any());
 		verify(refreshTokenService, never()).emitir(any());
 	}
 
@@ -224,6 +336,20 @@ class AuthServiceTests {
 		assertThat(respuesta.email()).isEqualTo("ana@ejemplo.com");
 		assertThat(respuesta.rol()).isEqualTo(Rol.COACH);
 		assertThat(respuesta.coachId()).isEqualTo(coach.getId());
+		assertThat(respuesta.alumnoId()).isNull();
+	}
+
+	@Test
+	void meDeUnAlumnoDevuelveElAlumnoId() {
+		Usuario usuario = usuario(Rol.ALUMNO);
+		Alumno alumno = alumnoDe(usuario, coachDe(usuario(Rol.COACH)));
+		when(usuarioRepository.findById(usuario.getId())).thenReturn(Optional.of(usuario));
+		when(alumnoRepository.findByUsuarioId(usuario.getId())).thenReturn(Optional.of(alumno));
+
+		UsuarioResponse respuesta = service.me(usuario.getId());
+
+		assertThat(respuesta.alumnoId()).isEqualTo(alumno.getId());
+		assertThat(respuesta.coachId()).isNull();
 	}
 
 	@Test

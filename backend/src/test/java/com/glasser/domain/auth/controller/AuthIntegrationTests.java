@@ -61,6 +61,10 @@ class AuthIntegrationTests {
 
 	@BeforeEach
 	void limpiar() {
+		// Orden por FK: restriccion_alumno y alumno dependen de coach/usuario (parte 6), así que se
+		// borran primero. No se tocan grupo_muscular ni ejercicio (seed de otra parte).
+		jdbc.update("DELETE FROM restriccion_alumno");
+		jdbc.update("DELETE FROM alumno");
 		jdbc.update("DELETE FROM refresh_token");
 		jdbc.update("DELETE FROM coach");
 		jdbc.update("DELETE FROM usuario");

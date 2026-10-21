@@ -11,5 +11,6 @@ public record UsuarioResponse(
 		String nombre,
 		String email,
 		Rol rol,
-		@Schema(description = "Id del coach; null si el usuario no es coach") UUID coachId) {
+		@Schema(description = "Id del coach; null si el usuario no es coach") UUID coachId,
+		@Schema(description = "Id del alumno; null si el usuario no es alumno") UUID alumnoId) {
 }
