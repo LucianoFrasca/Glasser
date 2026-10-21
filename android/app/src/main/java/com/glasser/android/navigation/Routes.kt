@@ -19,3 +19,23 @@ internal object PostLogin
 /** Punto de entrada a la galería del sistema de diseño, solo alcanzable en builds de debug. */
 @Serializable
 internal object DesignSystemGalleryDebug
+
+// Rutas de la feature alumnos (parte 6)
+@Serializable
+internal object ListadoAlumnos
+
+@Serializable
+internal object AltaAlumno
+
+@Serializable
+internal object ConfirmacionAlta
+
+@Serializable
+internal object DetalleAlumno
+
+@Serializable
+internal object Consentimiento
+
+/** Pantalla principal del alumno — stub hasta la parte 10. */
+@Serializable
+internal object AlumnoHoy

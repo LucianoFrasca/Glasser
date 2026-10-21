@@ -24,4 +24,6 @@ data class UsuarioGuardado(
     val email: String,
     val rol: String,
     val coachId: String? = null,
+    // Default null para no romper las sesiones guardadas antes de este campo.
+    val alumnoId: String? = null,
 )

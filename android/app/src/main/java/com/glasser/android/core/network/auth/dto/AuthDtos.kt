@@ -35,7 +35,10 @@ data class AuthResponseDto(
         "AuthResponseDto(tipo=$tipo, expiraEnSegundos=$expiraEnSegundos, usuario=$usuario, tokens=<ocultos>)"
 }
 
-/** `UsuarioResponse`. [rol] es `COACH` o `ALUMNO`; [coachId] es null si el usuario no es coach. */
+/**
+ * `UsuarioResponse`. [rol] es `COACH` o `ALUMNO`; [coachId] es null si el usuario no es coach y
+ * [alumnoId] es null si no es alumno.
+ */
 @Serializable
 data class UsuarioDto(
     val id: String,
@@ -43,4 +46,5 @@ data class UsuarioDto(
     val email: String,
     val rol: String,
     val coachId: String? = null,
+    val alumnoId: String? = null,
 )

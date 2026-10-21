@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import com.glasser.android.R
 import com.glasser.android.core.designsystem.GlasserTheme
 import com.glasser.android.core.designsystem.components.GlassCard
+import com.glasser.android.core.designsystem.components.GlassDestructiveButton
+import com.glasser.android.core.designsystem.components.GlassDialog
 import com.glasser.android.core.designsystem.components.GlassCardVariant
 import com.glasser.android.core.designsystem.components.GlassCompactButton
 import com.glasser.android.core.designsystem.components.GlassErrorBanner
@@ -66,11 +68,13 @@ fun DesignSystemGallery(onClose: () -> Unit) {
     ) {
         TypographySection()
         ButtonsSection()
+        DestructiveButtonSection()
         CardsSection()
         ChipsSection()
         NumericSection()
         FormSection()
         FeedbackSection()
+        DialogSection()
     }
 }
 
@@ -321,6 +325,54 @@ private fun FormSection() {
             isPassword = true,
             imeAction = ImeAction.Done,
             modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun DestructiveButtonSection() {
+    Section(R.string.gallery_section_destructive_button) {
+        GlassDestructiveButton(
+            text = stringResource(R.string.gallery_button_destructive),
+            onClick = {},
+            icon = R.drawable.ic_trash,
+        )
+        GlassDestructiveButton(
+            text = stringResource(R.string.gallery_button_destructive),
+            onClick = {},
+            enabled = false,
+        )
+    }
+}
+
+@Composable
+private fun DialogSection() {
+    var mostrar by rememberSaveable { mutableStateOf(false) }
+    Section(R.string.gallery_section_dialog) {
+        GlassCompactButton(
+            text = stringResource(R.string.gallery_button_open_dialog),
+            onClick = { mostrar = true },
+        )
+    }
+    if (mostrar) {
+        GlassDialog(
+            onDismiss = { mostrar = false },
+            titulo = stringResource(R.string.gallery_dialog_title),
+            contenido = {
+                Text(
+                    text = stringResource(R.string.gallery_dialog_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = GlasserTheme.colors.textSecondary,
+                )
+            },
+            acciones = {
+                GlassTextButton(text = stringResource(R.string.gallery_dialog_cancel), onClick = { mostrar = false })
+                GlassDestructiveButton(
+                    text = stringResource(R.string.gallery_button_destructive),
+                    onClick = { mostrar = false },
+                    modifier = Modifier,
+                )
+            },
         )
     }
 }
