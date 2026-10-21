@@ -1,8 +1,13 @@
 package com.glasser.domain.auth.service;
 
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
+import com.glasser.domain.alumno.entity.Alumno;
+import com.glasser.domain.alumno.entity.EstadoAlumno;
+import com.glasser.domain.alumno.repository.AlumnoRepository;
 import com.glasser.domain.auth.dto.AuthResponse;
 import com.glasser.domain.auth.dto.LoginRequest;
 import com.glasser.domain.auth.dto.RefreshRequest;
@@ -31,6 +36,7 @@ public class AuthService {
 
 	private final UsuarioRepository usuarioRepository;
 	private final CoachRepository coachRepository;
+	private final AlumnoRepository alumnoRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final AccessTokenService accessTokenService;
 	private final RefreshTokenService refreshTokenService;
@@ -43,10 +49,11 @@ public class AuthService {
 	private final String hashFicticio;
 
 	public AuthService(UsuarioRepository usuarioRepository, CoachRepository coachRepository,
-			PasswordEncoder passwordEncoder, AccessTokenService accessTokenService,
-			RefreshTokenService refreshTokenService, Clock clock) {
+			AlumnoRepository alumnoRepository, PasswordEncoder passwordEncoder,
+			AccessTokenService accessTokenService, RefreshTokenService refreshTokenService, Clock clock) {
 		this.usuarioRepository = usuarioRepository;
 		this.coachRepository = coachRepository;
+		this.alumnoRepository = alumnoRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.accessTokenService = accessTokenService;
 		this.refreshTokenService = refreshTokenService;
@@ -76,7 +83,7 @@ public class AuthService {
 			throw new EmailEnUsoException();
 		}
 		Coach coach = coachRepository.save(new Coach(usuario));
-		return abrirSesion(usuario, coach.getId());
+		return abrirSesion(usuario, coach.getId(), null);
 	}
 
 	private static boolean esViolacionDelUniqueDeEmail(DataIntegrityViolationException e) {
@@ -92,18 +99,24 @@ public class AuthService {
 		if (usuario == null || !coincide) {
 			throw new CredencialesInvalidasException();
 		}
-		return abrirSesion(usuario, coachIdDe(usuario));
+		Alumno alumno = alumnoDe(usuario).orElse(null);
+		rechazarSiDadoDeBaja(alumno, CredencialesInvalidasException::new);
+		return abrirSesion(usuario, coachIdDe(usuario), idDe(alumno));
 	}
 
 	/**
 	 * Rota el refresh token: revoca el usado y emite un par nuevo. Si el token ya estaba revocado se
 	 * revocan todos los del usuario. {@code noRollbackFor}: las revocaciones tienen que persistir
-	 * aunque la respuesta sea un 401.
+	 * aunque la respuesta sea un 401. Un alumno dado de BAJA no puede renovar la sesión (D-26); en la
+	 * práctica su token ya quedó revocado al darlo de baja, pero esta verificación es la que lo deja
+	 * explícito y no depende solo de eso.
 	 */
 	@Transactional(noRollbackFor = SesionInvalidaException.class)
 	public AuthResponse refresh(RefreshRequest request) {
 		Usuario usuario = refreshTokenService.rotar(request.refreshToken());
-		return abrirSesion(usuario, coachIdDe(usuario));
+		Alumno alumno = alumnoDe(usuario).orElse(null);
+		rechazarSiDadoDeBaja(alumno, SesionInvalidaException::new);
+		return abrirSesion(usuario, coachIdDe(usuario), idDe(alumno));
 	}
 
 	/** Cierra la sesión del dispositivo revocando su refresh token. Las demás sesiones del usuario siguen. */
@@ -116,24 +129,47 @@ public class AuthService {
 	@Transactional(readOnly = true)
 	public UsuarioResponse me(UUID usuarioId) {
 		Usuario usuario = usuarioRepository.findById(usuarioId).orElseThrow(RecursoNoEncontradoException::new);
-		return aResponse(usuario, coachIdDe(usuario));
+		return aResponse(usuario, coachIdDe(usuario), alumnoIdDe(usuario));
 	}
 
-	private AuthResponse abrirSesion(Usuario usuario, UUID coachId) {
+	private AuthResponse abrirSesion(Usuario usuario, UUID coachId, UUID alumnoId) {
 		return new AuthResponse(
-				accessTokenService.emitir(usuario, coachId),
+				accessTokenService.emitir(usuario, coachId, alumnoId),
 				refreshTokenService.emitir(usuario),
 				AuthResponse.TIPO_BEARER,
 				accessTokenService.segundosDeVida(),
-				aResponse(usuario, coachId));
+				aResponse(usuario, coachId, alumnoId));
 	}
 
 	private UUID coachIdDe(Usuario usuario) {
 		return coachRepository.findByUsuarioId(usuario.getId()).map(Coach::getId).orElse(null);
 	}
 
-	private static UsuarioResponse aResponse(Usuario usuario, UUID coachId) {
+	private UUID alumnoIdDe(Usuario usuario) {
+		return alumnoRepository.findByUsuarioId(usuario.getId()).map(Alumno::getId).orElse(null);
+	}
+
+	private Optional<Alumno> alumnoDe(Usuario usuario) {
+		return alumnoRepository.findByUsuarioId(usuario.getId());
+	}
+
+	private static UUID idDe(Alumno alumno) {
+		return alumno != null ? alumno.getId() : null;
+	}
+
+	/**
+	 * Pausado no bloquea nada (D-26): es una pausa temporal y el alumno sigue pudiendo loguearse y
+	 * usar la app. Solo BAJA rechaza, con el mismo error genérico que ya usa cada camino (login o
+	 * refresh) para no revelar que la cuenta existe pero está dada de baja.
+	 */
+	private static void rechazarSiDadoDeBaja(Alumno alumno, Supplier<RuntimeException> error) {
+		if (alumno != null && alumno.getEstado() == EstadoAlumno.BAJA) {
+			throw error.get();
+		}
+	}
+
+	private static UsuarioResponse aResponse(Usuario usuario, UUID coachId, UUID alumnoId) {
 		return new UsuarioResponse(usuario.getId(), usuario.getNombre(), usuario.getEmail(), usuario.getRol(),
-				coachId);
+				coachId, alumnoId);
 	}
 }
