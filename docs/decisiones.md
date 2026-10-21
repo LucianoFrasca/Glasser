@@ -66,9 +66,59 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Backup: además de `allowBackup="false"`, `dataExtractionRules` (Android 12+, cubre también la transferencia entre dispositivos) y `fullBackupContent` (Android 8 a 11) excluyen todos los dominios. Hoy la sesión ya viajaría cifrada con una clave que no se migra, pero cuando haya Room con datos de salud la base se copiaría en claro.
 - Descartado por ahora: un período de gracia en el backend para un refresh recién rotado cuya respuesta se perdió (hoy el cliente queda con un refresh revocado y el próximo intento revoca todas las sesiones del usuario). Un período de gracia que no revoque la familia también deja pasar a un atacante que reuse el token dentro de esa ventana, y sin guardar el par nuevo en claro no se puede devolver la misma respuesta. Es un problema de disponibilidad, no de filtración; se revisa en la parte 16 si aparece en las pruebas con red móvil.
 
+**D-24 — Alta e invitación de alumnos sin email**
+- Estado: CERRADA (2026-10-19).
+- Decisión: el coach da de alta a un alumno con nombre y email. El backend genera una contraseña
+  provisoria aleatoria (`SecureRandom`, 16 caracteres en base64url) y la hashea con el mismo
+  `PasswordEncoder` (BCrypt factor 12) que usa `AuthService` para `registrarCoach`. Esa contraseña se
+  devuelve en claro una única vez, en la respuesta del alta (`AltaAlumnoResponse`); no se vuelve a
+  poder leer ni se loguea en ningún lado. No hay envío de email en el MVP (D-20) ni endpoint de
+  cambio de contraseña todavía.
+- Riesgo aceptado: el coach tiene que pasarle la contraseña provisoria al alumno por fuera de la app
+  (mensaje, papel, etc.) y el alumno no tiene forma de cambiarla hasta que exista ese endpoint. Mismo
+  estilo de riesgo aceptado que D-20.
+- Motivo: cumple RF del alta e invitación sin requerir todavía un proveedor de email (D-20) ni OTP,
+  que quedan fuera de esta parte.
+
+**D-25 — Restricciones de salud: persistencia inmediata, exposición recién con consentimiento**
+- Estado: CERRADA (2026-10-19).
+- Decisión: las restricciones de salud viven en `restriccion_alumno`, tabla separada de `alumno`
+  (RNF-14), con a lo sumo una fila vigente por alumno (editar reemplaza el texto, no se historiza).
+  El coach las puede cargar en el alta o en la edición, como antes, y se persisten ahí mismo. Pero
+  ninguna respuesta de la API (`detalle`, `listar`, `editar`) las incluye mientras
+  `consentimientoEn` sea `null`: hasta que el alumno acepte el consentimiento, el campo
+  `restriccionesSalud` viaja siempre en `null`, aunque el dato ya esté guardado.
+- Motivo: resuelve el punto 0.5 que había dejado abierto `docs/diseno/alumnos.md` (RNF-27 exige
+  consentimiento inmutable *antes* de recolectar datos de salud, pero el alta necesita poder
+  cargarlos antes de que el alumno exista como cuenta activa). Guardarlos ya mismo evita que el coach
+  pierda el dato si lo carga antes de la invitación; no exponerlos por API hasta el consentimiento
+  evita que el backend sea el que filtra datos de salud sin que el alumno haya aceptado nada
+  todavía.
+- Riesgo aceptado: la pantalla de detalle (3) de `docs/diseno/alumnos.md` asumía que el campo de
+  restricciones se ve siempre, con el estado del consentimiento al lado; con esta decisión, mientras
+  no haya consentimiento esa pantalla recibe `null` del backend y tiene que mostrarlo como "no
+  disponible todavía" en vez del texto cargado. Ajuste de UX pendiente para cuando se implemente la
+  pantalla (fuera de esta corrección, que es solo de backend).
+
+**D-26 — Baja revoca sesión, pausa no restringe acceso**
+- Estado: CERRADA (2026-10-21).
+- Decisión: dar de baja a un alumno (`AlumnoService.baja`) revoca todos sus refresh tokens
+  (`RefreshTokenRepository.revocarTodosDelUsuario`) y además `AuthService` rechaza explícitamente el
+  login y el refresh de un alumno en estado `BAJA`, con el mismo error genérico que ya usa cada
+  camino (`CredencialesInvalidasException` en login, `SesionInvalidaException` en refresh) para no
+  revelar que la cuenta existe pero está dada de baja. Pausar a un alumno no revoca nada ni bloquea
+  el login: es una pausa temporal (lesión, vacaciones) y el alumno sigue pudiendo loguearse y usar la
+  app con normalidad mientras dure.
+- Motivo: sin el rechazo explícito en `AuthService`, un alumno dado de baja que ya tuviera un access
+  token vigente podía seguir usándolo hasta que expirara por su cuenta (hasta 15 minutos, D-19), y la
+  revocación de refresh tokens por sí sola no alcanza para bloquear un login nuevo con la misma
+  contraseña. Pausado es a propósito menos restrictivo que baja: tratarlo igual rompería el caso de
+  uso real (el alumno vuelve de una lesión y sigue teniendo acceso a su cuenta).
+- Riesgo aceptado: ninguno nuevo; es la continuación directa de D-24/D-25 para la parte 6.
+
 **D-17 — Librería JWT y claims**
 - Estado: CERRADA (2026-10-19).
-- Decisión: `spring-boot-starter-security` y `spring-boot-starter-security-oauth2-resource-server` (Nimbus JOSE, nombre verificado para Boot 4.1.1 en Maven Central). El access token es un JWT HS256 firmado con `JWT_SECRET` (mínimo 32 caracteres, sin default: sin secreto la app no arranca) y lleva `sub` (id del usuario), `rol`, `coachId` (solo si es coach), `iat` y `exp`. El claim `alumnoId` se agrega en la parte 6. El rol sale del claim `rol` como authority `ROLE_<rol>`.
+- Decisión: `spring-boot-starter-security` y `spring-boot-starter-security-oauth2-resource-server` (Nimbus JOSE, nombre verificado para Boot 4.1.1 en Maven Central). El access token es un JWT HS256 firmado con `JWT_SECRET` (mínimo 32 caracteres, sin default: sin secreto la app no arranca) y lleva `sub` (id del usuario), `rol`, `coachId` (solo si es coach), `iat` y `exp`. El claim `alumnoId` (solo si es alumno) se agregó en la parte 6, análogo a `coachId`. El rol sale del claim `rol` como authority `ROLE_<rol>`.
 - Motivo: es el soporte JWT nativo de Spring Security, sin dependencias de terceros. HS256 alcanza con un solo servicio que firma y valida; si hubiera más servicios habría que pasar a claves asimétricas.
 
 **D-18 — Refresh token rotativo, con hash y detección de reuso**

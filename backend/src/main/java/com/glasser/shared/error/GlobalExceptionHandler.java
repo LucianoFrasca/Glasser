@@ -80,6 +80,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				.body(ApiError.sinDetalles("EMAIL_EN_USO", EmailEnUsoException.MENSAJE));
 	}
 
+	@ExceptionHandler(ConsentimientoYaAceptadoException.class)
+	public ResponseEntity<ApiError> handleConsentimientoYaAceptado(ConsentimientoYaAceptadoException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(ApiError.sinDetalles("CONSENTIMIENTO_YA_ACEPTADO", ConsentimientoYaAceptadoException.MENSAJE));
+	}
+
+	/** El mensaje es dinámico (nombra la transición y el estado de origen), por eso se usa {@code ex.getMessage()}. */
+	@ExceptionHandler(TransicionDeEstadoInvalidaException.class)
+	public ResponseEntity<ApiError> handleTransicionDeEstadoInvalida(TransicionDeEstadoInvalidaException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiError.sinDetalles("TRANSICION_INVALIDA", ex.getMessage()));
+	}
+
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ApiError> handleGenerica(Exception ex) {
 		log.error("Error no controlado", ex);

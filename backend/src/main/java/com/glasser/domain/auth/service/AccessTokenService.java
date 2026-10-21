@@ -14,12 +14,16 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 
-/** Emite access tokens JWT HS256 con los claims {@code sub} (id del usuario), {@code rol} y {@code coachId}. */
+/**
+ * Emite access tokens JWT HS256 con los claims {@code sub} (id del usuario), {@code rol},
+ * {@code coachId} y {@code alumnoId}.
+ */
 @Service
 public class AccessTokenService {
 
 	public static final String CLAIM_ROL = "rol";
 	public static final String CLAIM_COACH_ID = "coachId";
+	public static final String CLAIM_ALUMNO_ID = "alumnoId";
 
 	private final JwtEncoder jwtEncoder;
 	private final Duration vida;
@@ -31,8 +35,12 @@ public class AccessTokenService {
 		this.clock = clock;
 	}
 
-	/** @param coachId id del coach del usuario; null si el usuario no es coach (el claim se omite) */
-	public String emitir(Usuario usuario, UUID coachId) {
+	/**
+	 * @param coachId  id del coach del usuario; null si el usuario no es coach (el claim se omite)
+	 * @param alumnoId id del alumno del usuario; null si el usuario no es alumno (el claim se omite).
+	 *                 Un usuario nunca lleva los dos: COACH no tiene alumnoId y ALUMNO no tiene coachId.
+	 */
+	public String emitir(Usuario usuario, UUID coachId, UUID alumnoId) {
 		Instant ahora = clock.instant();
 		JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
 				.subject(usuario.getId().toString())
@@ -41,6 +49,9 @@ public class AccessTokenService {
 				.expiresAt(ahora.plus(vida));
 		if (coachId != null) {
 			claims.claim(CLAIM_COACH_ID, coachId.toString());
+		}
+		if (alumnoId != null) {
+			claims.claim(CLAIM_ALUMNO_ID, alumnoId.toString());
 		}
 		JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
 		return jwtEncoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
