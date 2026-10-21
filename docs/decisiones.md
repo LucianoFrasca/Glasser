@@ -37,8 +37,107 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Pendientes: HTTPS obligatorio en el despliegue (el backend no termina TLS; lo hace el proxy o la plataforma); recuperación de contraseña; rate limiting en `/api/auth/**`, incluido `registro-coach` (hoy un atacante puede probar contraseñas sin límite). El logout se resolvió en la parte 5 (D-23).
 - Riesgo aceptado: `POST /api/auth/registro-coach` responde `409 EMAIL_EN_USO` para un email ya registrado y no calcula BCrypt en ese camino, así que es más rápido que un `201`. Sin rate limiting, eso permite armar una lista de coaches registrados probando emails. No hay forma de evitarlo sin enviar un email de confirmación en todos los casos (fuera del MVP). Lo acota el rate limiting pendiente.
 - Propuesta: rate limiting antes de la parte 16 (revisión de seguridad), cubriendo explícitamente `registro-coach` y `login`; recuperación de contraseña cuando se defina el envío de emails.
+- Sumado en la parte 7b: el rate limiting también tiene que cubrir las escrituras autenticadas, empezando por `PUT /api/alumnos/{alumnoId}/rutina` (cada llamada agrega hasta 148 filas y no hay tope de versiones). El tamaño de cada request ya está acotado (D-43).
 
 ## Cerradas
+
+**D-43 — Tope de 256 KB para el cuerpo de toda request**
+- Estado: CERRADA (2026-10-21).
+- Decisión: `LimiteDeCuerpoFilter` corre antes que la cadena de seguridad y responde `413`
+  `CUERPO_DEMASIADO_GRANDE` si el `Content-Length` pasa de 256 KB, y `411` `LARGO_REQUERIDO` si el cuerpo viene
+  chunked sin `Content-Length`, porque su tamaño no se puede conocer antes de leerlo. Retrofit y OkHttp siempre
+  mandan el largo para cuerpos JSON. Aplica a toda la API.
+- Motivo: el registro de coach es público, así que cualquiera puede llegar a un endpoint autenticado. Ni Tomcat
+  ni Jackson limitan el tamaño de un cuerpo JSON, y las validaciones de tamaño de listas corren recién después de
+  deserializarlo completo en memoria. La rutina más grande posible (7 días × 20 ejercicios con notas de 200
+  caracteres) pesa unos 55 KB, y menos de 200 KB aun si el cliente escapara cada carácter de las notas como
+  `\uXXXX`, así que el tope no recorta ningún request válido.
+- A futuro: la subida de fotos de progreso (parte 13) va a necesitar un tope propio para su endpoint.
+
+**D-38 — Rutinas versionadas: una versión nueva completa por guardado, cerrada inmutable, FK sin cascada**
+- Estado: CERRADA (2026-10-21).
+- Decisión: `rutina` es el contenedor 1:1 del alumno (`alumno_id` UNIQUE) y cuelga `version_rutina` con
+  `numero`, `fecha_inicio` y `fecha_fin` (la vigente tiene `fecha_fin` en null). Cada `PUT` recibe la rutina
+  completa, cierra la vigente (`fecha_fin = clock.instant()`) y crea la versión `numero + 1` con filas nuevas de
+  `dia_rutina` y `ejercicio_rutina` (ids nuevos), todo en la misma transacción. Una versión cerrada nunca se
+  modifica: lo único que cambia es que se le setea `fecha_fin` una vez (la entidad no deja cerrarla dos veces) y
+  `DiaRutina` y `EjercicioRutina` no tienen setters. Los ids de `EjercicioRutina` son estables dentro de su
+  versión y se devuelven en la respuesta, para que la parte 9 los referencie desde las series (D-37). No hay
+  endpoint para editar ni borrar versiones. Ninguna FK usa `ON DELETE CASCADE`: borrar un padre con hijos falla.
+- Concurrencia: `UNIQUE (rutina_id, numero)` y un índice único parcial `(rutina_id) WHERE fecha_fin IS NULL`
+  garantizan una sola vigente aun con dos guardados a la vez; además el service toma un lock pesimista sobre la
+  fila de `rutina`, así el segundo guardado cierra la versión que dejó el primero. Si dos guardados crean la
+  rutina de un alumno nuevo al mismo tiempo, el perdedor choca con `uq_rutina_alumno` y recibe `409`
+  `CONFLICTO_CONCURRENCIA` (no hay fila que bloquear todavía); el cliente reintenta. La espera del lock tiene un
+  tope de 3 s (`jakarta.persistence.lock.timeout`): si no se obtiene, también responde `409`, así muchos
+  guardados en fila no retienen conexiones del pool sin límite.
+- Inmutabilidad también en la base: además de la aplicación, triggers de `V5__rutinas.sql` rechazan (con
+  `restrict_violation`) todo `UPDATE` o `DELETE` sobre `dia_rutina` y `ejercicio_rutina`, y en `version_rutina`
+  solo admiten cerrar una vez (`fecha_fin` de null a una fecha, sin tocar otra columna). Así un bug futuro o una
+  migración no pueden alterar en silencio lo que los entrenamientos referencian. `TRUNCATE` no dispara los
+  triggers (lo usan los tests para limpiar).
+- Eliminación de datos (RNF-29): sin cascada y con estos triggers, borrar los datos de un alumno necesita un
+  camino explícito: borrar en orden ejercicios, días, versiones y rutina, con una excepción controlada a los
+  triggers que se define en la parte que implemente RNF-29.
+- Motivo: copiar la versión completa cuesta poco (a lo sumo 7 días × 20 ejercicios) y deja cada versión
+  autocontenida, sin joins contra versiones anteriores ni filas compartidas que haya que proteger. Sin cascada, el
+  histórico no se pierde por un borrado accidental. Listar el historial o pedir una versión por id queda fuera de
+  esta parte.
+- Nota para el catálogo: como las versiones referencian los ejercicios por FK (`ejercicio_rutina.ejercicio_id`),
+  una migración futura del catálogo no debe renombrar ni borrar ejercicios que alguna versión referencia, para no
+  alterar el histórico. Un ejercicio nuevo es una migración nueva; uno que hay que retirar se marca, no se borra.
+
+**D-39 — Parámetros de cada ejercicio de la rutina**
+- Estado: CERRADA (2026-10-21).
+- Decisión: los define el coach por ejercicio. `series` de 1 a 10; `repeticionesMin` y `repeticionesMax` de 1 a
+  100 con `min <= max` (un número fijo de repeticiones se carga con `min = max`, no hay un campo aparte);
+  `descansoSegundos` de 0 a 600; `cargaSugeridaKg` mayor o igual a 0, hasta 999,99 y con 2 decimales, o `null`
+  cuando no se sugiere carga (`null` y `0` no significan lo mismo, igual que los macros de una comida LIBRE);
+  `pideRir` por ejercicio (el alumno registra el RIR solo donde el coach lo pidió); `nota` opcional de hasta 200
+  caracteres, que se guarda trimmeada y vacía o en blanco queda `null`. Límites de la rutina: de 1 a 7 días, de 1
+  a 20 ejercicios por día, nombre de día de hasta 60 caracteres y único dentro de la versión sin distinguir
+  mayúsculas. El orden de los días y de los ejercicios es el de las listas del request.
+- Validación: anotaciones en el request (primera barrera, con el campo en `detalles`), las mismas reglas de nuevo en
+  el service (donde se aplican las reglas de negocio) y `CHECK` en la base. Un `ejercicioId` que no está en el
+  catálogo responde `400` `VALIDACION`. El nombre del día no admite caracteres de control y la nota solo admite
+  saltos de línea (PostgreSQL rechaza el NUL, que antes llegaba a la base y daba `500`). Java y PostgreSQL no
+  pasan a minúscula exactamente igual (por ejemplo, la sigma final griega), así que el índice único
+  `(version, lower(nombre))` queda como última barrera: los días se guardan con flush y su violación se responde
+  como `400` `VALIDACION`, no `500`.
+- Nota y datos de salud: la nota es texto libre del coach y no pasa por el consentimiento (RNF-14). Los datos de
+  salud van en las restricciones del alumno. La descripción del campo en OpenAPI lo aclara y el constructor de
+  rutinas (parte 8) muestra debajo del campo el texto de ayuda "No cargues datos de salud acá: van en las
+  restricciones del alumno".
+- Motivo: el rango de repeticiones es la forma habitual de planificar (por ejemplo 8 a 12) y cubre también el
+  número fijo; pedir el RIR por ejercicio evita pedírselo al alumno en los ejercicios donde no aporta.
+
+**D-40 — Alumno sin rutina: 204, distinto del 404; textos de las pantallas**
+- Estado: CERRADA (2026-10-21).
+- Decisión: `GET /api/alumnos/{alumnoId}/rutina` (coach) y `GET /api/alumno/rutina` (alumno) responden `204 No
+  Content` sin cuerpo cuando el alumno existe, es del coach y todavía no tiene rutina. El `404` queda para el
+  recurso ajeno, inexistente o dado de baja, y no se confunde con "no tiene rutina": así Android muestra el
+  estado vacío sin tratarlo como error. Textos: en la app del alumno (parte 10) "Tu coach todavía no te asignó
+  una rutina"; en la del coach (parte 8) "Sin rutina asignada" con la acción "Armá la rutina".
+- Motivo: un alumno recién invitado todavía no tiene rutina y es un estado normal; un 404 lo haría pasar por
+  un error y, además, no permitiría distinguirlo de un alumno ajeno.
+
+**D-41 — Rutinas según el estado del alumno**
+- Estado: CERRADA (2026-10-21).
+- Decisión: el coach puede cargar y leer la rutina de un alumno INVITADO, ACTIVO o PAUSADO. Un alumno en BAJA se
+  trata como inexistente: `404` `NO_ENCONTRADO` con el mismo mensaje que un alumno ajeno, tanto para el coach como
+  para el propio alumno si todavía tuviera un access token vigente. La rutina de un alumno en BAJA no se borra.
+- Motivo: coherente con la baja lógica (D-26): el dato se conserva pero deja de ser accesible por la API.
+
+**D-42 — Errores nuevos de las rutinas y claims ausentes en los controllers nuevos**
+- Estado: CERRADA (2026-10-21).
+- Decisión: `ValidacionException` (`400` `VALIDACION`, para reglas de negocio que no son de un solo campo, como un
+  día sin ejercicios o un ejercicio inexistente) y `ConflictoDeConcurrenciaException` (`409`
+  `CONFLICTO_CONCURRENCIA`). `GlobalExceptionHandler` también atiende `AccessDeniedException` con el mismo cuerpo
+  `SIN_PERMISO` del filtro de seguridad: sin ese handler, una excepción de acceso lanzada desde un controller la
+  atrapa el handler genérico y responde `500`. Los controllers de rutina leen los ids con `IdentidadDelToken`: un
+  claim `coachId` o `alumnoId` ausente o que no es un UUID da `403`, no `500`.
+- Relación con D-36: solo cubre los controllers nuevos. `AlumnoController` y `ConsentimientoController` siguen con
+  el `UUID.fromString` sin chequeo y D-36 queda abierta; cuando se cierre pueden usar el mismo helper.
 
 **D-36 — Hallazgos BAJO de la revisión de seguridad de la parte 6 (backend)**
 - Estado: ABIERTA. Son los tres hallazgos BAJO que quedaron sin resolver; los ALTO y MEDIO ya se corrigieron.

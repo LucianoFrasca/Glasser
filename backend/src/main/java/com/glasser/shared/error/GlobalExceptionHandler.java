@@ -2,6 +2,7 @@ package com.glasser.shared.error;
 
 import java.util.List;
 
+import com.glasser.shared.security.ApiErrorAccessDeniedHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -9,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -60,6 +62,29 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	public ResponseEntity<ApiError> handleRecursoNoEncontrado(RecursoNoEncontradoException ex) {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND)
 				.body(ApiError.sinDetalles("NO_ENCONTRADO", RecursoNoEncontradoException.MENSAJE));
+	}
+
+	/** Regla de negocio de validación: el mensaje está escrito para el usuario. */
+	@ExceptionHandler(ValidacionException.class)
+	public ResponseEntity<ApiError> handleValidacion(ValidacionException ex) {
+		return ResponseEntity.badRequest().body(ApiError.sinDetalles("VALIDACION", ex.getMessage()));
+	}
+
+	@ExceptionHandler(ConflictoDeConcurrenciaException.class)
+	public ResponseEntity<ApiError> handleConflictoDeConcurrencia(ConflictoDeConcurrenciaException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(ApiError.sinDetalles("CONFLICTO_CONCURRENCIA", ConflictoDeConcurrenciaException.MENSAJE));
+	}
+
+	/**
+	 * Un {@code AccessDeniedException} lanzado desde un controller (por ejemplo, un claim ausente en el
+	 * token) no llega al filtro de seguridad porque este advice lo atraparía como error genérico: se
+	 * responde acá con el mismo cuerpo que el resto de los 403.
+	 */
+	@ExceptionHandler(AccessDeniedException.class)
+	public ResponseEntity<ApiError> handleAccesoDenegado(AccessDeniedException ex) {
+		return ResponseEntity.status(HttpStatus.FORBIDDEN)
+				.body(ApiError.sinDetalles(ApiErrorAccessDeniedHandler.CODIGO, ApiErrorAccessDeniedHandler.MENSAJE));
 	}
 
 	@ExceptionHandler(CredencialesInvalidasException.class)
