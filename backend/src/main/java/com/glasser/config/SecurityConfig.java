@@ -69,6 +69,8 @@ public class SecurityConfig {
 						.requestMatchers("/api/alumno/**").hasRole(Rol.ALUMNO.name())
 						.requestMatchers("/api/alumnos/**").hasRole(Rol.COACH.name())
 						.requestMatchers("/api/me").authenticated()
+						.requestMatchers(HttpMethod.GET, "/api/grupos-musculares", "/api/ejercicios")
+						.hasAnyRole(Rol.COACH.name(), Rol.ALUMNO.name())
 						// Deny by default: cualquier ruta nueva tiene que declarar su regla acá.
 						.anyRequest().denyAll())
 				.exceptionHandling(e -> e
