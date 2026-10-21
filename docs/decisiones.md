@@ -40,6 +40,22 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 
 ## Cerradas
 
+**D-30 — Catálogo de ejercicios: seed por migración Flyway, solo lectura y legible por ambos roles**
+- Estado: CERRADA (2026-10-20).
+- Decisión: los 8 grupos musculares (Pecho, Espalda, Hombros, Bíceps, Tríceps, Piernas, Glúteos y Core) y los 40 ejercicios (5 por grupo) se cargan con la migración `V4__catalogo_ejercicios.sql`, con ids generados en SQL (`gen_random_uuid()`). La API es de solo lectura (`GET /api/grupos-musculares` y `GET /api/ejercicios`) y los dos `GET` los leen tanto el COACH como el ALUMNO (`SecurityConfig`). Agregar o cambiar un ejercicio es una migración nueva, no un endpoint. Como el catálogo es igual para todos, el servicio no valida dueño.
+- Motivo: el catálogo es curaduría editorial (producto.md §3), no un dato que cargue el usuario. Una migración lo versiona junto con el esquema y garantiza el mismo catálogo en todos los entornos. El alumno también lo necesita (ver el nombre del ejercicio de su rutina), por eso no se restringe a COACH. El `UNIQUE` en `nombre` de ambas tablas evita duplicados en futuras migraciones.
+
+**D-31 — Búsqueda de ejercicios sin mayúsculas ni acentos**
+- Estado: CERRADA (2026-10-20).
+- Decisión: la migración define la función `normalizar_busqueda(texto)` (`IMMUTABLE`: reemplaza las vocales con tilde, la diéresis y la ñ por su letra base y pasa a minúscula) y la columna generada `ejercicio.nombre_busqueda`, que la base mantiene sola. La consulta compara `normalizar_busqueda(<texto del usuario>)` contra esa columna con `locate`, así que "PRESS" y "biceps" encuentran "Press de banca..." y "Curl de bíceps...". El texto se compara literal: `%` y `_` no actúan como comodines.
+- Descartadas: la extensión `unaccent`, porque no es `IMMUTABLE` y habría que envolverla en otra función (más piezas y dependencia de un módulo `contrib` del servidor) para cubrir lo mismo que `translate` en un catálogo en español; y normalizar en Java con `Normalizer`, porque duplicaría la regla fuera de la base y habría que mantener una columna aparte.
+- Límite: solo cubre las letras del español. Si el catálogo suma otros idiomas, se amplía la lista de `translate` con una migración que reemplace la función. La búsqueda es por subcadena sin índice: con unas pocas decenas de ejercicios no hace falta; si el catálogo crece a miles, se agrega un índice trigram.
+
+**D-32 — Paginación del catálogo y límite de `size`**
+- Estado: CERRADA (2026-10-20).
+- Decisión: `GET /api/ejercicios` pagina con `page` (de 0 a 1000, default 0) y `size` (default 20, mínimo 1, máximo 50). Un `size` mayor a 50, un `page` negativo o mayor a 1000, un `q` de más de 100 caracteres o un `grupoMuscularId` que no es UUID responden 400 (no se acotan en silencio). El orden es siempre por nombre. La respuesta es un DTO propio (`contenido`, `pagina`, `tamanio`, `totalElementos`, `totalPaginas`), no el `Page` de Spring. Un `grupoMuscularId` inexistente devuelve una página vacía con 200: no es un recurso ajeno ni hay dato que proteger, y así el filtro no obliga a Android a distinguir casos.
+- Motivo: rechazar en lugar de acotar hace que el cliente se entere si pide más de lo permitido, en lugar de recibir menos de lo que espera. El tope de `page` evita que `page × size` desborde el offset `int` de Spring Data, que sin él terminaba en un 500; 1000 páginas de 50 cubren 50.000 ejercicios, muy por encima del catálogo. Serializar `Page` expondría la estructura interna de Spring en el contrato que lee Android.
+
 **D-21 — Cifrado de la sesión en Android: Android Keystore directo, sin librería**
 - Estado: CERRADA (2026-10-19).
 - Decisión: la sesión (tokens y datos del usuario) se guarda en Preferences DataStore como **un único valor** cifrado con AES-256-GCM. La clave es una clave AES no exportable generada en el Android Keystore (alias `glasser_sesion`) y se usa solo con APIs de la plataforma (`javax.crypto` + `AndroidKeyStore`): `ClaveKeystore` y `CifradorAesGcm` en `core/datastore`. El IV es aleatorio en cada escritura y el nombre de la preferencia va como dato asociado. Si el valor no se puede descifrar (clave perdida al reinstalar o al restaurar en otro equipo, dato alterado), la app lo trata como "sin sesión" y pide login. No se agrega ninguna dependencia para cifrar.
@@ -154,6 +170,34 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   `creadoEn = reloj()` porque el backend no devuelve fechas en `AltaAlumnoResponse`; el valor exacto
   del backend llega en la próxima sincronización. WorkManager y el envío real de la outbox quedan para
   la parte 10.
+
+**D-33 — Portapapeles de la contraseña provisoria: sin mitigación en API < 33**
+- Estado: CERRADA (2026-10-21).
+- Decisión: al copiar la contraseña provisoria, en Android 13 o superior (API 33) el clip se marca con
+  `ClipDescription.EXTRA_IS_SENSITIVE` para que el sistema no muestre su vista previa. En versiones
+  anteriores (minSdk 26) no hay mecanismo equivalente y el clip se copia sin marca.
+- Motivo: no existe una alternativa de plataforma para ocultar el contenido en API < 33.
+- Riesgo aceptado: en esas versiones la contraseña puede verse en la vista previa del portapapeles.
+  Es de un solo uso y el alumno debe cambiarla en el primer ingreso (D-24).
+
+**D-34 — Room no se limpia al cerrar sesión (por ahora)**
+- Estado: ABIERTA (se resuelve en la parte 10).
+- Decisión: el logout borra la sesión pero no las tablas de Room. Los alumnos de un coach anterior no
+  se muestran porque las consultas filtran por `coachId` de la sesión actual y los ids son UUID, pero
+  los datos siguen en el dispositivo hasta la próxima sincronización. La limpieza completa se hace
+  junto con WorkManager y la outbox en la parte 10, para no descartar registros sin sincronizar.
+- Riesgo aceptado: brecha de privacidad de baja urgencia (datos de alumnos persisten en un dispositivo
+  compartido tras el logout, aunque no son visibles en la app).
+
+**D-35 — Contraseña provisoria compartida por `ACTION_SEND` en texto plano**
+- Estado: CERRADA (2026-10-21).
+- Decisión: la pantalla de confirmación del alta ofrece compartir el mensaje de invitación, con la
+  contraseña provisoria incluida, mediante `Intent.ACTION_SEND` y el selector del sistema. Es lo que
+  pide la spec (`docs/diseno/alumnos.md` §4.7) porque el alta no usa email (D-24).
+- Motivo: es el canal que el coach ya usa para avisarle al alumno (mensajería). La contraseña es de un
+  solo uso y se cambia en el primer ingreso.
+- Riesgo aceptado (hallazgo MEDIO de `security-reviewer`): el texto viaja en claro a la app que el coach
+  elija en el selector, sin marca de sensibilidad. El coach es quien decide el destino.
 
 **D-17 — Librería JWT y claims**
 - Estado: CERRADA (2026-10-19).
