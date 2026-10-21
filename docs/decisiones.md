@@ -116,6 +116,45 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   uso real (el alumno vuelve de una lesión y sigue teniendo acceso a su cuenta).
 - Riesgo aceptado: ninguno nuevo; es la continuación directa de D-24/D-25 para la parte 6.
 
+**D-27 — Room 2.8.5 como persistencia local de Android, con esquema versionado**
+- Estado: CERRADA (2026-10-21).
+- Decisión: la capa de datos de Android usa Room 2.8.5 (última estable verificada en Google Maven al
+  2026-10-21), con el compilador por KSP (ya configurado en el proyecto). El esquema se exporta con
+  `room.schemaLocation` a `android/app/schemas/` y se versiona en git. La base nace en la versión 1,
+  sin migraciones; cuando el esquema cambie se subirá la versión con una `Migration` explícita y su
+  test. No se usa `fallbackToDestructiveMigration`: borraría lo que el alumno todavía no sincronizó.
+  Las fechas se guardan como epoch millis `Long` (sin `TypeConverter` de `Instant`) y el parseo/formato
+  ISO-8601 vive en los mappers.
+- Motivo: Room es el stack definido en CLAUDE.md y es la fuente única de verdad que lee la UI (regla
+  1). Exportar el esquema desde la primera versión deja la base lista para testear migraciones sin
+  tener que reconstruir el historial después.
+
+**D-28 — Seams de transacción y de sesión para poder testear el repositorio sin instrumentación**
+- Estado: CERRADA (2026-10-21).
+- Decisión: `AlumnoRepositoryImpl` no depende de la clase concreta `GlasserDatabase` ni de
+  `SessionDataStore`, sino de dos interfaces finas: `TransactionRunner` (corre un bloque dentro de
+  `RoomDatabase.withTransaction`, impl `RoomTransactionRunner`) y `SesionActual` (expone solo el
+  `coachId`/`alumnoId` de la sesión, impl `SesionActualDataStore` que delega en `SessionDataStore`).
+  Así los tests del repositorio usan DAOs y seams falsos en memoria, sin tocar Room ni DataStore.
+- Motivo: `RoomDatabase.withTransaction` y `SessionDataStore` solo funcionan con instrumentación o con
+  disco real; en Windows el DataStore real además falla por un rename no atómico en los tests JVM. Los
+  seams dejan el repositorio cubierto por tests unitarios deterministas (éxito, 409, 404, sin conexión,
+  sincronización vacía y con datos) y, de paso, el repositorio solo pide lo que necesita de la sesión.
+
+**D-29 — `aceptarConsentimiento` escribe en Room antes de la red (offline first del alumno)**
+- Estado: CERRADA (2026-10-21).
+- Decisión: aceptar el consentimiento escribe primero, en una sola transacción Room, la fila de
+  `consentimiento_outbox` (con UUID generado en el dispositivo) y el `consentimientoEn` del alumno, y
+  recién después intenta el `POST /api/alumno/consentimiento`. Si la red falla, la escritura local ya
+  quedó hecha y el `Result` devuelve el error de red igual (la UI puede mostrar "pendiente"); la fila
+  de outbox queda para que WorkManager la envíe en la parte 10. Las acciones del coach (alta, editar,
+  pausar, reactivar, baja), en cambio, van primero a la red y solo tocan Room si la red responde OK.
+- Motivo: la regla 2 de CLAUDE.md exige que lo que registra el alumno funcione sin conexión; la
+  planificación/gestión del coach no es offline (arquitectura §3). El alta arma la fila local con
+  `creadoEn = reloj()` porque el backend no devuelve fechas en `AltaAlumnoResponse`; el valor exacto
+  del backend llega en la próxima sincronización. WorkManager y el envío real de la outbox quedan para
+  la parte 10.
+
 **D-17 — Librería JWT y claims**
 - Estado: CERRADA (2026-10-19).
 - Decisión: `spring-boot-starter-security` y `spring-boot-starter-security-oauth2-resource-server` (Nimbus JOSE, nombre verificado para Boot 4.1.1 en Maven Central). El access token es un JWT HS256 firmado con `JWT_SECRET` (mínimo 32 caracteres, sin default: sin secreto la app no arranca) y lleva `sub` (id del usuario), `rol`, `coachId` (solo si es coach), `iat` y `exp`. El claim `alumnoId` (solo si es alumno) se agregó en la parte 6, análogo a `coachId`. El rol sale del claim `rol` como authority `ROLE_<rol>`.

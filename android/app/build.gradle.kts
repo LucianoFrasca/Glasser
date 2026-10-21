@@ -56,6 +56,12 @@ kotlin {
     }
 }
 
+// Room exporta el esquema de cada versión acá. Se versiona en git y es la base para testear las
+// migraciones futuras (hoy solo está el esquema v1).
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 /** RNF-12: un build de release que no apunte a HTTPS no se arma. */
 abstract class VerificarUrlHttps : DefaultTask() {
     @get:Input
@@ -97,6 +103,10 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.datastore.preferences)
 
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
@@ -108,4 +118,5 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
 }

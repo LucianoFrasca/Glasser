@@ -3,6 +3,7 @@ package com.glasser.android.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -13,25 +14,35 @@ import androidx.navigation.compose.rememberNavController
 import com.glasser.android.BuildConfig
 import com.glasser.android.core.designsystem.components.GlassScreen
 import com.glasser.android.core.designsystem.gallery.DesignSystemGallery
+import com.glasser.android.feature.alumnos.ui.AlumnoHoyStubScreen
+import com.glasser.android.feature.alumnos.ui.AlumnoSeleccionadoViewModel
+import com.glasser.android.feature.alumnos.ui.AltaAlumnoScreen
+import com.glasser.android.feature.alumnos.ui.AltaAlumnoViewModel
+import com.glasser.android.feature.alumnos.ui.ConfirmacionAltaScreen
+import com.glasser.android.feature.alumnos.ui.ConsentimientoScreen
+import com.glasser.android.feature.alumnos.ui.DetalleAlumnoScreen
+import com.glasser.android.feature.alumnos.ui.ListadoAlumnosScreen
+import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.ui.LoginScreen
-import com.glasser.android.feature.auth.ui.SessionPlaceholderScreen
-import com.glasser.android.feature.auth.ui.SessionPlaceholderUiState
 
 /**
- * Grafo de navegación raíz de Glasser (parte 5). Arranca en [Splash] mientras se resuelve la
+ * Grafo de navegación raíz de Glasser (parte 6). Arranca en [Splash] mientras se resuelve la
  * primera emisión de `sesionActual()`; desde ahí, un único efecto reactivo decide Login o el
- * destino post-login y los mantiene sincronizados con la sesión (login, logout, sesión vencida).
- * El efecto está indexado por el destino, no por la sesión: si solo cambian los datos del usuario
- * (por ejemplo, un nombre actualizado desde el servidor) no se vuelve a navegar.
+ * destino post-login y los mantiene sincronizados con la sesión.
  *
- * La galería del sistema de diseño (parte 3) queda como [DesignSystemGalleryDebug]: una ruta
- * extra que solo existe en builds de debug, a la que se llega con un toque largo sobre el título
- * de Login.
+ * [PostLogin] ya no muestra [SessionPlaceholderScreen]: actúa como routing hub que, según el rol
+ * del usuario, navega a [ListadoAlumnos] (COACH) o [Consentimiento] (ALUMNO).
+ *
+ * [SessionPlaceholderScreen] sigue compilando (sus tests siguen pasando); ya no está en el grafo.
+ *
+ * [AlumnoSeleccionadoViewModel] se inyecta en el NavHost para compartirlo entre [ListadoAlumnos]
+ * y [DetalleAlumno]: guarda el alumnoId seleccionado sin pasar argumentos por las rutas.
  */
 @Composable
 fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
     val sesionNavViewModel: SesionNavViewModel = hiltViewModel()
     val estado by sesionNavViewModel.estado.collectAsStateWithLifecycle()
+    val alumnoSeleccionadoViewModel: AlumnoSeleccionadoViewModel = hiltViewModel()
 
     val destino: Any? = when (estado) {
         is InicioState.Cargando -> null
@@ -48,7 +59,6 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
 
     NavHost(navController = navController, startDestination = Splash) {
         composable<Splash> {
-            // Fondo del tema mientras se resuelve la sesión inicial: no hay nada que leer todavía.
             GlassScreen(modifier = Modifier) {}
         }
         composable<Login> {
@@ -60,12 +70,106 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                 },
             )
         }
+
+        /**
+         * PostLogin: routing hub. Según el rol de la sesión activa, navega al destino correcto y se
+         * saca a sí mismo de la pila. Muestra una pantalla en blanco mientras decide (la primera
+         * emisión de sesión ya llegó, así que es instantáneo en la práctica).
+         */
         composable<PostLogin> {
             val sesion = (estado as? InicioState.ConSesion)?.sesion
-            SessionPlaceholderScreen(
-                state = SessionPlaceholderUiState(nombre = sesion?.nombre, rol = sesion?.rol),
+            if (sesion != null) {
+                LaunchedEffect(sesion.rol) {
+                    val siguienteDestino = when (sesion.rol) {
+                        Rol.COACH -> ListadoAlumnos
+                        Rol.ALUMNO -> Consentimiento
+                    }
+                    navController.navigate(siguienteDestino) {
+                        popUpTo(PostLogin) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            GlassScreen(modifier = Modifier) {}
+        }
+
+        composable<ListadoAlumnos> {
+            ListadoAlumnosScreen(
+                onAltaClick = { navController.navigate(AltaAlumno) },
+                onAlumnoClick = { alumnoId ->
+                    alumnoSeleccionadoViewModel.seleccionar(alumnoId)
+                    navController.navigate(DetalleAlumno)
+                },
             )
         }
+
+        composable<AltaAlumno> {
+            AltaAlumnoScreen(
+                onAlumnoCreado = { navController.navigate(ConfirmacionAlta) },
+                onVolver = { navController.popBackStack() },
+            )
+        }
+
+        composable<ConfirmacionAlta> { confirmacionEntry ->
+            // Lee el AltaAlumnoViewModel del BackStackEntry de AltaAlumno. La ruta AltaAlumno
+            // siempre está en la pila cuando se navega a ConfirmacionAlta (se llega solo desde ahí).
+            val altaEntry = remember(confirmacionEntry) {
+                runCatching {
+                    navController.getBackStackEntry(AltaAlumno::class.java.name)
+                }.getOrNull()
+            }
+            val altaAlumnoViewModel: AltaAlumnoViewModel? = altaEntry?.let { hiltViewModel(it) }
+            if (altaAlumnoViewModel != null) {
+                ConfirmacionAltaScreen(
+                    onListo = {
+                        altaAlumnoViewModel.altaExitosa()?.alumno?.id?.let { id ->
+                            alumnoSeleccionadoViewModel.seleccionar(id)
+                        }
+                        navController.navigate(DetalleAlumno) {
+                            popUpTo(AltaAlumno) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    altaAlumnoViewModel = altaAlumnoViewModel,
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.navigate(ListadoAlumnos) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+                GlassScreen(modifier = Modifier) {}
+            }
+        }
+
+        composable<DetalleAlumno> {
+            DetalleAlumnoScreen(
+                onVolver = { navController.popBackStack() },
+                alumnoSeleccionadoViewModel = alumnoSeleccionadoViewModel,
+            )
+        }
+
+        composable<Consentimiento> {
+            ConsentimientoScreen(
+                onAceptado = {
+                    navController.navigate(AlumnoHoy) {
+                        popUpTo(Consentimiento) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onLogout = {
+                    navController.navigate(Login) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
+
+        composable<AlumnoHoy> {
+            AlumnoHoyStubScreen()
+        }
+
         if (BuildConfig.DEBUG) {
             composable<DesignSystemGalleryDebug> {
                 DesignSystemGallery(onClose = { navController.popBackStack() })

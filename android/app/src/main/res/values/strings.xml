@@ -77,6 +77,15 @@
     <string name="auth_login_error_red">No pudimos conectar. Revisá tu conexión y probá de nuevo.</string>
     <string name="auth_login_error_servidor">Tuvimos un problema de nuestro lado. Probá de nuevo en un rato.</string>
 
+    <!-- Galería: componentes nuevos (parte 6) -->
+    <string name="gallery_section_destructive_button">Botón destructivo</string>
+    <string name="gallery_button_destructive">dar de baja</string>
+    <string name="gallery_section_dialog">Diálogo</string>
+    <string name="gallery_button_open_dialog">abrir diálogo de ejemplo</string>
+    <string name="gallery_dialog_title">¿Dar de baja a Tomás?</string>
+    <string name="gallery_dialog_body">Va a dejar de ver su rutina y su plan. Esta acción no se puede deshacer.</string>
+    <string name="gallery_dialog_cancel">cancelar</string>
+
     <!-- Auth: pantalla transitoria post-login (docs/diseno/auth.md) -->
     <string name="auth_session_title">Sesión iniciada</string>
     <string name="auth_session_greeting">Hola, %1$s</string>
@@ -85,4 +94,101 @@
     <string name="auth_session_sin_datos">No pudimos leer tu usuario.</string>
     <string name="auth_session_nota_provisoria">Esta pantalla es provisoria. En la próxima parte vas a ver tu panel de alumnos.</string>
     <string name="auth_session_logout_button">cerrar sesión</string>
+
+    <!-- Alumnos: Pantalla 1 — Listado (docs/diseno/alumnos.md §2.8) -->
+    <string name="alumnos_listado_titulo">Alumnos</string>
+    <string name="alumnos_listado_agregar_cd">Agregar alumno</string>
+    <string name="alumnos_listado_buscar_hint">Buscar alumno por nombre o email</string>
+    <string name="alumnos_listado_filtro_todos">Todos</string>
+    <string name="alumnos_listado_filtro_activos">Activos</string>
+    <string name="alumnos_listado_filtro_invitados">Invitados</string>
+    <string name="alumnos_listado_filtro_pausados">Pausados</string>
+    <string name="alumnos_listado_filtro_baja">De baja</string>
+    <string name="alumnos_listado_vacio_titulo">Todavía no tenés alumnos</string>
+    <string name="alumnos_listado_vacio_cuerpo">Agregá a tu primer alumno para armarle la rutina y el plan.</string>
+    <string name="alumnos_listado_vacio_boton">agregar alumno</string>
+    <string name="alumnos_listado_error">No pudimos cargar tus alumnos. Probá de nuevo.</string>
+    <string name="alumnos_listado_error_boton">reintentar</string>
+    <string name="alumnos_listado_sin_conexion">Estás sin conexión. Mostrando los últimos datos.</string>
+    <string name="alumnos_listado_sin_resultados">No encontramos a nadie con ese nombre o email.</string>
+    <string name="alumnos_listado_cargando">Cargando a tus alumnos…</string>
+
+    <!-- Alumnos: estado chips (docs/diseno/alumnos.md §0.2) -->
+    <string name="alumnos_estado_invitado">Invitado</string>
+    <string name="alumnos_estado_activo">Activo</string>
+    <string name="alumnos_estado_pausado">Pausado</string>
+    <string name="alumnos_estado_baja">De baja</string>
+
+    <!-- Alumnos: Pantalla 2A — Alta (docs/diseno/alumnos.md §3.8) -->
+    <string name="alumnos_alta_titulo">Agregar alumno</string>
+    <string name="alumnos_alta_campo_nombre_label">Nombre</string>
+    <string name="alumnos_alta_campo_nombre_hint">Nombre y apellido</string>
+    <string name="alumnos_alta_campo_email_label">Email</string>
+    <string name="alumnos_alta_campo_email_hint">nombre@mail.com</string>
+    <string name="alumnos_alta_campo_restricciones_label">Restricciones de salud (opcional)</string>
+    <string name="alumnos_alta_campo_restricciones_hint">Ej.: molestia de hombro derecho, hipertensión controlada.</string>
+    <string name="alumnos_alta_campo_restricciones_ayuda">Lo vas a poder editar cuando quieras. Es información sensible: la vemos vos y tu alumno, nadie más.</string>
+    <string name="alumnos_alta_boton">invitar alumno</string>
+    <string name="alumnos_alta_error_nombre_vacio">Ingresá el nombre de tu alumno.</string>
+    <string name="alumnos_alta_error_email_vacio">Ingresá un email.</string>
+    <string name="alumnos_alta_error_email_formato">Revisá el formato del email.</string>
+    <string name="alumnos_alta_error_email_en_uso">Ese email ya tiene una cuenta en Glasser.</string>
+    <string name="alumnos_alta_error_generico">No pudimos crear la invitación. Probá de nuevo.</string>
+    <string name="alumnos_alta_sin_conexion">Necesitás conexión para invitar a un alumno.</string>
+
+    <!-- Alumnos: Pantalla 2B — Confirmación de alta (docs/diseno/alumnos.md §4.8) -->
+    <string name="alumnos_confirmacion_titulo">Guardá esta contraseña</string>
+    <string name="alumnos_confirmacion_cuerpo">Esta es la única vez que te la mostramos. Copiala o compartísela a %1$s ahora.</string>
+    <string name="alumnos_confirmacion_label_email">Email</string>
+    <string name="alumnos_confirmacion_label_password">Contraseña provisoria</string>
+    <string name="alumnos_confirmacion_copiar">copiar contraseña</string>
+    <string name="alumnos_confirmacion_compartir">compartir</string>
+    <string name="alumnos_confirmacion_listo">listo</string>
+    <string name="alumnos_confirmacion_copiado">Contraseña copiada.</string>
+    <string name="alumnos_confirmacion_nota">Cuando %1$s inicie sesión le vamos a pedir que use esta contraseña.</string>
+    <string name="alumnos_confirmacion_compartir_texto">Hola, %1$s. Te invito a usar Glasser. Entrá con tu email (%2$s) y esta contraseña: %3$s.</string>
+
+    <!-- Alumnos: Pantalla 3 — Detalle (docs/diseno/alumnos.md §5.8) -->
+    <string name="alumnos_detalle_desde">Alumno desde el %1$s.</string>
+    <string name="alumnos_detalle_campo_nombre_label">Nombre</string>
+    <string name="alumnos_detalle_campo_restricciones_label">Restricciones de salud</string>
+    <string name="alumnos_detalle_consentimiento_aceptado">Consentimiento: aceptado el %1$s.</string>
+    <string name="alumnos_detalle_consentimiento_pendiente">Pendiente de que tu alumno acepte compartir datos de salud.</string>
+    <string name="alumnos_detalle_guardar">guardar cambios</string>
+    <string name="alumnos_detalle_seccion_estado">Estado de la cuenta</string>
+    <string name="alumnos_detalle_pausar">pausar alumno</string>
+    <string name="alumnos_detalle_reactivar">reactivar alumno</string>
+    <string name="alumnos_detalle_snackbar_pausado">Alumno pausado.</string>
+    <string name="alumnos_detalle_snackbar_reactivado">Alumno reactivado.</string>
+    <string name="alumnos_detalle_snackbar_deshacer">deshacer</string>
+    <string name="alumnos_detalle_zona_baja">Zona de baja</string>
+    <string name="alumnos_detalle_aviso_baja">Dar de baja es definitivo: %1$s deja de ver su rutina y su plan.</string>
+    <string name="alumnos_detalle_boton_baja">dar de baja</string>
+    <string name="alumnos_detalle_dialogo_titulo">¿Dar de baja a %1$s?</string>
+    <string name="alumnos_detalle_dialogo_cuerpo">Va a dejar de ver su rutina y su plan. Esta acción no se puede deshacer.</string>
+    <string name="alumnos_detalle_dialogo_check">Entiendo que no se puede deshacer</string>
+    <string name="alumnos_detalle_dialogo_cancelar">cancelar</string>
+    <string name="alumnos_detalle_dialogo_confirmar">dar de baja</string>
+    <string name="alumnos_detalle_baja_aviso">Este alumno está dado de baja. No se puede editar.</string>
+    <string name="alumnos_detalle_error_carga">No encontramos a este alumno.</string>
+    <string name="alumnos_detalle_error_volver">volver</string>
+    <string name="alumnos_detalle_error_guardado">No pudimos guardar los cambios. Probá de nuevo.</string>
+    <string name="alumnos_detalle_sin_conexion">Estás sin conexión. Vas a poder guardar los cambios cuando tengas señal.</string>
+    <string name="alumnos_detalle_cargando">Cargando datos de tu alumno…</string>
+
+    <!-- Alumnos: Pantalla 4 — Consentimiento (docs/diseno/alumnos.md §6.8) -->
+    <string name="alumnos_consentimiento_titulo">Antes de empezar</string>
+    <string name="alumnos_consentimiento_cuerpo">Para armarte la rutina y el plan de alimentación necesitamos guardar algunos datos tuyos de salud: lesiones, restricciones y lo que vas registrando. Los ve únicamente tu coach, %1$s, y vos. Nunca reemplazan una consulta profesional.</string>
+    <string name="alumnos_consentimiento_leer_mas">leer el texto completo</string>
+    <string name="alumnos_consentimiento_aceptar">acepto y continúo</string>
+    <string name="alumnos_consentimiento_cerrar_sesion">cerrar sesión</string>
+    <string name="alumnos_consentimiento_cargando">Un segundo…</string>
+    <string name="alumnos_consentimiento_error">No pudimos guardar tu aceptación. Probá de nuevo.</string>
+    <string name="alumnos_consentimiento_dialogo_titulo">Consentimiento de datos de salud</string>
+    <string name="alumnos_consentimiento_dialogo_cuerpo">Usamos tus datos de salud y alimentación (restricciones, peso, fotos de progreso y lo que registrás en Nutrición) solo para que tu coach te arme la rutina y el plan de alimentación. No los compartimos con nadie más. Podés pedir que te exportemos o eliminemos tus datos cuando quieras, escribiéndole a tu coach. Esto no reemplaza una consulta profesional.</string>
+    <string name="alumnos_consentimiento_dialogo_cerrar">cerrar</string>
+
+    <!-- AlumnoHoy: pantalla stub parte 10 -->
+    <string name="alumno_hoy_titulo">Hoy</string>
+    <string name="alumno_hoy_cuerpo">Próximamente — Parte 10</string>
 </resources>

@@ -17,4 +17,5 @@ fun UsuarioDto.toUsuarioGuardado(): UsuarioGuardado = UsuarioGuardado(
     email = email,
     rol = rol,
     coachId = coachId,
+    alumnoId = alumnoId,
 )

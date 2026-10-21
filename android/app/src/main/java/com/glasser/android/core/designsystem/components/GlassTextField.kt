@@ -1,5 +1,6 @@
 package com.glasser.android.core.designsystem.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -7,10 +8,12 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -61,6 +64,7 @@ fun GlassTextField(
     helperText: String? = null,
     errorMessage: String? = null,
     enabled: Boolean = true,
+    @DrawableRes leadingIcon: Int? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
     isPassword: Boolean = false,
@@ -100,6 +104,14 @@ fun GlassTextField(
                 .padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (leadingIcon != null) {
+                GlassIcon(
+                    icon = leadingIcon,
+                    tint = if (enabled) colors.formFieldHint else colors.textDisabled,
+                    size = 20.dp,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
