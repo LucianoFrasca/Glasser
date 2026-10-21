@@ -40,6 +40,20 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 
 ## Cerradas
 
+**D-36 — Hallazgos BAJO de la revisión de seguridad de la parte 6 (backend)**
+- Estado: ABIERTA. Son los tres hallazgos BAJO que quedaron sin resolver; los ALTO y MEDIO ya se corrigieron.
+- Listado con el mismo DTO que el detalle: `GET` del listado de alumnos devuelve `AlumnoResponse`, que incluye
+  `restriccionesSalud`. Propuesta: un DTO de listado sin restricciones, y que solo el detalle las exponga
+  (menos datos de salud en cada respuesta, regla 9).
+- Claims según el rol: `coachId` y `alumnoId` se derivan con una consulta al repositorio al emitir el token
+  (`AuthService`) y los controladores los leen del JWT. Propuesta: decidir si alcanza con confiar en el claim
+  firmado o si el servicio tiene que validar que el rol y el id coincidan.
+- Claim ausente: `AlumnoController` y `ConsentimientoController` hacen `UUID.fromString(jwt.getClaimAsString(...))`
+  sin chequear el valor; si falta el claim, la request falla con un error 500 en vez de un 401/403. Propuesta:
+  tratar el claim ausente como acceso denegado.
+- Motivo de dejarlos abiertos: la revisión los clasificó BAJO y no bloquean la parte 7b. Hay que decidir y
+  cerrarlos antes de la revisión de seguridad final (parte 16).
+
 **D-30 — Catálogo de ejercicios: seed por migración Flyway, solo lectura y legible por ambos roles**
 - Estado: CERRADA (2026-10-20).
 - Decisión: los 8 grupos musculares (Pecho, Espalda, Hombros, Bíceps, Tríceps, Piernas, Glúteos y Core) y los 40 ejercicios (5 por grupo) se cargan con la migración `V4__catalogo_ejercicios.sql`, con ids generados en SQL (`gen_random_uuid()`). La API es de solo lectura (`GET /api/grupos-musculares` y `GET /api/ejercicios`) y los dos `GET` los leen tanto el COACH como el ALUMNO (`SecurityConfig`). Agregar o cambiar un ejercicio es una migración nueva, no un endpoint. Como el catálogo es igual para todos, el servicio no valida dueño.
