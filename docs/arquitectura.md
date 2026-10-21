@@ -83,7 +83,7 @@ Arrancamos con **un solo módulo Gradle** (`app`), separado en paquetes. Partirl
 - **Caché:** los datos del coach se refrescan al abrir la app y cada 24 h. Los datos propios se conservan 90 días.
 
 ### Qué se guarda y qué no
-- **DataStore:** tokens (cifrados), id y rol del usuario, preferencias y marca de la última sincronización.
+- **DataStore:** sesión cifrada con una clave del Android Keystore (tokens y datos del usuario: id, nombre, email, rol y coachId; ver D-21), preferencias y marca de la última sincronización.
 - **Nunca se guarda:** la contraseña, el catálogo nutricional completo ni datos de otros alumnos.
 
 ## 4. Backend (`backend/`)

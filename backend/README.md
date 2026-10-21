@@ -43,6 +43,12 @@ Con Docker abierto: los tests de integración levantan su propio PostgreSQL.
 - OpenAPI (contrato con Android): `http://localhost:8080/v3/api-docs`
 
 ## Autenticación
-- `POST /api/auth/registro-coach`, `POST /api/auth/login` y `POST /api/auth/refresh` son públicos; todo lo demás exige `Authorization: Bearer <accessToken>`.
+- `POST /api/auth/registro-coach`, `POST /api/auth/login`, `POST /api/auth/refresh` y `POST /api/auth/logout` son públicos; todo lo demás exige `Authorization: Bearer <accessToken>`.
 - El access token dura 15 minutos. El refresh token dura 30 días, sirve una sola vez y cada `refresh` devuelve un par nuevo. Si se reenvía uno ya usado, se revocan todos los del usuario.
+- `POST /api/auth/logout` revoca el refresh token enviado (solo la sesión de ese dispositivo) y responde `204` siempre.
 - `GET /api/me` devuelve el usuario del token.
+
+## Probar el login desde la app
+La base arranca vacía y no hay usuarios de prueba. Por ahora solo se registran coaches (los alumnos llegan en la parte 6):
+1. Con la app corriendo, abrí Swagger UI y ejecutá `POST /api/auth/registro-coach` con `{"nombre": "...", "email": "...", "password": "..."}` (contraseña de 8 a 72 caracteres). Si responde `201`, el usuario quedó creado.
+2. Corré la app Android en el **emulador** e iniciá sesión con ese email y contraseña. El build debug apunta a `http://10.0.2.2:8080/`, que es esta PC vista desde el emulador; desde un celular físico esa dirección no llega.

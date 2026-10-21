@@ -359,6 +359,63 @@ class AuthIntegrationTests {
 		}
 	}
 
+	private MvcResult cerrarSesion(String refreshToken) throws Exception {
+		return mockMvc.perform(post("/api/auth/logout").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"refreshToken\":\"" + refreshToken + "\"}")).andReturn();
+	}
+
+	@Test
+	void logoutRevocaElRefreshYYaNoSePuedeRenovar() throws Exception {
+		String refresh = json(registrar("ana@ejemplo.com"), "$.refreshToken");
+
+		assertThat(cerrarSesion(refresh).getResponse().getStatus()).isEqualTo(204);
+
+		assertThat(refrescar(refresh).getResponse().getStatus()).isEqualTo(401);
+	}
+
+	@Test
+	void logoutSoloCierraLaSesionDeEseDispositivo() throws Exception {
+		String esteDispositivo = json(registrar("ana@ejemplo.com"), "$.refreshToken");
+		String otroDispositivo = json(mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"ana@ejemplo.com\",\"password\":\"" + PASSWORD + "\"}")).andReturn(),
+				"$.refreshToken");
+
+		cerrarSesion(esteDispositivo);
+
+		assertThat(refrescar(otroDispositivo).getResponse().getStatus()).isEqualTo(200);
+	}
+
+	@Test
+	void logoutConUnTokenYaRotadoRespondeIgualYNoRevocaLaFamilia() throws Exception {
+		String original = json(registrar("ana@ejemplo.com"), "$.refreshToken");
+		String vigente = json(refrescar(original), "$.refreshToken");
+
+		assertThat(cerrarSesion(original).getResponse().getStatus()).isEqualTo(204);
+
+		assertThat(refrescar(vigente).getResponse().getStatus()).isEqualTo(200);
+	}
+
+	@Test
+	void logoutConUnTokenInexistenteResponde204() throws Exception {
+		assertThat(cerrarSesion("token-que-nunca-existio").getResponse().getStatus()).isEqualTo(204);
+	}
+
+	@Test
+	void logoutSinTokenResponde400() throws Exception {
+		mockMvc.perform(post("/api/auth/logout").contentType(MediaType.APPLICATION_JSON).content("{}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.codigo").value("VALIDACION"));
+	}
+
+	@Test
+	void logoutIgnoraUnAccessTokenVencidoEnElHeader() throws Exception {
+		String refresh = json(registrar("ana@ejemplo.com"), "$.refreshToken");
+
+		mockMvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer token-vencido-o-basura")
+				.contentType(MediaType.APPLICATION_JSON).content("{\"refreshToken\":\"" + refresh + "\"}"))
+				.andExpect(status().isNoContent());
+	}
+
 	private int valorDe(Future<Integer> futuro) {
 		try {
 			return futuro.get();
@@ -412,6 +469,7 @@ class AuthIntegrationTests {
 				.andExpect(jsonPath("$.paths['/api/auth/registro-coach'].post").exists())
 				.andExpect(jsonPath("$.paths['/api/auth/login'].post").exists())
 				.andExpect(jsonPath("$.paths['/api/auth/refresh'].post").exists())
+				.andExpect(jsonPath("$.paths['/api/auth/logout'].post").exists())
 				.andExpect(jsonPath("$.paths['/api/me'].get.security[0].bearerAuth").exists())
 				.andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
 				.andExpect(content().string(not(containsString("passwordHash"))));
