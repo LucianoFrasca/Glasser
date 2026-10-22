@@ -36,6 +36,27 @@ internal object DetalleAlumno
 @Serializable
 internal object Consentimiento
 
+// Rutas de la feature rutinas (parte 8a): constructor del coach. RutinaGraph agrupa las pantallas
+// A a D para que compartan el borrador (un ViewModel por grafo) y se descarte al salir del grafo.
+@Serializable
+internal object RutinaGraph
+
+/** Pantalla A: lista de días de la rutina. */
+@Serializable
+internal object RutinaDias
+
+/** Pantalla B: ejercicios de un día. */
+@Serializable
+internal object RutinaDia
+
+/** Pantalla C: selector de ejercicios del catálogo. */
+@Serializable
+internal object RutinaSelector
+
+/** Pantalla D: parámetros de un ejercicio. */
+@Serializable
+internal object RutinaParametros
+
 /** Pantalla principal del alumno — stub hasta la parte 10. */
 @Serializable
 internal object AlumnoHoy

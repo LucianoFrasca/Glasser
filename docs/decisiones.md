@@ -327,6 +327,46 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Riesgo aceptado (hallazgo MEDIO de `security-reviewer`): el texto viaja en claro a la app que el coach
   elija en el selector, sin marca de sensibilidad. El coach es quien decide el destino.
 
+**D-44 — Catálogo de ejercicios cacheado completo en Room (`GlasserDatabase` v2)**
+- Estado: CERRADA (2026-10-21).
+- Decisión: Android guarda el catálogo entero en las tablas `grupo_muscular` y `ejercicio` (clave
+  foránea al grupo, con índice), y la búsqueda y el filtro del constructor de rutinas corren contra
+  Room, no contra `GET /api/ejercicios`. `EjercicioRepository.sincronizar()` trae
+  `GET /api/grupos-musculares` y recorre todas las páginas de `GET /api/ejercicios` con `size=50`
+  (el máximo, D-32), sin pasar de la página 1000. Después reemplaza la copia local en una sola
+  transacción (borra y vuelve a insertar). Si la red falla en cualquier página, la copia local no se
+  toca. Los grupos se completan con los que vienen dentro de cada ejercicio, así la clave foránea se
+  cumple aunque el catálogo cambie entre las dos llamadas. Para buscar sin mayúsculas ni acentos se
+  guarda la columna `nombreBusqueda`, que el mapper calcula con la misma regla que
+  `normalizar_busqueda` del backend (D-31). El texto que escribe el usuario se normaliza igual y se
+  compara con `instr`, no con `LIKE`, así `%` y `_` se buscan literales. El esquema pasa a v2 con la
+  migración explícita `Migraciones.DE_1_A_2` (solo crea tablas), y `2.json` queda exportado en
+  `android/app/schemas`.
+- Motivo: la UI lee de Room (regla 1). Con 40 ejercicios, bajar el catálogo completo cuesta menos
+  que paginar contra la red en cada tecla, y el buscador funciona sin conexión y sin demora. Un
+  `LIKE` de SQLite solo ignora mayúsculas en ASCII y no ignora acentos, por eso se usa la columna
+  normalizada.
+- Test de migración: `MigracionesTest` usa `MigrationTestHelper` (`androidx.room:room-testing`) y
+  valida el esquema migrado contra `2.json`. Es **instrumentado**, porque la variante Android de
+  `room-testing` necesita `Instrumentation` y el proyecto no usa Robolectric. Para eso los esquemas
+  se agregan a los assets de `androidTest`. Lo mismo vale para `EjercicioDaoTest`.
+- Límite: el reemplazo completo (borrar e insertar) asume que ninguna otra tabla local referencia
+  `ejercicio` con clave foránea. Si la parte 8b o la 10 guardan rutinas que apunten al ejercicio, el
+  reemplazo pasa a ser upsert más borrado de los que ya no están, o esas tablas guardan el id sin
+  clave foránea.
+
+**D-45 — Borrador de rutina en un ViewModel de grafo y "Día N" con el primer número libre**
+- Estado: CERRADA (2026-10-21).
+- Decisión: el borrador de la rutina vive solo en memoria, en un `ConstructorRutinaViewModel` atado al
+  grafo de navegación `RutinaGraph`. Sobrevive a la rotación y se descarta al salir del grafo (con
+  diálogo de descarte si hay cambios). Los días nuevos se llaman "Día N" con el primer N libre. El
+  dominio exige nombre de día, así que la UI lo completa antes de validar. `GlassScreen` suma
+  `scrollable` (el selector aloja un `LazyColumn`) y `GlassStepper` suma `valueFormatter` (el
+  descanso se muestra como "1 min 30 s").
+- Motivo: hasta la parte 8b no hay dónde guardar la rutina, y un borrador persistido en Room sin
+  contrato de backend sería adelantar código de otra parte.
+- Riesgo aceptado: si el proceso muere con la app en segundo plano, se pierde el borrador.
+
 **D-17 — Librería JWT y claims**
 - Estado: CERRADA (2026-10-19).
 - Decisión: `spring-boot-starter-security` y `spring-boot-starter-security-oauth2-resource-server` (Nimbus JOSE, nombre verificado para Boot 4.1.1 en Maven Central). El access token es un JWT HS256 firmado con `JWT_SECRET` (mínimo 32 caracteres, sin default: sin secreto la app no arranca) y lleva `sub` (id del usuario), `rol`, `coachId` (solo si es coach), `iat` y `exp`. El claim `alumnoId` (solo si es alumno) se agregó en la parte 6, análogo a `coachId`. El rol sale del claim `rol` como authority `ROLE_<rol>`.

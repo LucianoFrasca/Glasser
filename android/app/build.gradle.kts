@@ -48,6 +48,9 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // MigrationTestHelper lee los esquemas exportados desde los assets del APK de test.
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
 }
 
 kotlin {
@@ -57,7 +60,7 @@ kotlin {
 }
 
 // Room exporta el esquema de cada versión acá. Se versiona en git y es la base para testear las
-// migraciones futuras (hoy solo está el esquema v1).
+// migraciones (MigracionesTest, instrumentado).
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -119,4 +122,6 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.turbine)
 }

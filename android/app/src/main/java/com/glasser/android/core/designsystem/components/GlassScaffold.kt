@@ -69,7 +69,9 @@ fun GlassTopBar(
 /**
  * Contenedor de pantalla: pinta el [GlassGradient] a ventana completa, detrás de las barras del
  * sistema (edge-to-edge), y centra el contenido con ancho máximo de 560 dp. El degradé queda
- * fijo; solo scrollea el contenido. No tiene estado propio: cada pantalla aporta cargando,
+ * fijo; solo scrollea el contenido, salvo con [scrollable] en false: entonces el contenido no
+ * scrollea y la pantalla puede alojar una lista perezosa (`LazyColumn`) que ocupe el resto con
+ * `weight(1f)`. No tiene estado propio: cada pantalla aporta cargando,
  * vacío, error y sin conexión.
  */
 @Composable
@@ -78,6 +80,7 @@ fun GlassScreen(
     gradient: GlassGradient = GlassGradient.Default,
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
+    scrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(
@@ -107,7 +110,7 @@ fun GlassScreen(
                     .weight(1f)
                     .widthIn(max = GlassSpacing.MaxContentWidth)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(horizontal = margin),
                 content = content,
             )

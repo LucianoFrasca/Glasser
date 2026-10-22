@@ -54,23 +54,26 @@ private const val RepeatIntervalMillis = 125L
  * unas 8 veces por segundo, con háptica en cada paso. El botón del extremo se deshabilita en
  * [min] y [max]. El llamador pasa los textos ya formateados y localizados: [valueText] es lo que se
  * ve, [valueDescription] lo que lee TalkBack ("8 repeticiones"), y las etiquetas de los botones
- * dicen qué suman o restan ("Sumar 2,5 kilos").
+ * dicen qué suman o restan ("Sumar 2,5 kilos"). Si el valor necesita un formato propio (por ejemplo
+ * segundos como "1 min 30 s"), se pasa [valueFormatter] y tiene prioridad sobre [valueText]; sin
+ * ninguno de los dos se muestra el valor como entero.
  */
 @Composable
 fun GlassStepper(
     value: Double,
     onValueChange: (Double) -> Unit,
-    valueText: String,
     valueDescription: String,
     decreaseLabel: String,
     increaseLabel: String,
     modifier: Modifier = Modifier,
+    valueText: String? = null,
     step: Double = 1.0,
     min: Double = 0.0,
     max: Double = Double.POSITIVE_INFINITY,
     unit: String? = null,
     style: GlassStepperStyle = GlassStepperStyle.Box,
     enabled: Boolean = true,
+    valueFormatter: ((Double) -> String)? = null,
 ) {
     val colors = GlasserTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -94,7 +97,7 @@ fun GlassStepper(
             verticalAlignment = Alignment.Bottom,
         ) {
             Text(
-                text = valueText,
+                text = valueFormatter?.invoke(value) ?: valueText ?: value.toInt().toString(),
                 style = GlasserTheme.typography.numeralMedium,
                 color = if (enabled) colors.textPrimary else colors.textDisabled,
                 textAlign = TextAlign.Center,
