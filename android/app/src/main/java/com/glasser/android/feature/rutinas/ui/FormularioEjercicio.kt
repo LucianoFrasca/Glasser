@@ -13,7 +13,7 @@ sealed interface CargaTipeada {
 
     data class Valida(val kg: Double) : CargaTipeada
 
-    /** No es un número, o está fuera de rango, o tiene más de un decimal. */
+    /** No es un número, o está fuera de rango, o tiene más de dos decimales. */
     data object Invalida : CargaTipeada
 }
 
@@ -48,13 +48,17 @@ data class FormularioEjercicio(
             is CargaTipeada.Valida -> c.kg
             CargaTipeada.Invalida -> return null
         }
+        // El stepper carga un número fijo de repeticiones (mínimo = máximo). La nota todavía no tiene
+        // campo en esta pantalla: se conserva la del ejercicio que se está editando.
         return BorradorEjercicio(
             ejercicio = ejercicio,
             series = series,
-            repeticiones = repeticiones,
+            repeticionesMin = repeticiones,
+            repeticionesMax = repeticiones,
             descansoSegundos = descansoSegundos,
             cargaSugeridaKg = cargaSugerida,
             pideRir = pideRir,
+            nota = inicial.nota,
         )
     }
 
@@ -89,7 +93,7 @@ data class FormularioEjercicio(
             indiceEnEdicion = indice,
             inicial = base,
             series = base.series,
-            repeticiones = base.repeticiones,
+            repeticiones = base.repeticionesMin,
             descansoSegundos = base.descansoSegundos,
             cargaTexto = base.cargaSugeridaKg?.let(::formatearKg).orEmpty(),
             pideRir = base.pideRir,
@@ -110,6 +114,6 @@ internal fun interpretarCarga(texto: String): CargaTipeada {
 
 private val LOCALE_AR: Locale = Locale.forLanguageTag("es-AR")
 
-/** "60" si es entero y "62,5" si tiene decimal (formato rioplatense). */
+/** "60" si es entero, "62,5" o "62,25" si tiene decimales (formato rioplatense). */
 internal fun formatearKg(kg: Double): String =
-    if (kg % 1.0 == 0.0) kg.toLong().toString() else String.format(LOCALE_AR, "%.1f", kg)
+    if (kg % 1.0 == 0.0) kg.toLong().toString() else String.format(LOCALE_AR, "%.2f", kg).trimEnd('0')

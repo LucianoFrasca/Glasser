@@ -15,13 +15,15 @@ import com.glasser.android.feature.rutinas.domain.BorradorDia
 import com.glasser.android.feature.rutinas.domain.BorradorEjercicio
 import com.glasser.android.feature.rutinas.domain.BorradorRutina
 import com.glasser.android.feature.rutinas.domain.Ejercicio
+import com.glasser.android.feature.rutinas.domain.DetalleDeValidacion
 import com.glasser.android.feature.rutinas.domain.GrupoMuscular
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Pantalla A del constructor: estados, acciones por día y botón de guardar deshabilitado. */
+/** Pantalla A del constructor: precarga, estados, acciones por día y guardado. */
 @RunWith(AndroidJUnit4::class)
 class RutinaDiasContentTest {
 
@@ -32,6 +34,7 @@ class RutinaDiasContentTest {
 
     private val conDos = ConstructorRutinaUiState(
         nombreAlumno = "Tomás Medina",
+        precarga = PrecargaRutina.Lista,
         borrador = BorradorRutina(
             listOf(
                 BorradorDia("Pecho y tríceps", listOf(BorradorEjercicio.nuevo(press))),
@@ -48,6 +51,9 @@ class RutinaDiasContentTest {
         onQuitarDia: (Int) -> Unit = {},
         onConfirmarQuitarDia: () -> Unit = {},
         onDescartar: () -> Unit = {},
+        onGuardar: () -> Unit = {},
+        onReintentarCarga: () -> Unit = {},
+        onVolverAAlumnos: () -> Unit = {},
     ) {
         rule.setContent {
             Tema {
@@ -64,6 +70,9 @@ class RutinaDiasContentTest {
                     onCancelarQuitarDia = {},
                     onSeguirEditando = {},
                     onDescartar = onDescartar,
+                    onGuardar = onGuardar,
+                    onReintentarCarga = onReintentarCarga,
+                    onVolverAAlumnos = onVolverAAlumnos,
                 )
             }
         }
@@ -75,16 +84,158 @@ class RutinaDiasContentTest {
     @Test
     fun sinDiasExplicaPorQueNoSePuedeGuardarYOfreceAgregarUno() {
         var agregados = 0
-        mostrar(ConstructorRutinaUiState(nombreAlumno = "Tomás Medina"), onAgregarDia = { agregados++ })
+        mostrar(
+            ConstructorRutinaUiState(nombreAlumno = "Tomás Medina", precarga = PrecargaRutina.Lista, versionVigente = 2),
+            onAgregarDia = { agregados++ },
+        )
 
         rule.onNodeWithText("Rutina de Tomás Medina").assertIsDisplayed()
         rule.onNodeWithText("Todavía no hay días").assertIsDisplayed()
-        rule.onNodeWithText("Agregá un día para empezar a armar la rutina de Tomás Medina.").assertIsDisplayed()
         rule.onNodeWithText("Guardar rutina").assertIsNotEnabled()
-        rule.onNodeWithText("Disponible cuando se conecte el guardado.").assertIsDisplayed()
+        rule.onNodeWithText("Agregá al menos un día para guardar.").assertIsDisplayed()
 
         rule.onNodeWithText("Agregá un día").performClick()
         assertEquals(1, agregados)
+    }
+
+    @Test
+    fun sinRutinaAsignadaNoEsUnErrorYOfreceArmarLaPrimera() {
+        var agregados = 0
+        mostrar(
+            ConstructorRutinaUiState(nombreAlumno = "Tomás Medina", precarga = PrecargaRutina.Lista),
+            onAgregarDia = { agregados++ },
+        )
+
+        rule.onNodeWithText("Sin rutina asignada").assertIsDisplayed()
+        rule.onNodeWithText("Tomás Medina todavía no tiene rutina. Armá la primera.").assertIsDisplayed()
+        rule.onNodeWithText("Armá la rutina").performClick()
+
+        assertEquals(1, agregados)
+    }
+
+    @Test
+    fun mientrasCargaMuestraElTextoDeCarga() {
+        mostrar(ConstructorRutinaUiState(nombreAlumno = "Tomás Medina"))
+
+        rule.onNodeWithText("Cargando la rutina…").assertIsDisplayed()
+        rule.onNodeWithText("Guardar rutina").assertDoesNotExist()
+    }
+
+    @Test
+    fun sinConexionEnLaPrecargaMuestraElErrorYReintenta() {
+        var reintentos = 0
+        mostrar(
+            ConstructorRutinaUiState(nombreAlumno = "Tomás Medina", precarga = PrecargaRutina.Error(sinConexion = true)),
+            onReintentarCarga = { reintentos++ },
+        )
+
+        rule.onNodeWithText("Estás sin conexión. Conectate para armar la rutina de Tomás Medina.").assertIsDisplayed()
+        rule.onNodeWithText("Guardar rutina").assertDoesNotExist()
+        rule.onNodeWithText("reintentar").performClick()
+
+        assertEquals(1, reintentos)
+    }
+
+    @Test
+    fun unErrorComunDeLaPrecargaTieneSuPropioTexto() {
+        mostrar(ConstructorRutinaUiState(precarga = PrecargaRutina.Error(sinConexion = false)))
+
+        rule.onNodeWithText("No pudimos cargar la rutina. Probá de nuevo.").assertIsDisplayed()
+    }
+
+    @Test
+    fun alumnoNoDisponibleOfreceVolverAMisAlumnos() {
+        var vueltas = 0
+        mostrar(
+            ConstructorRutinaUiState(precarga = PrecargaRutina.AlumnoNoDisponible),
+            onVolverAAlumnos = { vueltas++ },
+        )
+
+        rule.onNodeWithText("Este alumno ya no está disponible").assertIsDisplayed()
+        rule.onNodeWithText("Volver a mis alumnos").performClick()
+
+        assertEquals(1, vueltas)
+    }
+
+    @Test
+    fun conRutinaPreviaMuestraLaVersionVigenteYLaAyudaDelGuardado() {
+        mostrar(
+            conDos.copy(
+                versionVigente = 3,
+                vigenteDesde = Instant.parse("2026-10-12T15:00:00Z"),
+                base = BorradorRutina(listOf(BorradorDia("Pecho y tríceps", listOf(BorradorEjercicio.nuevo(press))))),
+            ),
+        )
+
+        rule.onNodeWithText("Versión 3 · vigente desde el 12/10/2026").assertIsDisplayed()
+        rule.onNodeWithText("Se guarda como versión 4. Lo que Tomás Medina ya registró no cambia.").assertIsDisplayed()
+        rule.onNodeWithText("Guardar rutina").assertIsEnabled()
+    }
+
+    @Test
+    fun sinCambiosGuardarEstaDeshabilitadoYLoExplica() {
+        mostrar(conDos.copy(versionVigente = 3, base = conDos.borrador))
+
+        rule.onNodeWithText("Guardar rutina").assertIsNotEnabled()
+        rule.onNodeWithText("No hay cambios para guardar.").assertIsDisplayed()
+    }
+
+    @Test
+    fun sinConexionAlGuardarElBotonSigueHabilitadoParaReintentar() {
+        var guardados = 0
+        mostrar(
+            conDos.copy(guardado = EstadoDeGuardado.Fallo(ErrorDeGuardado.SinConexion)),
+            onGuardar = { guardados++ },
+        )
+
+        rule.onNodeWithText("Estás sin conexión. Conectate y guardá de nuevo: tu borrador sigue acá.", substring = true)
+            .assertIsDisplayed()
+        rule.onNodeWithText("Guardar rutina").assertIsEnabled().performClick()
+
+        assertEquals(1, guardados)
+    }
+
+    @Test
+    fun mientrasGuardaSeBloqueanLasAccionesDeLosDias() {
+        mostrar(conDos.copy(guardado = EstadoDeGuardado.Guardando))
+
+        rule.onNodeWithContentDescription("Bajar el Día 1").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Quitar el Día 1").assertIsNotEnabled()
+        rule.onNodeWithText("Agregá un día").assertIsNotEnabled()
+    }
+
+    @Test
+    fun unRechazoDelServidorMarcaElDiaYListaElProblemaConSuMensaje() {
+        val detalle = DetalleDeValidacion(
+            dia = 0,
+            ejercicio = 0,
+            campo = null,
+            mensaje = "Las series tienen que ser entre 1 y 10.",
+        )
+        mostrar(
+            conDos.copy(
+                guardado = EstadoDeGuardado.Fallo(ErrorDeGuardado.Validacion("Revisá la rutina.", listOf(detalle))),
+                diasConProblemaDelServidor = setOf(0),
+            ),
+        )
+
+        rule.onNodeWithText("Revisá este día").assertIsDisplayed()
+        rule.onNodeWithText("Día 1, Press de banca plano con barra: Las series tienen que ser entre 1 y 10.", substring = true)
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun siElAlumnoYaNoEstaAlGuardarUnDialogoSoloDejaVolver() {
+        var vueltas = 0
+        mostrar(
+            conDos.copy(guardado = EstadoDeGuardado.Fallo(ErrorDeGuardado.AlumnoNoDisponible)),
+            onVolverAAlumnos = { vueltas++ },
+        )
+
+        rule.onNodeWithText("Este alumno ya no está disponible").assertIsDisplayed()
+        rule.onNodeWithText("Volver a mis alumnos").performClick()
+
+        assertEquals(1, vueltas)
     }
 
     @Test
@@ -94,7 +245,7 @@ class RutinaDiasContentTest {
         rule.onNodeWithText("2 días · 1 ejercicio").assertIsDisplayed()
         rule.onNodeWithText("Día 1 · Pecho y tríceps").assertIsDisplayed()
         rule.onNodeWithText("Sin ejercicios").assertIsDisplayed()
-        rule.onNodeWithText("Guardar rutina").assertIsNotEnabled()
+        rule.onNodeWithText("Guardar rutina").assertIsEnabled()
     }
 
     @Test
@@ -132,6 +283,7 @@ class RutinaDiasContentTest {
     @Test
     fun alLlegarASieteDiasElBotonDeAgregarSeDeshabilitaYLoExplica() {
         val sieteDias = ConstructorRutinaUiState(
+            precarga = PrecargaRutina.Lista,
             borrador = BorradorRutina(List(7) { BorradorDia("Día ${it + 1}") }),
         )
         mostrar(sieteDias)

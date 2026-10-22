@@ -71,7 +71,7 @@ class ParametrosEjercicioContentTest {
 
     @Test
     fun enEdicionElBotonDiceGuardarCambios() {
-        mostrar(FormularioEjercicio.edicion(0, BorradorEjercicio(press, 4, 8, 150, 60.0, true)))
+        mostrar(FormularioEjercicio.edicion(0, BorradorEjercicio(press, 4, 8, 8, 150, 60.0, true)))
 
         rule.onNodeWithText("Guardar cambios").assertIsDisplayed()
         rule.onNodeWithText("2 min 30 s").assertIsDisplayed()
@@ -100,7 +100,7 @@ class ParametrosEjercicioContentTest {
 
     @Test
     fun conLaCargaInvalidaMuestraElErrorYDeshabilitaElBoton() {
-        mostrar(FormularioEjercicio.alta(press).conCarga("700"))
+        mostrar(FormularioEjercicio.alta(press).conCarga("1000"))
 
         rule.onNodeWithText("Ingresá un peso mayor a 0 y hasta 500 kg.").assertIsDisplayed()
         rule.onNodeWithText("Agregar al día").assertIsNotEnabled()
@@ -131,7 +131,7 @@ class ParametrosEjercicioContentTest {
             diaActual = 0,
             nombreDiaTexto = "Pecho y tríceps",
             borrador = BorradorRutina(
-                listOf(BorradorDia("Pecho y tríceps", listOf(BorradorEjercicio(press, 4, 8, 90, 60.0, true)))),
+                listOf(BorradorDia("Pecho y tríceps", listOf(BorradorEjercicio(press, 4, 8, 8, 90, 60.0, true)))),
             ),
         )
         rule.setContent {

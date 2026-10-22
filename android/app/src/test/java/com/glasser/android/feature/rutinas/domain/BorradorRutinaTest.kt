@@ -31,11 +31,21 @@ class BorradorRutinaTest {
     @Test
     fun `el ejercicio nuevo arranca con los valores iniciales, sin carga y sin RIR`() {
         assertEquals(
-            BorradorEjercicio(curl, series = 3, repeticiones = 10, descansoSegundos = 90, cargaSugeridaKg = null, pideRir = false),
+            BorradorEjercicio(
+                curl,
+                series = 3,
+                repeticionesMin = 10,
+                repeticionesMax = 10,
+                descansoSegundos = 90,
+                cargaSugeridaKg = null,
+                pideRir = false,
+                nota = null,
+            ),
             valido,
         )
         assertTrue(valido.series in LimitesRutina.SERIES)
-        assertTrue(valido.repeticiones in LimitesRutina.REPETICIONES)
+        assertTrue(valido.repeticionesMin in LimitesRutina.REPETICIONES)
+        assertTrue(valido.repeticionesMax in LimitesRutina.REPETICIONES)
         assertTrue(valido.descansoSegundos in LimitesRutina.DESCANSO_SEGUNDOS)
     }
 
@@ -88,17 +98,20 @@ class BorradorRutinaTest {
     fun `los bordes de cada rango son validos`() {
         val minimos = valido.copy(
             series = LimitesRutina.SERIES.first,
-            repeticiones = LimitesRutina.REPETICIONES.first,
+            repeticionesMin = LimitesRutina.REPETICIONES.first,
+            repeticionesMax = LimitesRutina.REPETICIONES.first,
             descansoSegundos = LimitesRutina.DESCANSO_SEGUNDOS.first,
-            cargaSugeridaKg = 0.1,
+            cargaSugeridaKg = 0.0,
         )
         val maximos = valido.copy(
             ejercicio = curl.copy(id = "e-otro"),
             series = LimitesRutina.SERIES.last,
-            repeticiones = LimitesRutina.REPETICIONES.last,
+            repeticionesMin = LimitesRutina.REPETICIONES.last,
+            repeticionesMax = LimitesRutina.REPETICIONES.last,
             descansoSegundos = LimitesRutina.DESCANSO_SEGUNDOS.last,
             cargaSugeridaKg = LimitesRutina.CARGA_SUGERIDA_MAXIMA_KG,
             pideRir = true,
+            nota = "x".repeat(LimitesRutina.NOTA_MAXIMO),
         )
 
         assertTrue(rutina(dia(minimos, maximos)).esValido)
@@ -109,7 +122,8 @@ class BorradorRutinaTest {
         val fueraDeRango = valido.copy(
             ejercicio = curl.copy(id = "e-otro"),
             series = LimitesRutina.SERIES.last + 1,
-            repeticiones = LimitesRutina.REPETICIONES.first - 1,
+            repeticionesMin = LimitesRutina.REPETICIONES.first - 1,
+            repeticionesMax = LimitesRutina.REPETICIONES.last + 1,
             descansoSegundos = LimitesRutina.DESCANSO_SEGUNDOS.last + 1,
             cargaSugeridaKg = -0.5,
         )
@@ -117,7 +131,8 @@ class BorradorRutinaTest {
         assertEquals(
             listOf(
                 ErrorDeBorrador.ValorFueraDeRango(1, 1, CampoEjercicio.SERIES),
-                ErrorDeBorrador.ValorFueraDeRango(1, 1, CampoEjercicio.REPETICIONES),
+                ErrorDeBorrador.ValorFueraDeRango(1, 1, CampoEjercicio.REPETICIONES_MIN),
+                ErrorDeBorrador.ValorFueraDeRango(1, 1, CampoEjercicio.REPETICIONES_MAX),
                 ErrorDeBorrador.ValorFueraDeRango(1, 1, CampoEjercicio.DESCANSO),
                 ErrorDeBorrador.ValorFueraDeRango(1, 1, CampoEjercicio.CARGA_SUGERIDA),
             ),
@@ -126,15 +141,17 @@ class BorradorRutinaTest {
     }
 
     @Test
-    fun `la carga sugerida es opcional, mayor a cero, hasta el maximo y con un decimal`() {
+    fun `la carga sugerida es opcional, de cero al maximo y con hasta dos decimales`() {
         fun conCarga(kg: Double?) = rutina(dia(valido.copy(cargaSugeridaKg = kg))).validar()
         val errorDeCarga = listOf(ErrorDeBorrador.ValorFueraDeRango(0, 0, CampoEjercicio.CARGA_SUGERIDA))
 
         assertEquals(emptyList<ErrorDeBorrador>(), conCarga(null))
         assertEquals(emptyList<ErrorDeBorrador>(), conCarga(22.5))
+        assertEquals(emptyList<ErrorDeBorrador>(), conCarga(22.25))
         assertEquals(emptyList<ErrorDeBorrador>(), conCarga(0.1 + 0.2)) // 0.30000000000000004
-        assertEquals(errorDeCarga, conCarga(0.0))
-        assertEquals(errorDeCarga, conCarga(22.25))
+        assertEquals(emptyList<ErrorDeBorrador>(), conCarga(0.0)) // 0 kg no es lo mismo que sin carga
+        assertEquals(errorDeCarga, conCarga(22.125))
+        assertEquals(errorDeCarga, conCarga(-0.01))
         assertEquals(errorDeCarga, conCarga(Double.NaN))
         assertEquals(errorDeCarga, conCarga(Double.POSITIVE_INFINITY))
         assertEquals(errorDeCarga, conCarga(LimitesRutina.CARGA_SUGERIDA_MAXIMA_KG + 0.5))
@@ -168,5 +185,48 @@ class BorradorRutinaTest {
             ),
             borrador.validar(),
         )
+    }
+
+    @Test
+    fun `un rango de repeticiones es valido y el minimo no puede superar al maximo`() {
+        val rango = valido.copy(repeticionesMin = 8, repeticionesMax = 12)
+        val invertido = valido.copy(repeticionesMin = 12, repeticionesMax = 8)
+
+        assertTrue(rutina(dia(rango)).esValido)
+        assertEquals(
+            listOf(ErrorDeBorrador.RepeticionesMinimasMayoresQueMaximas(0, 0)),
+            rutina(dia(invertido)).validar(),
+        )
+    }
+
+    @Test
+    fun `el nombre del dia con caracteres de control es invalido`() {
+        assertEquals(
+            listOf(ErrorDeBorrador.NombreDeDiaConCaracteresNoPermitidos(0)),
+            rutina(dia(valido, nombre = "Día\u0000A")).validar(),
+        )
+    }
+
+    @Test
+    fun `la nota se mide sin los espacios de los extremos y admite saltos de linea`() {
+        fun conNota(nota: String?) = rutina(dia(valido.copy(nota = nota))).validar()
+        val justa = " " + "x".repeat(LimitesRutina.NOTA_MAXIMO) + " "
+
+        assertEquals(emptyList<ErrorDeBorrador>(), conNota(null))
+        assertEquals(emptyList<ErrorDeBorrador>(), conNota("   "))
+        assertEquals(emptyList<ErrorDeBorrador>(), conNota(justa))
+        assertEquals(emptyList<ErrorDeBorrador>(), conNota("Bajá lento\r\nPausa abajo"))
+        assertEquals(
+            listOf(ErrorDeBorrador.NotaDemasiadoLarga(0, 0)),
+            conNota("x".repeat(LimitesRutina.NOTA_MAXIMO + 1)),
+        )
+        assertEquals(listOf(ErrorDeBorrador.NotaConCaracteresNoPermitidos(0, 0)), conNota("Con\ttab"))
+    }
+
+    @Test
+    fun `notaNormalizada recorta los extremos y deja en null la nota en blanco`() {
+        assertEquals("Lento", notaNormalizada("  Lento \n"))
+        assertEquals(null, notaNormalizada(" \n "))
+        assertEquals(null, notaNormalizada(null))
     }
 }

@@ -260,7 +260,7 @@ private fun ParametrosAltaPreview() {
 private fun ParametrosCargaInvalidaPreview() {
     GlasserTheme {
         ParametrosEjercicioContent(
-            formulario = FormularioEjercicio.edicion(0, BorradorEjercicio(PRESS, 4, 8, 150, 60.0, true)).conCarga("700"),
+            formulario = FormularioEjercicio.edicion(0, BorradorEjercicio(PRESS, 4, 8, 8, 150, 60.0, true)).conCarga("1000"),
             mostrarDescartar = false,
             onVolver = {},
             onSeriesChange = {},

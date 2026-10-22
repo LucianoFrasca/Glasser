@@ -18,7 +18,7 @@ import retrofit2.HttpException
 /**
  * Catálogo de ejercicios con Room como fuente de verdad (CLAUDE.md, regla 1). La búsqueda y el
  * filtro corren contra la copia local, así que funcionan sin conexión y sin esperar a la red. La red
- * solo entra en [sincronizar], que reemplaza la copia local entera (D-44).
+ * solo entra en [sincronizar], que reemplaza la copia local entera (D-46).
  */
 class EjercicioRepositoryImpl @Inject constructor(
     private val api: EjercicioApi,

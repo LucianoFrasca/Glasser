@@ -157,7 +157,8 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
             )
         }
 
-        // Constructor de rutinas del coach (parte 8a). El borrador vive en el ViewModel del grafo.
+        // Constructor de rutinas del coach (partes 8a y 8b). El borrador vive en el ViewModel del grafo;
+        // al guardar bien, onSalir vuelve al detalle del alumno.
         navigation<RutinaGraph>(startDestination = RutinaDias) {
             composable<RutinaDias> { entry ->
                 val constructor: ConstructorRutinaViewModel = hiltViewModel(navController.rutinaGraphEntry(entry))
@@ -166,6 +167,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                 RutinaDiasScreen(
                     onSalir = { navController.popBackStack(RutinaGraph, inclusive = true) },
                     onAbrirDia = { navController.navigate(RutinaDia) },
+                    onVolverAAlumnos = { navController.popBackStack(ListadoAlumnos, inclusive = false) },
                     viewModel = constructor,
                 )
             }

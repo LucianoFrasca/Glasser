@@ -54,12 +54,12 @@ class FormularioEjercicioTest {
     fun `la carga acepta coma o punto decimal`() {
         assertEquals(62.5, alta.conCarga("62,5").aBorradorEjercicio()?.cargaSugeridaKg)
         assertEquals(62.5, alta.conCarga("62.5").aBorradorEjercicio()?.cargaSugeridaKg)
-        assertEquals(500.0, alta.conCarga("500").aBorradorEjercicio()?.cargaSugeridaKg)
+        assertEquals(999.99, alta.conCarga("999,99").aBorradorEjercicio()?.cargaSugeridaKg)
     }
 
     @Test
-    fun `la carga fuera de rango o con dos decimales es invalida y no se puede confirmar`() {
-        listOf("501", "700", "62,55", ".").forEach { texto ->
+    fun `la carga fuera de rango o con tres decimales es invalida y no se puede confirmar`() {
+        listOf("1000", "62,555", ".").forEach { texto ->
             val formulario = alta.conCarga(texto)
             assertTrue("'$texto' debería ser inválida", formulario.cargaInvalida)
             assertFalse(formulario.esValido)
@@ -77,7 +77,7 @@ class FormularioEjercicioTest {
 
     @Test
     fun `la edicion precarga los valores del ejercicio incluida la carga`() {
-        val existente = BorradorEjercicio(PRESS_BANCA, 4, 8, 150, 62.5, true)
+        val existente = BorradorEjercicio(PRESS_BANCA, 4, 8, 8, 150, 62.5, true, nota = "Pausa abajo")
         val edicion = FormularioEjercicio.edicion(2, existente)
 
         assertTrue(edicion.esEdicion)
@@ -91,6 +91,6 @@ class FormularioEjercicioTest {
 
     @Test
     fun `una carga entera se muestra sin decimales`() {
-        assertEquals("60", FormularioEjercicio.edicion(0, BorradorEjercicio(PRESS_BANCA, 3, 10, 90, 60.0, false)).cargaTexto)
+        assertEquals("60", FormularioEjercicio.edicion(0, BorradorEjercicio(PRESS_BANCA, 3, 10, 10, 90, 60.0, false)).cargaTexto)
     }
 }

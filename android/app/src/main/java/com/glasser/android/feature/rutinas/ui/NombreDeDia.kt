@@ -1,5 +1,7 @@
 package com.glasser.android.feature.rutinas.ui
 
+import com.glasser.android.feature.rutinas.domain.BorradorRutina
+
 private val DIA_POR_DEFECTO = Regex("Día \\d+")
 
 /** `true` si [nombre] es uno de los "Día N" que arma la app cuando el coach no le puso nombre. */
@@ -15,3 +17,13 @@ internal fun nombreDeDiaPorDefecto(nombresEnUso: Collection<String>): String {
     while ("día $numero" in usados) numero++
     return "Día $numero"
 }
+
+/**
+ * El borrador con cada nombre "Día N" reemplazado por la posición actual del día: es el nombre
+ * resuelto que se valida y se envía (`docs/diseno/rutinas.md` 0.5). Los demás nombres no cambian.
+ */
+internal fun BorradorRutina.conNombresResueltos(): BorradorRutina = BorradorRutina(
+    dias.mapIndexed { indice, dia ->
+        if (esNombreDeDiaPorDefecto(dia.nombre)) dia.copy(nombre = "Día ${indice + 1}") else dia
+    },
+)

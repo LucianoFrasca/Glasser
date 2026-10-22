@@ -398,7 +398,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Riesgo aceptado (hallazgo MEDIO de `security-reviewer`): el texto viaja en claro a la app que el coach
   elija en el selector, sin marca de sensibilidad. El coach es quien decide el destino.
 
-**D-44 — Catálogo de ejercicios cacheado completo en Room (`GlasserDatabase` v2)**
+**D-46 — Catálogo de ejercicios cacheado completo en Room (`GlasserDatabase` v2)**
 - Estado: CERRADA (2026-10-21).
 - Decisión: Android guarda el catálogo entero en las tablas `grupo_muscular` y `ejercicio` (clave
   foránea al grupo, con índice), y la búsqueda y el filtro del constructor de rutinas corren contra
@@ -437,6 +437,41 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Motivo: hasta la parte 8b no hay dónde guardar la rutina, y un borrador persistido en Room sin
   contrato de backend sería adelantar código de otra parte.
 - Riesgo aceptado: si el proceso muere con la app en segundo plano, se pierde el borrador.
+
+**D-47 — Caché local de la rutina vigente por alumno (Room v3) y mapeo de errores**
+- Estado: CERRADA (2026-10-21).
+- Decisión: Room v3 guarda solo la versión vigente de cada alumno en `rutina_vigente`,
+  `dia_rutina_vigente` y `ejercicio_rutina_vigente`, con `coachId` para filtrar por la sesión (igual
+  que D-34). Cada `cargar` o `guardar` exitoso la reemplaza entera en una transacción, porque los ids
+  cambian en cada versión. El 204 y el 404 borran la caché de ese alumno. Los ejercicios guardan
+  nombre y grupo sin clave foránea al catálogo, así el reemplazo de D-46 no falla.
+- Errores: se mapean por código HTTP. 400 `VALIDACION` → `Validacion`, con el mensaje del backend y
+  los detalles ubicados por índice de día y ejercicio. 404 → `AlumnoNoEncontrado`. 409 →
+  `ConflictoDeConcurrencia`. Sin red → `SinConexion`. Cualquier otro (otro 400, 413, 5xx o respuesta
+  ilegible) → `Inesperado`.
+- Pendiente: cuando se cierre D-34 (parte 10), la limpieza del logout tiene que incluir estas tres
+  tablas.
+
+**D-48 — Identidad del borrador por posición, sin claves locales**
+- Estado: CERRADA (2026-10-21).
+- Decisión: el `BorradorRutina` de dominio no tiene ids. Las marcas de los días que rechazó el
+  servidor (spec 7.3) se guardan como posiciones; se reasignan al mover un día y se borran al
+  editarlo, quitarlo o deshacer. La spec 0.2 pedía claves locales: se evita meter ids de UI en el
+  dominio. Las marcas son solo a nivel día; el detalle por ejercicio llega en el banner.
+
+**D-49 — Nombres de día resueltos en el cliente**
+- Estado: CERRADA (2026-10-21).
+- Decisión: un "Día N" se trata como "sin nombre" y toma la posición actual. La comparación de
+  cambios, la unicidad y el envío usan ese nombre resuelto. Al precargar, un nombre igual a "Día
+  {posición}" (sin distinguir mayúsculas) pasa a ser "sin nombre", así que mover días con nombre por
+  defecto no cuenta como cambio.
+
+**D-50 — Precarga obligatoria con topes de espera**
+- Estado: CERRADA (2026-10-21).
+- Decisión: el constructor no se edita hasta que llega la versión vigente (tope de 10 s; el guardado,
+  15 s). Un fallo de carga muestra error con "reintentar" y nunca un borrador en blanco. Si la
+  rutina referencia ejercicios que faltan en el catálogo local, se llama a `sincronizar()` y se
+  reintenta una vez.
 
 **D-17 — Librería JWT y claims**
 - Estado: CERRADA (2026-10-19).

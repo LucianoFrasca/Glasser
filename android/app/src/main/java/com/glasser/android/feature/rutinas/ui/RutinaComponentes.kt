@@ -139,6 +139,7 @@ internal fun AccionesDeFila(
     onBajar: () -> Unit,
     onQuitar: () -> Unit,
     modifier: Modifier = Modifier,
+    puedeQuitar: Boolean = true,
 ) {
     FlowRow(
         modifier = modifier,
@@ -161,6 +162,7 @@ internal fun AccionesDeFila(
             icon = R.drawable.ic_trash,
             contentDescription = descripcionQuitar,
             onClick = onQuitar,
+            enabled = puedeQuitar,
         )
     }
 }
@@ -178,10 +180,11 @@ internal fun accionesDeAccesibilidad(
     onSubir: () -> Unit,
     onBajar: () -> Unit,
     onQuitar: () -> Unit,
+    puedeQuitar: Boolean = true,
 ): List<CustomAccessibilityAction> = buildList {
     if (puedeSubir) add(CustomAccessibilityAction(descripcionSubir) { onSubir(); true })
     if (puedeBajar) add(CustomAccessibilityAction(descripcionBajar) { onBajar(); true })
-    add(CustomAccessibilityAction(descripcionQuitar) { onQuitar(); true })
+    if (puedeQuitar) add(CustomAccessibilityAction(descripcionQuitar) { onQuitar(); true })
 }
 
 /** Spinner centrado con un texto debajo, para el estado de carga. */

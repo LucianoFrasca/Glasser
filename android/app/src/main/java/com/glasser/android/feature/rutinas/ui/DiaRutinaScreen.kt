@@ -238,14 +238,14 @@ private fun EjercicioCard(
         stringResource(
             R.string.rutinas_ejercicio_resumen,
             ejercicio.series,
-            ejercicio.repeticiones,
+            ejercicio.repeticionesMin,
             resources.descansoCorto(ejercicio.descansoSegundos),
         )
     } else {
         stringResource(
             R.string.rutinas_ejercicio_resumen_carga,
             ejercicio.series,
-            ejercicio.repeticiones,
+            ejercicio.repeticionesMin,
             resources.descansoCorto(ejercicio.descansoSegundos),
             carga,
         )
@@ -253,8 +253,8 @@ private fun EjercicioCard(
     val seriesHablado = pluralStringResource(R.plurals.rutinas_series_hablado, ejercicio.series, ejercicio.series)
     val repeticionesHablado = pluralStringResource(
         R.plurals.rutinas_repeticiones_hablado,
-        ejercicio.repeticiones,
-        ejercicio.repeticiones,
+        ejercicio.repeticionesMin,
+        ejercicio.repeticionesMin,
     )
     val resumenHablado = if (carga == null) {
         stringResource(
@@ -341,7 +341,7 @@ private fun DiaConEjerciciosPreview() {
                         BorradorDia(
                             "Pecho y tríceps",
                             listOf(
-                                BorradorEjercicio(PRESS, 4, 8, 90, 60.0, true),
+                                BorradorEjercicio(PRESS, 4, 8, 8, 90, 60.0, true),
                                 BorradorEjercicio.nuevo(APERTURAS),
                             ),
                         ),
