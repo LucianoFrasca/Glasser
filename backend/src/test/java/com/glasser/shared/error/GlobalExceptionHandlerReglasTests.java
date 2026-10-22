@@ -41,6 +41,30 @@ class GlobalExceptionHandlerReglasTests {
 	}
 
 	@Test
+	void entrenamientoFinalizadoResponde409ConSuPropioCodigo() throws Exception {
+		mockMvc.perform(get("/prueba/finalizado"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.codigo").value("ENTRENAMIENTO_FINALIZADO"))
+				.andExpect(jsonPath("$.mensaje").value(EntrenamientoFinalizadoException.MENSAJE));
+	}
+
+	@Test
+	void ordenDeSerieRepetidoResponde409ConSuPropioCodigo() throws Exception {
+		mockMvc.perform(get("/prueba/orden"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.codigo").value("ORDEN_REPETIDO"))
+				.andExpect(jsonPath("$.mensaje").value(OrdenDeSerieRepetidoException.MENSAJE));
+	}
+
+	@Test
+	void limiteDeEntrenamientosResponde409ConSuPropioCodigo() throws Exception {
+		mockMvc.perform(get("/prueba/limite"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.codigo").value("LIMITE_DE_ENTRENAMIENTOS"))
+				.andExpect(jsonPath("$.mensaje").value(LimiteDeEntrenamientosException.MENSAJE));
+	}
+
+	@Test
 	void accesoDenegadoDesdeUnControllerResponde403ConElCuerpoDeSinPermisoYNoUn500() throws Exception {
 		mockMvc.perform(get("/prueba/denegado"))
 				.andExpect(status().isForbidden())
@@ -58,6 +82,21 @@ class GlobalExceptionHandlerReglasTests {
 		@GetMapping("/prueba/conflicto")
 		void conflicto() {
 			throw new ConflictoDeConcurrenciaException();
+		}
+
+		@GetMapping("/prueba/finalizado")
+		void finalizado() {
+			throw new EntrenamientoFinalizadoException();
+		}
+
+		@GetMapping("/prueba/orden")
+		void orden() {
+			throw new OrdenDeSerieRepetidoException();
+		}
+
+		@GetMapping("/prueba/limite")
+		void limite() {
+			throw new LimiteDeEntrenamientosException();
 		}
 
 		@GetMapping("/prueba/denegado")

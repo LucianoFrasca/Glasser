@@ -65,7 +65,7 @@ Arrancamos con **un solo módulo Gradle** (`app`), separado en paquetes. Partirl
 - **Sin conexión no funciona:** escaneo de código de barras (se ofrece la carga manual) y planificación del coach.
 
 ### Mecanismo: cola de salida (outbox)
-1. La acción del usuario escribe la entidad en Room con `syncState = PENDIENTE` y su `id` (UUID generado en el dispositivo).
+1. La acción del usuario escribe la entidad en Room con `syncState = PENDIENTE` y su `id` (UUID generado en el dispositivo con `UUID.randomUUID()`: versión 4 y aleatorio, para que no se pueda adivinar; ver D-44).
 2. **En la misma transacción** se inserta una fila en `outbox` con: `id`, `tipoOperacion`, `entidad`, `entidadId`, `payload` (JSON), `creadoEn`, `intentos` y `ultimoError`.
 3. Se encola trabajo único de WorkManager (`sync`) con la restricción `NetworkType.CONNECTED`. Sobrevive al cierre de la app y al reinicio.
 4. El worker procesa la outbox **en orden FIFO**. Una operación hija (una serie) nunca se envía antes que su padre (el entrenamiento).

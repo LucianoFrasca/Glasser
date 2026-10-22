@@ -38,8 +38,79 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Riesgo aceptado: `POST /api/auth/registro-coach` responde `409 EMAIL_EN_USO` para un email ya registrado y no calcula BCrypt en ese camino, así que es más rápido que un `201`. Sin rate limiting, eso permite armar una lista de coaches registrados probando emails. No hay forma de evitarlo sin enviar un email de confirmación en todos los casos (fuera del MVP). Lo acota el rate limiting pendiente.
 - Propuesta: rate limiting antes de la parte 16 (revisión de seguridad), cubriendo explícitamente `registro-coach` y `login`; recuperación de contraseña cuando se defina el envío de emails.
 - Sumado en la parte 7b: el rate limiting también tiene que cubrir las escrituras autenticadas, empezando por `PUT /api/alumnos/{alumnoId}/rutina` (cada llamada agrega hasta 148 filas y no hay tope de versiones). El tamaño de cada request ya está acotado (D-43).
+- Sumado en la parte 9: el rate limiting también tiene que cubrir los `POST` de entrenamientos (`POST /api/alumno/entrenamientos`, `.../series` y `.../finalizar`): cada uno escribe filas con ids que elige el cliente. Mientras tanto, D-44 acota las filas por cuenta (20 sesiones cada 24 horas de inicio, 200 series por sesión y fechas desde 2020), pero no la frecuencia de los pedidos.
 
 ## Cerradas
+
+**D-44 — Entrenamientos: creación idempotente, versión derivada del día y fechas del cliente**
+- Estado: CERRADA (2026-10-21).
+- Modelo (`V6__entrenamientos.sql`): `entrenamiento_realizado` (`id` UUID que genera el cliente, `alumno_id`,
+  `version_rutina_id`, `dia_rutina_id`, `estado` `EN_CURSO` | `FINALIZADO`, `iniciado_en`, `finalizado_en` null
+  mientras está EN_CURSO, `creado_en` con el reloj del servidor) y `serie_realizada` (`id` del cliente,
+  `entrenamiento_id`, `ejercicio_id` del catálogo con lo que realmente se hizo, `ejercicio_rutina_id` null si es un
+  ejercicio extra (D-37), `orden`, `peso_kg`, `repeticiones`, `rir` null o de 0 a 5, `realizada_en`, `creado_en`).
+  Ninguna FK usa `ON DELETE CASCADE` (D-38). La base tiene los CHECK de todo lo que valida la API (estado, `finalizado_en`
+  null si y solo si EN_CURSO, `finalizado_en >= iniciado_en`, peso de 0 a 999,99, repeticiones de 1 a 100, RIR de 0
+  a 5, orden de 1 a 200) y `UNIQUE (entrenamiento_id, orden)`. Un FK compuesto `(dia_rutina_id, version_rutina_id)`
+  contra `dia_rutina (id, version_rutina_id)` impide que una sesión apunte a una versión que no es la de su día; para
+  eso la migración agrega `UNIQUE (id, version_rutina_id)` a `dia_rutina`, sin tocar ninguna fila.
+- Idempotencia (D-10): `POST /api/alumno/entrenamientos` y `POST .../{entrenamientoId}/series` responden `201` la
+  primera vez y `200` con el recurso existente si el `id` ya existe para ese alumno (la serie, en ese entrenamiento).
+  El reintento no duplica ni modifica nada y se ignora el resto del cuerpo. Un `id` que existe pero es de otro alumno
+  (o una serie que está en otro entrenamiento) responde `404` `NO_ENCONTRADO` como si no existiera. Reintentar una
+  serie ya guardada en una sesión FINALIZADA también da `200`: se resuelve antes de mirar el estado. `finalizar` es
+  idempotente: sobre una sesión ya FINALIZADA devuelve `200` con la existente y no cambia `finalizado_en`.
+- Carrera de dos `POST` con el mismo id de entrenamiento: la sesión se inserta con `INSERT ... ON CONFLICT (id) DO
+  NOTHING` y no con `save` (con un id asignado `save` hace un merge y pisaría la sesión de otro) ni capturando la
+  violación de la PK: en PostgreSQL esa violación deja la transacción abortada y no se podría releer el existente.
+  Si no se insertó ninguna fila, se relee: del alumno es la sesión del otro pedido (`200`); si no, es de otro alumno
+  (`404`). Dentro de una misma sesión, las series no tienen carrera de id porque el registro toma antes el lock de
+  la sesión (abajo). Entre sesiones distintas sí puede haberla, porque el lock es por sesión y la PK de
+  `serie_realizada` es global: si el mismo id llega a la vez a dos sesiones, el pedido que pierde recibe la violación
+  de `serie_realizada_pkey` al guardar y responde `404`, igual que si la serie ya estuviera en otra sesión. Ahí sí
+  se captura la violación (patrón de `RutinaService`), porque no hace falta releer nada.
+- Ids del cliente (supuesto de seguridad): la PK es global y el id lo elige el dispositivo, así que un `404` ante un
+  id ya usado por otro alumno no revela nada solo si los ids no se pueden adivinar. Android tiene que generarlos con
+  `UUID.randomUUID()` (versión 4, con `SecureRandom`), nunca con UUID por tiempo (v1, v7) ni con un generador no
+  criptográfico; si no, otro alumno podría ocupar de antemano los ids de una sesión ajena y su cola recibiría `404`.
+- Lock: registrar una serie y finalizar toman un lock pesimista sobre la fila del entrenamiento, con el mismo tope de
+  3 s que las rutinas (`jakarta.persistence.lock.timeout`). Así una serie no puede entrar después de que otro request
+  finalizó la sesión, y si el lock no se obtiene la API responde `409` `CONFLICTO_CONCURRENCIA`. Una serie que recibe
+  `201` siempre figura en la respuesta de `finalizar`; una que llega tarde recibe `409` `ENTRENAMIENTO_FINALIZADO`.
+- Versión derivada del día (regla 4): el cliente manda `diaRutinaId` y el servidor deriva la versión. El día puede
+  ser de la versión vigente o de una ya cerrada, porque una sesión hecha sin conexión con la versión anterior tiene que
+  poder sincronizarse; queda apuntando a esa versión y el historial la muestra con su número. Un día inexistente, de
+  otro alumno o sin rutina responde `404` con el mismo mensaje. Una `ejercicioRutinaId` que no es del día del
+  entrenamiento, o un `ejercicioId` que no está en el catálogo, responden `400` `VALIDACION`.
+- Estados del alumno: INVITADO, ACTIVO y PAUSADO entrenan; un alumno en BAJA recibe `404` como si no existiera (D-41).
+  No se exige consentimiento para entrenar: los datos de salud están segregados en las restricciones del alumno
+  (RNF-14) y una serie no los incluye.
+- Fechas del cliente (`iniciadoEn`, `realizadaEn`, `finalizadoEn`): no pueden estar más de 5 minutos en el futuro
+  (tolerancia para relojes de teléfono desfasados), no pueden ser anteriores al 1 de enero de 2020 y
+  `finalizadoEn >= iniciadoEn`. El piso es fijo y lejano, porque una sesión offline se sincroniza días después, y
+  evita que una fecha absurda (antes del rango de `timestamptz`) llegue a la base y responda `500`. Se validan con el `Clock` inyectado y se truncan a microsegundos, la
+  precisión de la base, para que la respuesta de un reintento sea idéntica a la original.
+- `orden` y tope de series: lo manda el cliente, de 1 a 200, y es único dentro del entrenamiento; el tope de `orden` es
+  también el tope de 200 series por sesión. Un `orden` repetido con otro `id` de serie responde `409` con el código
+  nuevo `ORDEN_REPETIDO` y no `400`: el cuerpo es válido por sí solo y el choque es con lo que ya guardó el servidor, así
+  Android lo distingue de un error de validación. No se reintenta: es un `4xx` y la cola lo marca como error. La
+  serie nueva sobre una sesión finalizada responde `409` con el código nuevo `ENTRENAMIENTO_FINALIZADO`.
+- Tope de sesiones: una sesión nueva responde `409` `LIMITE_DE_ENTRENAMIENTOS` si el alumno ya tiene 20 que empiezan
+  a menos de 24 horas de ella (por `iniciado_en`, con el índice por alumno e inicio). Cuenta por la fecha de inicio y
+  no por la de llegada, así que sincronizar semanas sin conexión no lo alcanza, y un reintento de una sesión ya creada
+  sigue dando `200`. Es un tope blando (dos pedidos simultáneos pueden pasarlo por uno) y no reemplaza el rate
+  limiting (D-20): solo acota cuántas filas puede crear una cuenta, junto con el piso de fechas y las 200 series por
+  sesión.
+- RIR: solo se valida el rango (0 a 5, opcional). No se rechaza si el ejercicio planificado no lo pide (`pide_rir`
+  es una indicación para la pantalla, no una regla del servidor), y `null` y `0` se guardan distinto.
+- Peso: de 0 a 999,99 kg con hasta 2 decimales; 0 es válido (ejercicios con el peso corporal) y se devuelve con 2 decimales.
+- Historial: `GET /api/alumno/entrenamientos?page&size` devuelve las sesiones con `iniciado_en` de los últimos 90 días
+  (la misma ventana que el alumno conserva sin conexión), de la más reciente a la más vieja (desempata por `id`), con las
+  series de cada una ordenadas por `orden`. Las series se traen con una segunda consulta por los ids de la página, sin
+  N+1. `size` de 1 a 50 (20 por defecto) y `page` de 0 a 1000, igual que el catálogo (D-32).
+- Fuera de esta parte: editar o borrar series y borrar sesiones. El rate limiting de estos `POST` queda en D-20.
+- Motivo: el alumno registra sin conexión (regla 2) y la cola reintenta, así que cada paso tiene que poder repetirse sin
+  efectos; y lo ejecutado apunta a la versión con la que se hizo aunque el coach haya guardado otra mientras tanto.
 
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).
