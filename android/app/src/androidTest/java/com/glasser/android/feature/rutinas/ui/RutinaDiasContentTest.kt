@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.glasser.android.core.designsystem.GlasserTheme
 import com.glasser.android.feature.rutinas.domain.BorradorDia
@@ -289,7 +290,7 @@ class RutinaDiasContentTest {
         mostrar(sieteDias)
 
         rule.onNodeWithText("Agregá un día").assertIsNotEnabled()
-        rule.onNodeWithText("Una rutina puede tener hasta 7 días.").assertIsDisplayed()
+        rule.onNodeWithText("Una rutina puede tener hasta 7 días.").performScrollTo().assertIsDisplayed()
     }
 
     @Test

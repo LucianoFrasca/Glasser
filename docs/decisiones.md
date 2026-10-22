@@ -473,6 +473,15 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   rutina referencia ejercicios que faltan en el catálogo local, se llama a `sincronizar()` y se
   reintenta una vez.
 
+**D-51 — Versiones alineadas para los tests instrumentados**
+- Estado: CERRADA (2026-10-22).
+- Decisión: `kotlinx-coroutines-android` pasa a ser dependencia directa de la app, en la misma versión
+  que `coroutines-test`; y `espresso-core` 3.7.0 se declara para los tests instrumentados.
+- Motivo: sin eso el core de coroutines resolvía en 1.9.0 (el de androidx) y `coroutines-test` 1.11.0
+  fallaba con `NoSuchMethodError` en el dispositivo; y Espresso 3.5.0, que arrastra Compose, usa
+  `InputManager.getInstance`, que Android 17 ya no tiene. Los tests unitarios corren en la JVM y no lo
+  notaban, por eso recién apareció al correr `connectedDebugAndroidTest`.
+
 **D-17 — Librería JWT y claims**
 - Estado: CERRADA (2026-10-19).
 - Decisión: `spring-boot-starter-security` y `spring-boot-starter-security-oauth2-resource-server` (Nimbus JOSE, nombre verificado para Boot 4.1.1 en Maven Central). El access token es un JWT HS256 firmado con `JWT_SECRET` (mínimo 32 caracteres, sin default: sin secreto la app no arranca) y lleva `sub` (id del usuario), `rol`, `coachId` (solo si es coach), `iat` y `exp`. El claim `alumnoId` (solo si es alumno) se agregó en la parte 6, análogo a `coachId`. El rol sale del claim `rol` como authority `ROLE_<rol>`.
