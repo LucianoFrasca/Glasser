@@ -16,7 +16,7 @@ Leyenda: ⬜ pendiente · 🔄 en curso · ✅ terminada
 | 6 | Alumnos: alta e invitación, consentimiento, restricciones de salud (backend + pantallas del coach) | full | ✅ |
 | 7 | Catálogo de ejercicios + rutinas versionadas (backend). Se parte en 7a (catálogo) y 7b (rutinas, espera la tabla `alumno` de la parte 6) | backend | ✅ |
 | 8 | Constructor de rutinas del coach (Android). Se parte en 8a (borrador y catálogo, sin guardar) y 8b (guardar y versionar, ahora que la 7b está en `main`) | android | 🔄 |
-| 9 | Entrenamientos con creación idempotente (backend) | backend | ⬜ |
+| 9 | Entrenamientos con creación idempotente (backend) | backend | ✅ |
 | 10 | **Recorrido crítico offline:** Hoy → Entrenar → Sesión → Serie → Cronómetro → Resumen, con Room + outbox + WorkManager | android | ⬜ |
 | 11 | Base nutricional + Open Food Facts + plan de alimentación versionado (backend) | backend | ⬜ |
 | 12 | Nutrición Android: plan del día, 4 modalidades, búsqueda, escaneo, comparativa de macros | android | ⬜ |
