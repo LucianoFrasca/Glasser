@@ -76,6 +76,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				.body(ApiError.sinDetalles("CONFLICTO_CONCURRENCIA", ConflictoDeConcurrenciaException.MENSAJE));
 	}
 
+	@ExceptionHandler(EntrenamientoFinalizadoException.class)
+	public ResponseEntity<ApiError> handleEntrenamientoFinalizado(EntrenamientoFinalizadoException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(ApiError.sinDetalles("ENTRENAMIENTO_FINALIZADO", EntrenamientoFinalizadoException.MENSAJE));
+	}
+
+	@ExceptionHandler(OrdenDeSerieRepetidoException.class)
+	public ResponseEntity<ApiError> handleOrdenDeSerieRepetido(OrdenDeSerieRepetidoException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(ApiError.sinDetalles("ORDEN_REPETIDO", OrdenDeSerieRepetidoException.MENSAJE));
+	}
+
+	@ExceptionHandler(LimiteDeEntrenamientosException.class)
+	public ResponseEntity<ApiError> handleLimiteDeEntrenamientos(LimiteDeEntrenamientosException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(ApiError.sinDetalles("LIMITE_DE_ENTRENAMIENTOS", LimiteDeEntrenamientosException.MENSAJE));
+	}
+
 	/**
 	 * Un {@code AccessDeniedException} lanzado desde un controller (por ejemplo, un claim ausente en el
 	 * token) no llega al filtro de seguridad porque este advice lo atraparía como error genérico: se
