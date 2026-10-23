@@ -398,6 +398,90 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Riesgo aceptado (hallazgo MEDIO de `security-reviewer`): el texto viaja en claro a la app que el coach
   elija en el selector, sin marca de sensibilidad. El coach es quien decide el destino.
 
+**D-46 — Catálogo de ejercicios cacheado completo en Room (`GlasserDatabase` v2)**
+- Estado: CERRADA (2026-10-21).
+- Decisión: Android guarda el catálogo entero en las tablas `grupo_muscular` y `ejercicio` (clave
+  foránea al grupo, con índice), y la búsqueda y el filtro del constructor de rutinas corren contra
+  Room, no contra `GET /api/ejercicios`. `EjercicioRepository.sincronizar()` trae
+  `GET /api/grupos-musculares` y recorre todas las páginas de `GET /api/ejercicios` con `size=50`
+  (el máximo, D-32), sin pasar de la página 1000. Después reemplaza la copia local en una sola
+  transacción (borra y vuelve a insertar). Si la red falla en cualquier página, la copia local no se
+  toca. Los grupos se completan con los que vienen dentro de cada ejercicio, así la clave foránea se
+  cumple aunque el catálogo cambie entre las dos llamadas. Para buscar sin mayúsculas ni acentos se
+  guarda la columna `nombreBusqueda`, que el mapper calcula con la misma regla que
+  `normalizar_busqueda` del backend (D-31). El texto que escribe el usuario se normaliza igual y se
+  compara con `instr`, no con `LIKE`, así `%` y `_` se buscan literales. El esquema pasa a v2 con la
+  migración explícita `Migraciones.DE_1_A_2` (solo crea tablas), y `2.json` queda exportado en
+  `android/app/schemas`.
+- Motivo: la UI lee de Room (regla 1). Con 40 ejercicios, bajar el catálogo completo cuesta menos
+  que paginar contra la red en cada tecla, y el buscador funciona sin conexión y sin demora. Un
+  `LIKE` de SQLite solo ignora mayúsculas en ASCII y no ignora acentos, por eso se usa la columna
+  normalizada.
+- Test de migración: `MigracionesTest` usa `MigrationTestHelper` (`androidx.room:room-testing`) y
+  valida el esquema migrado contra `2.json`. Es **instrumentado**, porque la variante Android de
+  `room-testing` necesita `Instrumentation` y el proyecto no usa Robolectric. Para eso los esquemas
+  se agregan a los assets de `androidTest`. Lo mismo vale para `EjercicioDaoTest`.
+- Límite: el reemplazo completo (borrar e insertar) asume que ninguna otra tabla local referencia
+  `ejercicio` con clave foránea. Si la parte 8b o la 10 guardan rutinas que apunten al ejercicio, el
+  reemplazo pasa a ser upsert más borrado de los que ya no están, o esas tablas guardan el id sin
+  clave foránea.
+
+**D-45 — Borrador de rutina en un ViewModel de grafo y "Día N" con el primer número libre**
+- Estado: CERRADA (2026-10-21).
+- Decisión: el borrador de la rutina vive solo en memoria, en un `ConstructorRutinaViewModel` atado al
+  grafo de navegación `RutinaGraph`. Sobrevive a la rotación y se descarta al salir del grafo (con
+  diálogo de descarte si hay cambios). Los días nuevos se llaman "Día N" con el primer N libre. El
+  dominio exige nombre de día, así que la UI lo completa antes de validar. `GlassScreen` suma
+  `scrollable` (el selector aloja un `LazyColumn`) y `GlassStepper` suma `valueFormatter` (el
+  descanso se muestra como "1 min 30 s").
+- Motivo: hasta la parte 8b no hay dónde guardar la rutina, y un borrador persistido en Room sin
+  contrato de backend sería adelantar código de otra parte.
+- Riesgo aceptado: si el proceso muere con la app en segundo plano, se pierde el borrador.
+
+**D-47 — Caché local de la rutina vigente por alumno (Room v3) y mapeo de errores**
+- Estado: CERRADA (2026-10-21).
+- Decisión: Room v3 guarda solo la versión vigente de cada alumno en `rutina_vigente`,
+  `dia_rutina_vigente` y `ejercicio_rutina_vigente`, con `coachId` para filtrar por la sesión (igual
+  que D-34). Cada `cargar` o `guardar` exitoso la reemplaza entera en una transacción, porque los ids
+  cambian en cada versión. El 204 y el 404 borran la caché de ese alumno. Los ejercicios guardan
+  nombre y grupo sin clave foránea al catálogo, así el reemplazo de D-46 no falla.
+- Errores: se mapean por código HTTP. 400 `VALIDACION` → `Validacion`, con el mensaje del backend y
+  los detalles ubicados por índice de día y ejercicio. 404 → `AlumnoNoEncontrado`. 409 →
+  `ConflictoDeConcurrencia`. Sin red → `SinConexion`. Cualquier otro (otro 400, 413, 5xx o respuesta
+  ilegible) → `Inesperado`.
+- Pendiente: cuando se cierre D-34 (parte 10), la limpieza del logout tiene que incluir estas tres
+  tablas.
+
+**D-48 — Identidad del borrador por posición, sin claves locales**
+- Estado: CERRADA (2026-10-21).
+- Decisión: el `BorradorRutina` de dominio no tiene ids. Las marcas de los días que rechazó el
+  servidor (spec 7.3) se guardan como posiciones; se reasignan al mover un día y se borran al
+  editarlo, quitarlo o deshacer. La spec 0.2 pedía claves locales: se evita meter ids de UI en el
+  dominio. Las marcas son solo a nivel día; el detalle por ejercicio llega en el banner.
+
+**D-49 — Nombres de día resueltos en el cliente**
+- Estado: CERRADA (2026-10-21).
+- Decisión: un "Día N" se trata como "sin nombre" y toma la posición actual. La comparación de
+  cambios, la unicidad y el envío usan ese nombre resuelto. Al precargar, un nombre igual a "Día
+  {posición}" (sin distinguir mayúsculas) pasa a ser "sin nombre", así que mover días con nombre por
+  defecto no cuenta como cambio.
+
+**D-50 — Precarga obligatoria con topes de espera**
+- Estado: CERRADA (2026-10-21).
+- Decisión: el constructor no se edita hasta que llega la versión vigente (tope de 10 s; el guardado,
+  15 s). Un fallo de carga muestra error con "reintentar" y nunca un borrador en blanco. Si la
+  rutina referencia ejercicios que faltan en el catálogo local, se llama a `sincronizar()` y se
+  reintenta una vez.
+
+**D-51 — Versiones alineadas para los tests instrumentados**
+- Estado: CERRADA (2026-10-22).
+- Decisión: `kotlinx-coroutines-android` pasa a ser dependencia directa de la app, en la misma versión
+  que `coroutines-test`; y `espresso-core` 3.7.0 se declara para los tests instrumentados.
+- Motivo: sin eso el core de coroutines resolvía en 1.9.0 (el de androidx) y `coroutines-test` 1.11.0
+  fallaba con `NoSuchMethodError` en el dispositivo; y Espresso 3.5.0, que arrastra Compose, usa
+  `InputManager.getInstance`, que Android 17 ya no tiene. Los tests unitarios corren en la JVM y no lo
+  notaban, por eso recién apareció al correr `connectedDebugAndroidTest`.
+
 **D-17 — Librería JWT y claims**
 - Estado: CERRADA (2026-10-19).
 - Decisión: `spring-boot-starter-security` y `spring-boot-starter-security-oauth2-resource-server` (Nimbus JOSE, nombre verificado para Boot 4.1.1 en Maven Central). El access token es un JWT HS256 firmado con `JWT_SECRET` (mínimo 32 caracteres, sin default: sin secreto la app no arranca) y lleva `sub` (id del usuario), `rol`, `coachId` (solo si es coach), `iat` y `exp`. El claim `alumnoId` (solo si es alumno) se agregó en la parte 6, análogo a `coachId`. El rol sale del claim `rol` como authority `ROLE_<rol>`.

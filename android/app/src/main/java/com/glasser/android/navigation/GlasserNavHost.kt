@@ -7,7 +7,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.navigation
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -24,6 +26,11 @@ import com.glasser.android.feature.alumnos.ui.DetalleAlumnoScreen
 import com.glasser.android.feature.alumnos.ui.ListadoAlumnosScreen
 import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.ui.LoginScreen
+import com.glasser.android.feature.rutinas.ui.ConstructorRutinaViewModel
+import com.glasser.android.feature.rutinas.ui.DiaRutinaScreen
+import com.glasser.android.feature.rutinas.ui.ParametrosEjercicioScreen
+import com.glasser.android.feature.rutinas.ui.RutinaDiasScreen
+import com.glasser.android.feature.rutinas.ui.SelectorEjerciciosScreen
 
 /**
  * Grafo de navegación raíz de Glasser (parte 6). Arranca en [Splash] mientras se resuelve la
@@ -145,8 +152,52 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
         composable<DetalleAlumno> {
             DetalleAlumnoScreen(
                 onVolver = { navController.popBackStack() },
+                onAbrirRutina = { navController.navigate(RutinaGraph) },
                 alumnoSeleccionadoViewModel = alumnoSeleccionadoViewModel,
             )
+        }
+
+        // Constructor de rutinas del coach (partes 8a y 8b). El borrador vive en el ViewModel del grafo;
+        // al guardar bien, onSalir vuelve al detalle del alumno.
+        navigation<RutinaGraph>(startDestination = RutinaDias) {
+            composable<RutinaDias> { entry ->
+                val constructor: ConstructorRutinaViewModel = hiltViewModel(navController.rutinaGraphEntry(entry))
+                val alumnoId by alumnoSeleccionadoViewModel.alumnoId.collectAsStateWithLifecycle()
+                LaunchedEffect(alumnoId) { alumnoId?.let(constructor::iniciar) }
+                RutinaDiasScreen(
+                    onSalir = { navController.popBackStack(RutinaGraph, inclusive = true) },
+                    onAbrirDia = { navController.navigate(RutinaDia) },
+                    onVolverAAlumnos = { navController.popBackStack(ListadoAlumnos, inclusive = false) },
+                    viewModel = constructor,
+                )
+            }
+            composable<RutinaDia> { entry ->
+                val constructor: ConstructorRutinaViewModel = hiltViewModel(navController.rutinaGraphEntry(entry))
+                DiaRutinaScreen(
+                    onVolver = { navController.popBackStack() },
+                    onAgregarEjercicio = { navController.navigate(RutinaSelector) },
+                    onEditarEjercicio = { navController.navigate(RutinaParametros) },
+                    viewModel = constructor,
+                )
+            }
+            composable<RutinaSelector> { entry ->
+                val graphEntry = navController.rutinaGraphEntry(entry)
+                SelectorEjerciciosScreen(
+                    onVolver = { navController.popBackStack() },
+                    onEjercicioElegido = { navController.navigate(RutinaParametros) },
+                    constructorViewModel = hiltViewModel(graphEntry),
+                    viewModel = hiltViewModel(graphEntry),
+                )
+            }
+            composable<RutinaParametros> { entry ->
+                val constructor: ConstructorRutinaViewModel = hiltViewModel(navController.rutinaGraphEntry(entry))
+                ParametrosEjercicioScreen(
+                    onVolver = { navController.popBackStack() },
+                    // Vuelve al día (no al selector): si ya está ahí, no hace nada.
+                    onConfirmado = { navController.popBackStack(RutinaDia, inclusive = false) },
+                    viewModel = constructor,
+                )
+            }
         }
 
         composable<Consentimiento> {
@@ -177,3 +228,8 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
         }
     }
 }
+
+/** Entrada del grafo del constructor de rutinas: su ViewModelStoreOwner comparte el borrador entre pantallas. */
+@Composable
+private fun NavHostController.rutinaGraphEntry(entry: NavBackStackEntry): NavBackStackEntry =
+    remember(entry) { getBackStackEntry(RutinaGraph) }

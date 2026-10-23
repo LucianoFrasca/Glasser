@@ -191,4 +191,161 @@
     <!-- AlumnoHoy: pantalla stub parte 10 -->
     <string name="alumno_hoy_titulo">Hoy</string>
     <string name="alumno_hoy_cuerpo">Próximamente — Parte 10</string>
+
+    <!-- Rutinas: constructor del coach (docs/diseno/rutinas.md) -->
+    <string name="rutinas_volver_cd">Volver</string>
+    <string name="rutinas_entrada_titulo">Rutina</string>
+    <string name="rutinas_entrada_subtitulo">Armá o actualizá la rutina de %1$s</string>
+    <string name="rutinas_dias_titulo">Rutina de %1$s</string>
+    <string name="rutinas_dias_titulo_sin_nombre">Rutina</string>
+    <string name="rutinas_dias_resumen">%1$s · %2$s</string>
+    <plurals name="rutinas_dias_cantidad">
+        <item quantity="one">%d día</item>
+        <item quantity="other">%d días</item>
+    </plurals>
+    <plurals name="rutinas_ejercicios_cantidad">
+        <item quantity="one">%d ejercicio</item>
+        <item quantity="other">%d ejercicios</item>
+    </plurals>
+    <string name="rutinas_dias_vacio_titulo">Todavía no hay días</string>
+    <string name="rutinas_dias_vacio_cuerpo">Agregá un día para empezar a armar la rutina de %1$s.</string>
+    <string name="rutinas_dias_vacio_cuerpo_sin_nombre">Agregá un día para empezar a armar la rutina.</string>
+    <string name="rutinas_dias_agregar">Agregá un día</string>
+    <string name="rutinas_dias_tope">Una rutina puede tener hasta 7 días.</string>
+    <string name="rutinas_dia_etiqueta">Día %1$d</string>
+    <string name="rutinas_dia_etiqueta_nombre">Día %1$d · %2$s</string>
+    <string name="rutinas_dia_sin_ejercicios">Sin ejercicios</string>
+    <string name="rutinas_dia_subir_cd">Subir el %1$s</string>
+    <string name="rutinas_dia_bajar_cd">Bajar el %1$s</string>
+    <string name="rutinas_dia_quitar_cd">Quitar el %1$s</string>
+    <string name="rutinas_movido_anuncio">%1$s movido a la posición %2$d de %3$d.</string>
+    <string name="rutinas_dia_quitar_titulo">¿Quitar el %1$s?</string>
+    <plurals name="rutinas_dia_quitar_cuerpo">
+        <item quantity="one">Vas a perder el ejercicio que cargaste en este día.</item>
+        <item quantity="other">Vas a perder los %d ejercicios que cargaste en este día.</item>
+    </plurals>
+    <string name="rutinas_dia_quitar_cancelar">cancelar</string>
+    <string name="rutinas_dia_quitar_confirmar">quitar día</string>
+    <string name="rutinas_dia_quitado">Día quitado.</string>
+    <string name="rutinas_ejercicio_quitado">Ejercicio quitado.</string>
+    <string name="rutinas_deshacer">deshacer</string>
+    <string name="rutinas_descartar_titulo">¿Descartar los cambios?</string>
+    <string name="rutinas_descartar_cuerpo">Todavía no guardaste esta rutina. Si salís, se pierde lo que armaste.</string>
+    <string name="rutinas_descartar_seguir">seguir editando</string>
+    <string name="rutinas_descartar_confirmar">descartar</string>
+    <string name="rutinas_guardar">Guardar rutina</string>
+    <string name="rutinas_guardar_ayuda_sin_dias">Agregá al menos un día para guardar.</string>
+    <string name="rutinas_guardar_ayuda_sin_cambios">No hay cambios para guardar.</string>
+    <string name="rutinas_guardar_ayuda_primera">Se guarda como la primera versión de la rutina.</string>
+    <string name="rutinas_guardar_ayuda_version">Se guarda como versión %1$d. Lo que %2$s ya registró no cambia.</string>
+    <string name="rutinas_guardar_ayuda_version_sin_nombre">Se guarda como versión %1$d. Lo que tu alumno ya registró no cambia.</string>
+    <string name="rutinas_guardar_error_sin_conexion">Estás sin conexión. Conectate y guardá de nuevo: tu borrador sigue acá.</string>
+    <string name="rutinas_guardar_error_generico">No pudimos guardar la rutina. Probá de nuevo. Tu borrador sigue acá.</string>
+    <string name="rutinas_guardar_error_conflicto">Se estaba guardando otro cambio de esta rutina. Probá de nuevo.</string>
+    <string name="rutinas_version_vigente">Versión %1$d · vigente desde el %2$s</string>
+    <string name="rutinas_version_vigente_cd">Versión %1$d, vigente desde el %2$s</string>
+    <string name="rutinas_cargando">Cargando la rutina…</string>
+    <string name="rutinas_carga_error">No pudimos cargar la rutina. Probá de nuevo.</string>
+    <string name="rutinas_carga_sin_conexion">Estás sin conexión. Conectate para armar la rutina de %1$s.</string>
+    <string name="rutinas_carga_sin_conexion_sin_nombre">Estás sin conexión. Conectate para armar la rutina.</string>
+    <string name="rutinas_carga_reintentar">reintentar</string>
+    <string name="rutinas_alumno_no_disponible_titulo">Este alumno ya no está disponible</string>
+    <string name="rutinas_alumno_no_disponible_cuerpo">No está en tu lista o fue dado de baja, así que no se puede ver ni guardar su rutina.</string>
+    <string name="rutinas_alumno_no_disponible_volver">Volver a mis alumnos</string>
+    <string name="rutinas_sin_rutina_titulo">Sin rutina asignada</string>
+    <string name="rutinas_sin_rutina_cuerpo">%1$s todavía no tiene rutina. Armá la primera.</string>
+    <string name="rutinas_sin_rutina_cuerpo_sin_nombre">Este alumno todavía no tiene rutina. Armá la primera.</string>
+    <string name="rutinas_sin_rutina_boton">Armá la rutina</string>
+    <string name="rutinas_dia_revisar">Revisá este día</string>
+    <string name="rutinas_dia_revisar_hablado">revisá este día</string>
+    <string name="rutinas_validacion_servidor_dia">%1$s: %2$s</string>
+    <string name="rutinas_validacion_servidor_ejercicio">%1$s, %2$s: %3$s</string>
+    <string name="rutinas_validacion_titulo">Revisá la rutina antes de guardarla.</string>
+    <string name="rutinas_validacion_dia_sin_ejercicios">El %1$s no tiene ejercicios.</string>
+    <string name="rutinas_validacion_dia_nombre">El %1$s tiene un nombre que hay que corregir.</string>
+    <string name="rutinas_validacion_y_mas">y %1$d más.</string>
+
+    <string name="rutinas_dia_nombre_label">Nombre del día (opcional)</string>
+    <string name="rutinas_dia_nombre_hint">Ej.: Pecho y tríceps</string>
+    <string name="rutinas_dia_nombre_error_largo">Escribí un nombre de hasta 40 caracteres.</string>
+    <string name="rutinas_dia_nombre_error_repetido">Ya hay otro día con ese nombre.</string>
+    <string name="rutinas_dia_vacio_titulo">Este día todavía no tiene ejercicios</string>
+    <string name="rutinas_dia_vacio_cuerpo">Agregá los ejercicios que va a hacer %1$s este día.</string>
+    <string name="rutinas_dia_vacio_cuerpo_sin_nombre">Agregá los ejercicios que va a hacer tu alumno este día.</string>
+    <string name="rutinas_ejercicio_agregar">Agregar ejercicio</string>
+    <string name="rutinas_ejercicios_tope">Un día puede tener hasta 15 ejercicios.</string>
+    <string name="rutinas_ejercicio_titulo_posicion">%1$d. %2$s</string>
+    <string name="rutinas_ejercicio_resumen">%1$d x %2$d · descanso %3$s</string>
+    <string name="rutinas_ejercicio_resumen_carga">%1$d x %2$d · descanso %3$s · %4$s kg</string>
+    <string name="rutinas_ejercicio_resumen_hablado">%1$s de %2$s, descanso %3$s</string>
+    <string name="rutinas_ejercicio_resumen_hablado_carga">%1$s de %2$s, descanso %3$s, %4$s kilos</string>
+    <string name="rutinas_ejercicio_pide_rir">Pide RIR</string>
+    <string name="rutinas_ejercicio_subir_cd">Subir %1$s</string>
+    <string name="rutinas_ejercicio_bajar_cd">Bajar %1$s</string>
+    <string name="rutinas_ejercicio_quitar_cd">Quitar %1$s</string>
+
+    <string name="rutinas_selector_titulo">Agregar ejercicio</string>
+    <string name="rutinas_selector_titulo_dia">Agregar ejercicio · %1$s</string>
+    <string name="rutinas_selector_buscar">Buscar ejercicio</string>
+    <string name="rutinas_selector_borrar_cd">Borrar búsqueda</string>
+    <string name="rutinas_selector_todos">Todos</string>
+    <string name="rutinas_selector_ya_esta">Ya está en el día</string>
+    <string name="rutinas_selector_cargando">Buscando ejercicios…</string>
+    <string name="rutinas_selector_catalogo_vacio_titulo">El catálogo está vacío</string>
+    <string name="rutinas_selector_catalogo_vacio_cuerpo">Todavía no hay ejercicios para elegir.</string>
+    <string name="rutinas_selector_sin_resultados_titulo">No encontramos ejercicios</string>
+    <string name="rutinas_selector_sin_resultados_cuerpo">Probá con otra palabra o con otro grupo muscular.</string>
+    <string name="rutinas_selector_limpiar">limpiar filtros</string>
+    <string name="rutinas_selector_error">No pudimos cargar los ejercicios. Probá de nuevo.</string>
+    <string name="rutinas_selector_sin_conexion">Estás sin conexión. Conectate para ver el catálogo.</string>
+    <string name="rutinas_selector_reintentar">reintentar</string>
+    <string name="rutinas_selector_aviso_sin_conexion">Estás sin conexión. Mostrando los ejercicios guardados.</string>
+    <string name="rutinas_selector_aviso_error">No pudimos actualizar el catálogo. Mostrando los ejercicios guardados.</string>
+    <string name="rutinas_selector_item_cd">%1$s, %2$s</string>
+    <string name="rutinas_selector_item_ya_esta_cd">%1$s, %2$s, ya está en el día, no disponible</string>
+    <plurals name="rutinas_selector_resultados_anuncio">
+        <item quantity="one">%d ejercicio</item>
+        <item quantity="other">%d ejercicios</item>
+    </plurals>
+
+    <string name="rutinas_params_series">Series</string>
+    <string name="rutinas_params_repeticiones">Repeticiones</string>
+    <string name="rutinas_params_descanso">Descanso entre series</string>
+    <string name="rutinas_params_carga_titulo">Carga sugerida (opcional)</string>
+    <string name="rutinas_params_carga_label">Carga (kg)</string>
+    <string name="rutinas_params_carga_ayuda">Dejalo vacío si no querés sugerir carga.</string>
+    <string name="rutinas_params_carga_error">Ingresá un peso mayor a 0 y hasta 500 kg.</string>
+    <string name="rutinas_params_rir">Que el alumno cargue el RIR</string>
+    <string name="rutinas_params_rir_ayuda">RIR: repeticiones que le quedaron antes de llegar al fallo.</string>
+    <string name="rutinas_params_agregar">Agregar al día</string>
+    <string name="rutinas_params_guardar_cambios">Guardar cambios</string>
+    <string name="rutinas_params_series_menos">Restar 1 serie</string>
+    <string name="rutinas_params_series_mas">Sumar 1 serie</string>
+    <string name="rutinas_params_repeticiones_menos">Restar 1 repetición</string>
+    <string name="rutinas_params_repeticiones_mas">Sumar 1 repetición</string>
+    <string name="rutinas_params_descanso_menos">Restar 15 segundos</string>
+    <string name="rutinas_params_descanso_mas">Sumar 15 segundos</string>
+    <plurals name="rutinas_series_hablado">
+        <item quantity="one">%d serie</item>
+        <item quantity="other">%d series</item>
+    </plurals>
+    <plurals name="rutinas_repeticiones_hablado">
+        <item quantity="one">%d repetición</item>
+        <item quantity="other">%d repeticiones</item>
+    </plurals>
+    <plurals name="rutinas_minutos_hablado">
+        <item quantity="one">%d minuto</item>
+        <item quantity="other">%d minutos</item>
+    </plurals>
+    <plurals name="rutinas_segundos_hablado">
+        <item quantity="one">%d segundo</item>
+        <item quantity="other">%d segundos</item>
+    </plurals>
+    <string name="rutinas_descanso_ninguno">Sin descanso</string>
+    <string name="rutinas_descanso_seg">%1$d s</string>
+    <string name="rutinas_descanso_min">%1$d min</string>
+    <string name="rutinas_descanso_min_seg">%1$d min %2$d s</string>
+    <string name="rutinas_descanso_ninguno_hablado">sin descanso</string>
+    <string name="rutinas_params_descartar_titulo">¿Descartar los cambios?</string>
+    <string name="rutinas_params_descartar_cuerpo">Si salís ahora, no se guarda este ejercicio.</string>
 </resources>

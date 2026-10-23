@@ -32,6 +32,7 @@ import com.glasser.android.core.designsystem.components.GlassCompactButton
 import com.glasser.android.core.designsystem.components.GlassDestructiveButton
 import com.glasser.android.core.designsystem.components.GlassDialog
 import com.glasser.android.core.designsystem.components.GlassErrorBanner
+import com.glasser.android.core.designsystem.components.GlassIcon
 import com.glasser.android.core.designsystem.components.GlassIconButton
 import com.glasser.android.core.designsystem.components.GlassPrimaryButton
 import com.glasser.android.core.designsystem.components.GlassScreen
@@ -53,6 +54,7 @@ private val FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.for
 @Composable
 fun DetalleAlumnoScreen(
     onVolver: () -> Unit,
+    onAbrirRutina: () -> Unit,
     alumnoSeleccionadoViewModel: AlumnoSeleccionadoViewModel,
     viewModel: DetalleAlumnoViewModel = hiltViewModel(),
 ) {
@@ -79,6 +81,7 @@ fun DetalleAlumnoScreen(
         state = uiState,
         snackbarHostState = snackbarHostState,
         onVolver = onVolver,
+        onAbrirRutina = onAbrirRutina,
         onRestriccionesChange = viewModel::onRestriccionesChange,
         onGuardar = viewModel::onGuardar,
         onPausar = { viewModel.onPausar(mensajePausado) },
@@ -95,6 +98,7 @@ fun DetalleAlumnoContent(
     state: DetalleAlumnoUiState,
     snackbarHostState: SnackbarHostState,
     onVolver: () -> Unit,
+    onAbrirRutina: () -> Unit,
     onRestriccionesChange: (String) -> Unit,
     onGuardar: () -> Unit,
     onPausar: () -> Unit,
@@ -274,6 +278,32 @@ fun DetalleAlumnoContent(
                         )
                     }
 
+                    // Entrada al constructor de rutinas (docs/diseno/rutinas.md 3.4); no aparece para BAJA.
+                    Spacer(Modifier.height(GlassSpacing.xxl))
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onAbrirRutina,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.m),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.rutinas_entrada_titulo),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.textPrimary,
+                                )
+                                Text(
+                                    text = stringResource(R.string.rutinas_entrada_subtitulo, alumno.nombre),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                            GlassIcon(icon = R.drawable.ic_chevron_right, tint = colors.textSecondary, size = 24.dp)
+                        }
+                    }
+
                     Spacer(Modifier.height(GlassSpacing.xxl))
                     Text(
                         text = stringResource(R.string.alumnos_detalle_seccion_estado),
@@ -387,6 +417,7 @@ private fun DetalleActivoPreview() {
             ),
             snackbarHostState = remember { SnackbarHostState() },
             onVolver = {},
+            onAbrirRutina = {},
             onRestriccionesChange = {},
             onGuardar = {},
             onPausar = {},
@@ -418,6 +449,7 @@ private fun DetalleBajaPreview() {
             ),
             snackbarHostState = remember { SnackbarHostState() },
             onVolver = {},
+            onAbrirRutina = {},
             onRestriccionesChange = {},
             onGuardar = {},
             onPausar = {},
