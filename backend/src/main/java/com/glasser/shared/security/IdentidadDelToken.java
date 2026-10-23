@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.glasser.domain.auth.service.AccessTokenService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
 
 /**
  * Lee del access token el id del coach o del alumno autenticado. Un claim ausente o que no es un
@@ -22,6 +23,11 @@ public final class IdentidadDelToken {
 
 	public static UUID alumnoId(Jwt jwt) {
 		return leer(jwt, AccessTokenService.CLAIM_ALUMNO_ID);
+	}
+
+	/** Id del usuario (claim {@code sub}), común al coach y al alumno. */
+	public static UUID usuarioId(Jwt jwt) {
+		return leer(jwt, JwtClaimNames.SUB);
 	}
 
 	private static UUID leer(Jwt jwt, String claim) {

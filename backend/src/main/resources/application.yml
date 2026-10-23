@@ -28,6 +28,11 @@ glasser:
     access-ttl-minutes: ${JWT_ACCESS_TTL_MINUTES:15}
     refresh-ttl-days: ${JWT_REFRESH_TTL_DAYS:30}
 
+  # Open Food Facts: host fijo (nunca viene del cliente de la API) y timeout corto en milisegundos.
+  open-food-facts:
+    base-url: ${OPEN_FOOD_FACTS_BASE_URL:https://world.openfoodfacts.org}
+    timeout-ms: ${OPEN_FOOD_FACTS_TIMEOUT_MS:3000}
+
 # Swagger UI y /v3/api-docs quedan prendidos por default (desarrollo). Se apagan en el despliegue
 # con OPENAPI_ENABLED=false.
 springdoc:
