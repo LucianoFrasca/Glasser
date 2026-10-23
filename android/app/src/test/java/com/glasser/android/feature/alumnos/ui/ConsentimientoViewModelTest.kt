@@ -5,11 +5,10 @@ import com.glasser.android.feature.alumnos.domain.ErrorDeAlumno
 import com.glasser.android.testutil.FakeAlumnoRepository
 import com.glasser.android.testutil.FakeSesionRepository
 import com.glasser.android.testutil.MainDispatcherRule
-import com.glasser.android.testutil.alumnoActivo
-import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -28,63 +27,73 @@ class ConsentimientoViewModelTest {
     private fun crearViewModel() = ConsentimientoViewModel(repo, sesionRepo)
 
     @Test
-    fun `si consentimientoEn no es null auto navega sin mostrar la pantalla`() = runTest(mainDispatcherRule.dispatcher) {
-        val alumnoConConsentimiento = alumnoActivo().copy(consentimientoEn = Instant.now())
-        repo.ponerAlumnoActual(alumnoConConsentimiento)
+    fun `al reabrir con el consentimiento ya aceptado navega a Hoy sin mostrar la pantalla`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            repo.ponerConsentimientoAceptado(true)
 
+            val viewModel = crearViewModel()
+
+            viewModel.eventos.test {
+                advanceUntilIdle()
+                assertEquals(ConsentimientoEvento.NavegaAHoy, awaitItem())
+                expectNoEvents()
+            }
+            assertTrue(viewModel.uiState.value.cargando)
+        }
+
+    @Test
+    fun `sin consentimiento muestra la pantalla y no navega`() = runTest(mainDispatcherRule.dispatcher) {
         val viewModel = crearViewModel()
 
         viewModel.eventos.test {
             advanceUntilIdle()
-            val evento = awaitItem()
-            assertTrue(evento is ConsentimientoEvento.NavegaAHoy)
-            cancelAndIgnoreRemainingEvents()
+            expectNoEvents()
         }
-    }
-
-    @Test
-    fun `si consentimientoEn es null muestra la pantalla normal`() = runTest(mainDispatcherRule.dispatcher) {
-        val alumnoPendiente = alumnoActivo().copy(consentimientoEn = null)
-        repo.ponerAlumnoActual(alumnoPendiente)
-
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-
         assertFalse(viewModel.uiState.value.cargando)
     }
 
     @Test
-    fun `aceptar offline navega aunque la red falle`() = runTest(mainDispatcherRule.dispatcher) {
-        val alumnoPendiente = alumnoActivo().copy(consentimientoEn = null)
-        repo.ponerAlumnoActual(alumnoPendiente)
-
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-
-        // La red falla, pero Room escribe local primero
-        repo.alAceptarConsentimiento = {
-            // Simula que Room actualizó el alumno con el consentimiento
-            repo.ponerAlumnoActual(alumnoPendiente.copy(consentimientoEn = Instant.now()))
-            Result.failure(ErrorDeAlumno.SinConexion())
-        }
-
-        viewModel.eventos.test {
-            viewModel.onAceptar()
+    fun `aceptar navega a Hoy una sola vez en cuanto se guarda la marca local`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel = crearViewModel()
             advanceUntilIdle()
 
-            val evento = awaitItem()
-            assertTrue(evento is ConsentimientoEvento.NavegaAHoy)
-            cancelAndIgnoreRemainingEvents()
+            viewModel.eventos.test {
+                viewModel.onAceptar()
+                advanceUntilIdle()
+
+                assertEquals(ConsentimientoEvento.NavegaAHoy, awaitItem())
+                // Otra emisión de Room no vuelve a navegar.
+                repo.ponerConsentimientoAceptado(false)
+                repo.ponerConsentimientoAceptado(true)
+                advanceUntilIdle()
+                expectNoEvents()
+            }
+            assertFalse(viewModel.uiState.value.aceptando)
+            assertNull(viewModel.uiState.value.error)
         }
 
-        // No hay error visible porque es SinConexion (offline first)
-        assertNull(viewModel.uiState.value.error)
-    }
+    @Test
+    fun `aceptar no espera a la red, la navegacion sale solo de la marca local`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel = crearViewModel()
+            advanceUntilIdle()
+            // El repositorio tuvo éxito pero la marca todavía no llegó: no se navega por el resultado.
+            repo.alAceptarConsentimiento = { Result.success(Unit) }
+
+            viewModel.eventos.test {
+                viewModel.onAceptar()
+                advanceUntilIdle()
+                expectNoEvents()
+
+                repo.ponerConsentimientoAceptado(true)
+                advanceUntilIdle()
+                assertEquals(ConsentimientoEvento.NavegaAHoy, awaitItem())
+            }
+        }
 
     @Test
     fun `cerrar sesion llama a logout y emite evento`() = runTest(mainDispatcherRule.dispatcher) {
-        repo.ponerAlumnoActual(alumnoActivo().copy(consentimientoEn = null))
-
         val viewModel = crearViewModel()
         advanceUntilIdle()
 
@@ -92,8 +101,7 @@ class ConsentimientoViewModelTest {
             viewModel.onCerrarSesion()
             advanceUntilIdle()
 
-            val evento = awaitItem()
-            assertTrue(evento is ConsentimientoEvento.CerroSesion)
+            assertEquals(ConsentimientoEvento.CerroSesion, awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
 
@@ -101,17 +109,18 @@ class ConsentimientoViewModelTest {
     }
 
     @Test
-    fun `error inesperado de red muestra el banner de error`() = runTest(mainDispatcherRule.dispatcher) {
-        val alumnoPendiente = alumnoActivo().copy(consentimientoEn = null)
-        repo.ponerAlumnoActual(alumnoPendiente)
-
+    fun `si aceptar falla muestra el error y no navega`() = runTest(mainDispatcherRule.dispatcher) {
         val viewModel = crearViewModel()
         advanceUntilIdle()
-
         repo.alAceptarConsentimiento = { Result.failure(ErrorDeAlumno.Inesperado()) }
-        viewModel.onAceptar()
-        advanceUntilIdle()
+
+        viewModel.eventos.test {
+            viewModel.onAceptar()
+            advanceUntilIdle()
+            expectNoEvents()
+        }
 
         assertTrue(viewModel.uiState.value.error is ErrorDeAlumno.Inesperado)
+        assertFalse(viewModel.uiState.value.aceptando)
     }
 }

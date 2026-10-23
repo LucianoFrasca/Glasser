@@ -41,15 +41,16 @@ interface AlumnoRepository {
 
     /**
      * Acepta el consentimiento del propio alumno autenticado. Funciona sin conexión: escribe en Room
-     * (outbox + alumno) en una transacción y luego intenta sincronizar; si la red falla, la escritura
-     * local queda hecha y WorkManager la enviará después.
+     * (cola de salida + marca local del consentimiento) en una transacción y programa el envío, que hace
+     * WorkManager cuando hay red. No espera a la red: tiene éxito en cuanto la escritura local quedó
+     * hecha. Fallo: [ErrorDeAlumno.Inesperado] si la sesión no es de un alumno.
      */
     suspend fun aceptarConsentimiento(): Result<Unit>
 
     /**
-     * El alumno autenticado, leído de Room. Emite `null` si no hay alumnoId en la sesión o si el
-     * alumno no está en la copia local todavía. Usado por la pantalla de consentimiento para saber
-     * si el alumno ya aceptó sin ir a la red.
+     * Si el alumno de la sesión ya aceptó el consentimiento en este dispositivo, leído de Room (D-61).
+     * Emite `false` sin sesión de alumno, y `true` en cuanto [aceptarConsentimiento] guardó la marca,
+     * aunque el envío al backend siga pendiente.
      */
-    fun alumnoActual(): Flow<Alumno?>
+    fun consentimientoAceptado(): Flow<Boolean>
 }

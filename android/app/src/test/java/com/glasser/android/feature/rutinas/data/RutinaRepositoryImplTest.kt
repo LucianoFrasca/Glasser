@@ -1,7 +1,6 @@
 package com.glasser.android.feature.rutinas.data
 
 import app.cash.turbine.test
-import com.glasser.android.core.database.TransactionRunner
 import com.glasser.android.feature.rutinas.domain.BorradorDia
 import com.glasser.android.feature.rutinas.domain.BorradorEjercicio
 import com.glasser.android.feature.rutinas.domain.BorradorRutina
@@ -16,6 +15,8 @@ import com.glasser.android.testutil.ID_COACH
 import com.glasser.android.testutil.ID_OTRO_ALUMNO
 import com.glasser.android.testutil.ID_OTRO_COACH
 import com.glasser.android.testutil.PRESS_BANCA
+import com.glasser.android.testutil.RutinaDaoQueExigeTransaccion
+import com.glasser.android.testutil.TransaccionRegistrada
 import com.glasser.android.testutil.errorHttp
 import com.glasser.android.testutil.errorHttpConCuerpo
 import com.glasser.android.testutil.respuestaError
@@ -38,40 +39,6 @@ import retrofit2.Response
 @OptIn(ExperimentalCoroutinesApi::class)
 class RutinaRepositoryImplTest {
 
-    /** Cuenta las transacciones y sabe si hay una abierta. */
-    private class TransaccionRegistrada : TransactionRunner {
-        var abiertas = 0
-            private set
-        var cantidad = 0
-            private set
-
-        override suspend fun <R> invoke(bloque: suspend () -> R): R {
-            cantidad++
-            abiertas++
-            try {
-                return bloque()
-            } finally {
-                abiertas--
-            }
-        }
-    }
-
-    /** [FakeRutinaDao] que falla si se escribe fuera de una transacción. */
-    private class DaoQueExigeTransaccion(
-        private val real: FakeRutinaDao,
-        private val transaccion: TransaccionRegistrada,
-    ) : RutinaDao by real {
-        private fun exigir() = check(transaccion.abiertas > 0) { "Escritura fuera de una transacción" }
-
-        override suspend fun insertarRutina(rutina: RutinaVigenteEntity) = exigir().also { real.insertarRutina(rutina) }
-        override suspend fun insertarDias(dias: List<DiaRutinaVigenteEntity>) = exigir().also { real.insertarDias(dias) }
-        override suspend fun insertarEjercicios(ejercicios: List<EjercicioRutinaVigenteEntity>) =
-            exigir().also { real.insertarEjercicios(ejercicios) }
-        override suspend fun borrarEjercicios(alumnoId: String) = exigir().also { real.borrarEjercicios(alumnoId) }
-        override suspend fun borrarDias(alumnoId: String) = exigir().also { real.borrarDias(alumnoId) }
-        override suspend fun borrarRutina(alumnoId: String) = exigir().also { real.borrarRutina(alumnoId) }
-    }
-
     private val dispatcher = UnconfinedTestDispatcher()
     private val api = FakeRutinaApi()
     private val dao = FakeRutinaDao()
@@ -80,7 +47,7 @@ class RutinaRepositoryImplTest {
 
     private val repositorio = RutinaRepositoryImpl(
         api = api,
-        dao = DaoQueExigeTransaccion(dao, transaccion),
+        dao = RutinaDaoQueExigeTransaccion(dao, transaccion),
         transaccion = transaccion,
         sesion = sesion,
         json = Json { ignoreUnknownKeys = true },
@@ -328,6 +295,44 @@ class RutinaRepositoryImplTest {
 
             sesion.establecer(coachId = ID_COACH)
             assertEquals(1, expectMostRecentItem()?.version)
+        }
+    }
+
+    @Test
+    fun `una respuesta que llega despues del logout no se escribe`() = runTest(dispatcher) {
+        // Retrofit ya leyó el cuerpo cuando el coach cerró sesión: cancelar las requests no la frena.
+        api.alPedirVigente = {
+            sesion.establecer(coachId = null)
+            respuestaOk(rutinaDto())
+        }
+        api.alGuardar = { _, _ ->
+            sesion.establecer(coachId = null)
+            rutinaDto(version = 2, prefijo = "v2")
+        }
+
+        assertTrue(repositorio.cargar(ID_ALUMNO).exceptionOrNull() is ErrorDeRutina.Inesperado)
+        sesion.establecer(coachId = ID_COACH)
+        assertTrue(repositorio.guardar(ID_ALUMNO, borrador).exceptionOrNull() is ErrorDeRutina.Inesperado)
+
+        assertEquals(listOf(ID_ALUMNO), api.vigentesPedidas)
+        assertEquals(1, api.guardados.size)
+        assertTrue(dao.rutinas().isEmpty() && dao.dias().isEmpty() && dao.ejercicios().isEmpty())
+    }
+
+    @Test
+    fun `un 204 o un 404 que llegan con otra sesion no borran la copia de nadie`() = runTest(dispatcher) {
+        // La copia que tiene la sesión que entró después (en la práctica, la del mismo alumno, D-56).
+        cachearVersion1()
+        for (respuesta in listOf(respuestaSinRutina(), respuestaError(404, "NO_ENCONTRADO"))) {
+            sesion.establecer(coachId = ID_COACH)
+            api.alPedirVigente = {
+                sesion.establecer(coachId = ID_OTRO_COACH)
+                respuesta
+            }
+
+            repositorio.cargar(ID_ALUMNO)
+
+            assertEquals(listOf("v1-e1", "v1-e2", "v1-e3"), idsCacheados())
         }
     }
 

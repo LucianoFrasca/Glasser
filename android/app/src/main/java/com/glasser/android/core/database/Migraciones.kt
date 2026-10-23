@@ -68,6 +68,65 @@ object Migraciones {
         }
     }
 
+    /**
+     * v3 -> v4:
+     * 1. Crea la cola de salida genérica `outbox` (D-53) y le pasa las filas de `consentimiento_outbox`
+     *    como `CONSENTIMIENTO_ACEPTADO` pendientes, en orden de creación, con el cuerpo del request como
+     *    payload (D-54). Después borra la tabla vieja. No se pierde ninguna fila.
+     * 2. Crea `consentimiento_local` (D-61) y la llena con una fila por alumno de `consentimiento_outbox`,
+     *    con su primer `creadoEn`: ese alumno ya aceptó en este dispositivo y no tiene que volver a ver
+     *    el consentimiento. Va antes de borrar la tabla vieja.
+     * 3. `rutina_vigente.coachId` pasa a admitir `null` (rutina que trajo el propio alumno, D-56).
+     *    SQLite no cambia un `NOT NULL` con `ALTER TABLE`: se recrea la tabla y se copian las filas. Las
+     *    claves foráneas no se aplican durante la migración (Room las activa al abrir la base) y las
+     *    tablas hijas siguen apuntando a `rutina_vigente` por nombre; al terminar, Room verifica que
+     *    ninguna quedó rota.
+     * Los textos de tipo, entidad y estado van literales: una migración publicada no puede cambiar si
+     * después cambia una constante del código.
+     */
+    val DE_3_A_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `outbox` (`seq` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `tipoOperacion` TEXT NOT NULL, " +
+                    "`entidad` TEXT NOT NULL, `entidadId` TEXT NOT NULL, `payload` TEXT NOT NULL, " +
+                    "`creadoEn` INTEGER NOT NULL, `intentos` INTEGER NOT NULL, `ultimoError` TEXT, " +
+                    "`estado` TEXT NOT NULL)",
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_outbox_id` ON `outbox` (`id`)")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_outbox_alumnoId_estado` ON `outbox` (`alumnoId`, `estado`)",
+            )
+            db.execSQL(
+                "INSERT INTO `outbox` (`id`, `alumnoId`, `tipoOperacion`, `entidad`, `entidadId`, `payload`, " +
+                    "`creadoEn`, `intentos`, `ultimoError`, `estado`) " +
+                    "SELECT `id`, `alumnoId`, 'CONSENTIMIENTO_ACEPTADO', 'ALUMNO', `alumnoId`, " +
+                    "'{\"acepto\":true}', `creadoEn`, 0, NULL, 'PENDIENTE' " +
+                    "FROM `consentimiento_outbox` ORDER BY `creadoEn`, `id`",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `consentimiento_local` (`alumnoId` TEXT NOT NULL, " +
+                    "`aceptadoEn` INTEGER NOT NULL, PRIMARY KEY(`alumnoId`))",
+            )
+            db.execSQL(
+                "INSERT INTO `consentimiento_local` (`alumnoId`, `aceptadoEn`) " +
+                    "SELECT `alumnoId`, MIN(`creadoEn`) FROM `consentimiento_outbox` GROUP BY `alumnoId`",
+            )
+            db.execSQL("DROP TABLE `consentimiento_outbox`")
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `_nueva_rutina_vigente` (`alumnoId` TEXT NOT NULL, `coachId` TEXT, " +
+                    "`version` INTEGER NOT NULL, `fechaInicioMillis` INTEGER NOT NULL, PRIMARY KEY(`alumnoId`))",
+            )
+            db.execSQL(
+                "INSERT INTO `_nueva_rutina_vigente` (`alumnoId`, `coachId`, `version`, `fechaInicioMillis`) " +
+                    "SELECT `alumnoId`, `coachId`, `version`, `fechaInicioMillis` FROM `rutina_vigente`",
+            )
+            db.execSQL("DROP TABLE `rutina_vigente`")
+            db.execSQL("ALTER TABLE `_nueva_rutina_vigente` RENAME TO `rutina_vigente`")
+        }
+    }
+
     /** Todas las migraciones, en orden, para registrarlas en el builder de la base. */
-    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3)
+    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4)
 }

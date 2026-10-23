@@ -85,7 +85,7 @@ class AlumnoDaoTest {
         )
         dao.guardar(conFechas)
 
-        val leido = dao.obtenerPorId("a")
+        val leido = dao.observarPorId("a").first()
 
         assertEquals(conFechas, leido)
     }

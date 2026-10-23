@@ -9,6 +9,7 @@
     <string name="state_pending">Pendiente</string>
     <string name="password_show">Mostrar contraseña</string>
     <string name="password_hide">Ocultar contraseña</string>
+    <string name="nav_tab_description">%1$s, pestaña %2$d de %3$d</string>
 
     <!-- Galería del sistema de diseño (verificación visual, no es una pantalla de funcionalidad) -->
     <string name="gallery_title">Sistema de diseño</string>
@@ -85,6 +86,9 @@
     <string name="gallery_dialog_title">¿Dar de baja a Tomás?</string>
     <string name="gallery_dialog_body">Va a dejar de ver su rutina y su plan. Esta acción no se puede deshacer.</string>
     <string name="gallery_dialog_cancel">cancelar</string>
+
+    <!-- Galería: navegación inferior (parte 10a) -->
+    <string name="gallery_section_bottom_nav">Navegación inferior</string>
 
     <!-- Auth: pantalla transitoria post-login (docs/diseno/auth.md) -->
     <string name="auth_session_title">Sesión iniciada</string>
@@ -182,15 +186,66 @@
     <string name="alumnos_consentimiento_leer_mas">leer el texto completo</string>
     <string name="alumnos_consentimiento_aceptar">acepto y continúo</string>
     <string name="alumnos_consentimiento_cerrar_sesion">cerrar sesión</string>
-    <string name="alumnos_consentimiento_cargando">Un segundo…</string>
     <string name="alumnos_consentimiento_error">No pudimos guardar tu aceptación. Probá de nuevo.</string>
     <string name="alumnos_consentimiento_dialogo_titulo">Consentimiento de datos de salud</string>
     <string name="alumnos_consentimiento_dialogo_cuerpo">Usamos tus datos de salud y alimentación (restricciones, peso, fotos de progreso y lo que registrás en Nutrición) solo para que tu coach te arme la rutina y el plan de alimentación. No los compartimos con nadie más. Podés pedir que te exportemos o eliminemos tus datos cuando quieras, escribiéndole a tu coach. Esto no reemplaza una consulta profesional.</string>
     <string name="alumnos_consentimiento_dialogo_cerrar">cerrar</string>
 
-    <!-- AlumnoHoy: pantalla stub parte 10 -->
-    <string name="alumno_hoy_titulo">Hoy</string>
-    <string name="alumno_hoy_cuerpo">Próximamente — Parte 10</string>
+    <!-- Entrenamiento del alumno: Hoy y Entrenar (docs/diseno/entrenamiento.md §3 y §4) -->
+    <string name="alumno_nav_hoy">Hoy</string>
+    <string name="alumno_nav_entrenar">Entrenar</string>
+    <string name="entrenamiento_hoy_titulo">Hoy</string>
+    <string name="entrenamiento_hoy_cerrar_sesion">Cerrar sesión</string>
+    <string name="entrenamiento_hoy_saludo">Hola, %1$s.</string>
+    <string name="entrenamiento_te_toca">Te toca</string>
+    <string name="entrenamiento_hoy_ejercicio">%1$s · %2$d x %3$s</string>
+    <string name="entrenamiento_hoy_y_mas">y %1$d más</string>
+    <string name="entrenamiento_hoy_tarjeta_cd">Te toca. %1$s. %2$s: %3$s.</string>
+    <string name="entrenamiento_lista_y">%1$s y %2$s</string>
+    <string name="entrenamiento_lista_mas">%1$s %2$s</string>
+    <string name="entrenamiento_dia_hablado">Día %1$d, %2$s</string>
+
+    <string name="entrenamiento_entrenar_titulo">Entrenar</string>
+    <plurals name="entrenamiento_entrenar_subtitulo">
+        <item quantity="one">Tu rutina tiene %d día.</item>
+        <item quantity="other">Tu rutina tiene %d días.</item>
+    </plurals>
+    <string name="entrenamiento_entrenar_te_toca_hablado">, te toca</string>
+
+    <string name="entrenamiento_rango_repeticiones">%1$d-%2$d</string>
+    <string name="entrenamiento_reps_hablado_rango">%1$d a %2$d repeticiones</string>
+    <string name="entrenamiento_descanso_frase">descanso %1$s</string>
+    <string name="entrenamiento_sin_descanso">sin descanso</string>
+    <string name="entrenamiento_ejercicio_linea">%1$d x %2$s · %3$s</string>
+    <string name="entrenamiento_ejercicio_hablado">%1$s, %2$s de %3$s, %4$s</string>
+
+    <string name="entrenamiento_cargando">Buscando tu rutina…</string>
+    <string name="entrenamiento_sin_rutina_titulo">Tu coach todavía no te asignó una rutina</string>
+    <string name="entrenamiento_sin_rutina_cuerpo">Cuando la arme, la vas a ver acá.</string>
+    <string name="entrenamiento_sin_rutina_boton">Volver a revisar</string>
+    <string name="entrenamiento_sin_conexion_titulo">Todavía no bajamos tu rutina</string>
+    <string name="entrenamiento_sin_conexion_cuerpo">Conectate una vez para descargarla. Después la vas a poder usar sin conexión.</string>
+    <string name="entrenamiento_error_titulo">No pudimos bajar tu rutina</string>
+    <string name="entrenamiento_error_cuerpo">Probá de nuevo en un rato.</string>
+    <string name="entrenamiento_reintentar">Reintentar</string>
+    <string name="entrenamiento_snackbar_sin_conexion">Sin conexión. No pudimos revisar tu rutina.</string>
+
+    <string name="entrenamiento_sync_ok">Todo sincronizado</string>
+    <string name="entrenamiento_sync_sin_conexion">Sin conexión. Todo se guarda en tu celular.</string>
+    <string name="entrenamiento_sync_pendientes">Hay datos sin enviar.</string>
+    <string name="entrenamiento_sync_sin_conexion_pendientes">Sin conexión. Hay datos sin enviar.</string>
+    <plurals name="entrenamiento_sync_error">
+        <item quantity="one">%d registro no se pudo enviar. Quedó guardado en tu celular, pero tu coach no lo va a ver.</item>
+        <item quantity="other">%d registros no se pudieron enviar. Quedaron guardados en tu celular, pero tu coach no los va a ver.</item>
+    </plurals>
+
+    <string name="entrenamiento_logout_titulo">¿Cerrar sesión?</string>
+    <string name="entrenamiento_logout_siempre">Vas a tener que volver a ingresar con tu email y tu contraseña.</string>
+    <string name="entrenamiento_logout_sin_conexion">Estás sin conexión. Para volver a entrar vas a necesitar conexión y, hasta entonces, no vas a poder entrenar.</string>
+    <string name="entrenamiento_logout_pendientes">Tenés datos sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían.</string>
+    <string name="entrenamiento_logout_error">No pudimos cerrar tu sesión. Probá de nuevo.</string>
+    <string name="entrenamiento_logout_cancelar">Cancelar</string>
+    <string name="entrenamiento_logout_confirmar">Cerrar sesión</string>
 
     <!-- Rutinas: constructor del coach (docs/diseno/rutinas.md) -->
     <string name="rutinas_volver_cd">Volver</string>

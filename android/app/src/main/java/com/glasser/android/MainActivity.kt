@@ -7,13 +7,21 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.glasser.android.core.designsystem.GlasserTheme
+import com.glasser.android.core.sync.InicioDeSincronizacion
 import com.glasser.android.navigation.GlasserNavHost
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var inicioDeSincronizacion: InicioDeSincronizacion
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Solo al abrir la app, no al recrear la actividad (por ejemplo, al rotar).
+        if (savedInstanceState == null) inicioDeSincronizacion.alAbrirLaApp()
         // Fondo oscuro único: íconos de las barras del sistema siempre en claro.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),

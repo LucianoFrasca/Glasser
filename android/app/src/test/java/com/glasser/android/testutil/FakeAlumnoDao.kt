@@ -19,8 +19,6 @@ class FakeAlumnoDao : AlumnoDao {
 
     override fun observarPorId(id: String): Flow<AlumnoEntity?> = filas.map { it[id] }
 
-    override suspend fun obtenerPorId(id: String): AlumnoEntity? = filas.value[id]
-
     override suspend fun guardar(alumno: AlumnoEntity) {
         filas.value = filas.value + (alumno.id to alumno)
     }
@@ -31,5 +29,9 @@ class FakeAlumnoDao : AlumnoDao {
 
     override suspend fun borrarPorCoach(coachId: String) {
         filas.value = filas.value.filterValues { it.coachId != coachId }
+    }
+
+    override suspend fun borrarTodos() {
+        filas.value = emptyMap()
     }
 }

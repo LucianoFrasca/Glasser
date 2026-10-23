@@ -1,8 +1,15 @@
 package com.glasser.android.core.network.auth
 
+import com.glasser.android.core.database.DatosLocalesDeUsuarioRoom
 import com.glasser.android.core.datastore.SessionDataStore
 import com.glasser.android.core.network.clienteAutenticado
+import com.glasser.android.feature.auth.data.LimpiezaAlCerrarSesion
 import com.glasser.android.feature.auth.data.SesionRepositoryImpl
+import com.glasser.android.testutil.FakeAlumnoDao
+import com.glasser.android.testutil.FakeOutboxDao
+import com.glasser.android.testutil.FakeProgramadorSync
+import com.glasser.android.testutil.FakeRutinaDao
+import com.glasser.android.testutil.TransaccionDirecta
 import com.glasser.android.testutil.crearSessionDataStore
 import com.glasser.android.testutil.sesionGuardada
 import java.io.File
@@ -223,7 +230,18 @@ class AutenticacionHttpTest {
             .addConverterFactory(JSON.asConverterFactory("application/json".toMediaType()))
             .build()
             .create<MeApi>()
-        val repositorio = SesionRepositoryImpl(authApi, meApi, sesionLocal, cliente)
+        val datosLocales = DatosLocalesDeUsuarioRoom(TransaccionDirecta(), FakeAlumnoDao(), FakeRutinaDao())
+        val programador = FakeProgramadorSync()
+        val repositorio = SesionRepositoryImpl(
+            authApi = authApi,
+            meApi = meApi,
+            sesionLocal = sesionLocal,
+            clienteAutenticado = cliente,
+            datosLocales = datosLocales,
+            limpieza = LimpiezaAlCerrarSesion(sesionLocal, TransaccionDirecta(), datosLocales, programador, scope),
+            outboxDao = FakeOutboxDao(),
+            programador = programador,
+        )
         val fallo = CountDownLatch(1)
         cliente.newCall(Request.Builder().url(servidor.url("/api/lento")).build()).enqueue(object : Callback {
             override fun onResponse(call: Call, response: Response) = response.close()

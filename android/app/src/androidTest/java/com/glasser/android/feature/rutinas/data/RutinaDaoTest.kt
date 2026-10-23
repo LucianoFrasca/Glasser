@@ -42,7 +42,7 @@ class RutinaDaoTest {
         nota = null,
     )
 
-    private suspend fun insertar(alumnoId: String, coachId: String, prefijo: String) {
+    private suspend fun insertar(alumnoId: String, coachId: String?, prefijo: String) {
         dao.insertarRutina(RutinaVigenteEntity(alumnoId, coachId, version = 1, fechaInicioMillis = 1_000L))
         dao.insertarDias(
             listOf(
@@ -90,6 +90,31 @@ class RutinaDaoTest {
 
         assertNull(dao.observar(alumno, "otro-coach").first())
         assertNull(dao.observar("otro-alumno", coach).first())
+    }
+
+    @Test
+    fun observarPropiaSoloDevuelveLaQueTrajoElPropioAlumno() = runTest {
+        insertar(alumno, coachId = null, prefijo = "p")
+        insertar("alumno-2", coach, "c")
+
+        val propia = dao.observarPropia(alumno).first()
+
+        assertEquals(setOf("p-d1", "p-d2"), propia?.dias?.map { it.dia.id }?.toSet())
+        assertNull(dao.observarPropia("alumno-2").first())
+        assertNull(dao.observar(alumno, coach).first())
+    }
+
+    @Test
+    fun borrarTodoVaciaLasTresTablasDeTodosLosAlumnos() = runTest {
+        insertar(alumno, coachId = null, prefijo = "p")
+        insertar("alumno-2", coach, "c")
+
+        dao.borrarTodosLosEjercicios()
+        dao.borrarTodosLosDias()
+        dao.borrarTodasLasRutinas()
+
+        assertNull(dao.observarPropia(alumno).first())
+        assertNull(dao.observar("alumno-2", coach).first())
     }
 
     @Test

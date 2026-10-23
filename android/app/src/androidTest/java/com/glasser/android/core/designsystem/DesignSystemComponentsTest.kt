@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -13,6 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,9 +25,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.glasser.android.R
+import com.glasser.android.core.designsystem.components.GlassBottomNav
 import com.glasser.android.core.designsystem.components.GlassCard
 import com.glasser.android.core.designsystem.components.GlassCompactButton
 import com.glasser.android.core.designsystem.components.GlassIconButton
+import com.glasser.android.core.designsystem.components.GlassNavDestination
 import com.glasser.android.core.designsystem.components.GlassNumericField
 import com.glasser.android.core.designsystem.components.GlassPrimaryButton
 import com.glasser.android.core.designsystem.components.GlassSelectionChip
@@ -169,5 +174,50 @@ class DesignSystemComponentsTest {
             }
         }
         assertTouchTarget("compact")
+    }
+
+    @Test
+    fun navegacionInferiorMarcaElDestinoActivoYTieneAreaTactilDe48dp() {
+        var selected by mutableIntStateOf(0)
+        val destinations = listOf(
+            GlassNavDestination("Hoy", R.drawable.ic_house),
+            GlassNavDestination("Entrenar", R.drawable.ic_dumbbell),
+        )
+        setThemedContent {
+            GlassBottomNav(destinations = destinations, selectedIndex = selected, onSelect = { selected = it })
+        }
+        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 2")
+            .assertIsDisplayed()
+            .assertTouchTargetIs48dp()
+            .assertIsSelected()
+        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 2")
+            .assertIsDisplayed()
+            .assertTouchTargetIs48dp()
+            .assertIsNotSelected()
+            .performClick()
+        rule.waitForIdle()
+        assertEquals(1, selected)
+        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 2").assertIsSelected()
+    }
+
+    @Test
+    fun navegacionInferiorConFuenteAl200PorCientoSigueMostrandoLosDestinos() {
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                GlasserTheme {
+                    GlassBottomNav(
+                        destinations = listOf(
+                            GlassNavDestination("Hoy", R.drawable.ic_house),
+                            GlassNavDestination("Entrenar", R.drawable.ic_dumbbell),
+                        ),
+                        selectedIndex = 0,
+                        onSelect = {},
+                    )
+                }
+            }
+        }
+        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 2").assertIsDisplayed().assertTouchTargetIs48dp()
+        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 2").assertIsDisplayed().assertTouchTargetIs48dp()
     }
 }

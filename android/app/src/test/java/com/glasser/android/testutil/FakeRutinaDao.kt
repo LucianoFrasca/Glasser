@@ -41,6 +41,16 @@ class FakeRutinaDao : RutinaDao {
         )
     }.distinctUntilChanged()
 
+    override fun observarPropia(alumnoId: String): Flow<RutinaVigenteFila?> = tablas.map { t ->
+        val rutina = t.rutinas.singleOrNull { it.alumnoId == alumnoId && it.coachId == null } ?: return@map null
+        RutinaVigenteFila(
+            rutina = rutina,
+            dias = t.dias.filter { it.alumnoId == alumnoId }.reversed().map { dia ->
+                DiaConEjerciciosFila(dia, t.ejercicios.filter { it.diaId == dia.id }.reversed())
+            },
+        )
+    }.distinctUntilChanged()
+
     override suspend fun insertarRutina(rutina: RutinaVigenteEntity) {
         val t = tablas.value
         require(t.rutinas.none { it.alumnoId == rutina.alumnoId }) { "UNIQUE constraint failed: rutina_vigente.alumnoId" }
@@ -81,5 +91,21 @@ class FakeRutinaDao : RutinaDao {
         val t = tablas.value
         require(t.dias.none { it.alumnoId == alumnoId }) { "FOREIGN KEY constraint failed" }
         tablas.value = t.copy(rutinas = t.rutinas.filterNot { it.alumnoId == alumnoId })
+    }
+
+    override suspend fun borrarTodosLosEjercicios() {
+        tablas.value = tablas.value.copy(ejercicios = emptyList())
+    }
+
+    override suspend fun borrarTodosLosDias() {
+        val t = tablas.value
+        require(t.ejercicios.isEmpty()) { "FOREIGN KEY constraint failed" }
+        tablas.value = t.copy(dias = emptyList())
+    }
+
+    override suspend fun borrarTodasLasRutinas() {
+        val t = tablas.value
+        require(t.dias.isEmpty()) { "FOREIGN KEY constraint failed" }
+        tablas.value = t.copy(rutinas = emptyList())
     }
 }

@@ -16,7 +16,6 @@ import androidx.navigation.compose.rememberNavController
 import com.glasser.android.BuildConfig
 import com.glasser.android.core.designsystem.components.GlassScreen
 import com.glasser.android.core.designsystem.gallery.DesignSystemGallery
-import com.glasser.android.feature.alumnos.ui.AlumnoHoyStubScreen
 import com.glasser.android.feature.alumnos.ui.AlumnoSeleccionadoViewModel
 import com.glasser.android.feature.alumnos.ui.AltaAlumnoScreen
 import com.glasser.android.feature.alumnos.ui.AltaAlumnoViewModel
@@ -26,6 +25,8 @@ import com.glasser.android.feature.alumnos.ui.DetalleAlumnoScreen
 import com.glasser.android.feature.alumnos.ui.ListadoAlumnosScreen
 import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.ui.LoginScreen
+import com.glasser.android.feature.entrenamiento.ui.EntrenarScreen
+import com.glasser.android.feature.entrenamiento.ui.HoyScreen
 import com.glasser.android.feature.rutinas.ui.ConstructorRutinaViewModel
 import com.glasser.android.feature.rutinas.ui.DiaRutinaScreen
 import com.glasser.android.feature.rutinas.ui.ParametrosEjercicioScreen
@@ -217,8 +218,22 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
             )
         }
 
-        composable<AlumnoHoy> {
-            AlumnoHoyStubScreen()
+        // Hoy y Entrenar (parte 10a): las dos pestañas de la barra inferior del alumno. Entrenar se apila
+        // sobre Hoy, así que atrás vuelve a Hoy y desde Hoy se sale de la app. El ViewModel del grafo
+        // comparte la rutina y su descarga entre las dos pantallas.
+        navigation<AlumnoGraph>(startDestination = AlumnoHoy) {
+            composable<AlumnoHoy> { entry ->
+                HoyScreen(
+                    onIrAEntrenar = { navController.navigate(AlumnoEntrenar) { launchSingleTop = true } },
+                    viewModel = hiltViewModel(navController.alumnoGraphEntry(entry)),
+                )
+            }
+            composable<AlumnoEntrenar> { entry ->
+                EntrenarScreen(
+                    onIrAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    viewModel = hiltViewModel(navController.alumnoGraphEntry(entry)),
+                )
+            }
         }
 
         if (BuildConfig.DEBUG) {
@@ -233,3 +248,8 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
 @Composable
 private fun NavHostController.rutinaGraphEntry(entry: NavBackStackEntry): NavBackStackEntry =
     remember(entry) { getBackStackEntry(RutinaGraph) }
+
+/** Entrada del grafo del alumno: su ViewModelStoreOwner comparte la rutina entre Hoy y Entrenar. */
+@Composable
+private fun NavHostController.alumnoGraphEntry(entry: NavBackStackEntry): NavBackStackEntry =
+    remember(entry) { getBackStackEntry(AlumnoGraph) }
