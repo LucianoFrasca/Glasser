@@ -22,6 +22,8 @@ Spring Boot no lee `.env`: exportá las variables en la terminal antes de correr
 | `JWT_REFRESH_TTL_DAYS` | No | 30 | Vida del refresh token. |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | No | valores de `docker-compose.yml` | Conexión a PostgreSQL. |
 | `SERVER_PORT` | No | 8080 | Puerto HTTP. |
+| `OPEN_FOOD_FACTS_BASE_URL` | No | `https://world.openfoodfacts.org` | Host de Open Food Facts para la búsqueda por código de barras. Tiene que ser `https` (`http` solo para localhost). |
+| `OPEN_FOOD_FACTS_TIMEOUT_MS` | No | 3000 | Timeout de conexión y de lectura de esa consulta. |
 
 Para generar un secreto: `openssl rand -base64 48`. Nunca lo commitees. En los tests no hace falta: la suite trae el suyo en `src/test/resources`.
 
