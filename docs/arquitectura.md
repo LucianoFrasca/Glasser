@@ -126,7 +126,7 @@ config/         SecurityConfig, OpenAPI, etc.
 
 - **Usuarios:** `Rol`, `Usuario`, `Coach` (1:1 con Usuario), `Alumno` (1:1 con Usuario, N:1 con Coach), `RestriccionAlumno`, `InvitacionAlumno`, `ConsentimientoUsuario` (solo alta), `CoachAlumno` (auditoría del vínculo).
 - **Entrenamiento:** `GrupoMuscular`, `Ejercicio` (catálogo), `Rutina` (contenedor 1:1 con Alumno), `VersionRutina` (la vigente es la que tiene `fecha_fin` en null), `DiaRutina`, `EjercicioRutina`, `EntrenamientoRealizado` (apunta a la **versión**), `SerieRealizada` (peso, repeticiones, RIR 0 a 5 opcional).
-- **Alimentación:** `FuenteAlimento`, `Alimento` (código de barras único opcional, búsqueda full-text), `PorcionAlimento` (macros acá, exactamente una base), `PlanAlimentacion` (contenedor), `VersionPlan` (totales precalculados), `ComidaPlanificada`, `AlimentoPlanificadoComida`, `RegistroComida` (única por comida y fecha; macros null en LIBRE), `AlimentoConsumido`, `RegistroLibreComida`.
+- **Alimentación:** `FuenteAlimento`, `Alimento` (código de barras único opcional, búsqueda full-text), `PorcionAlimento` (macros acá, exactamente una base), `PlanAlimentacion` (contenedor), `VersionPlan`, `DiaPlan` (día de la semana, totales precalculados), `ComidaPlanificada`, `AlimentoPlanificadoComida`, `RegistroComida` (única por comida y fecha; macros null en LIBRE), `AlimentoConsumido`, `RegistroLibreComida`.
 - **Progreso:** `RegistroPeso` (uno por día), `FotoProgreso` (metadatos; el archivo va al storage).
 - **Engagement:** `EventoActividad` (solo alta), `RachaCumplimiento`, `AlertaInactividad` (única por alumno, tipo y semana), `ResumenSemanal`.
 
