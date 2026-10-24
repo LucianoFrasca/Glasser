@@ -12,11 +12,6 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Propuesta: dejarlo **fuera del MVP** y corregir §5 en la entrega final.
 - Motivo: requiere tiempo real, moderación y notificaciones; §8.2 ya lo justifica.
 
-**D-02 — Fuente USDA**
-- Estado: ABIERTA.
-- Problema: §5.2 nombra USDA, pero §8.1 y §15.3 solo nombran Open Food Facts y curaduría editorial.
-- Propuesta: el MVP usa Open Food Facts + curaduría y se saca USDA de §5.2.
-
 **D-03 — Sección 14.3 faltante**
 - Estado: ABIERTA.
 - Problema: la preentrega referencia la §14.3 (el mecanismo de la cola), pero el documento salta de §14.2 a §14.4.
@@ -39,6 +34,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Propuesta: rate limiting antes de la parte 16 (revisión de seguridad), cubriendo explícitamente `registro-coach` y `login`; recuperación de contraseña cuando se defina el envío de emails.
 - Sumado en la parte 7b: el rate limiting también tiene que cubrir las escrituras autenticadas, empezando por `PUT /api/alumnos/{alumnoId}/rutina` (cada llamada agrega hasta 148 filas y no hay tope de versiones). El tamaño de cada request ya está acotado (D-43).
 - Sumado en la parte 9: el rate limiting también tiene que cubrir los `POST` de entrenamientos (`POST /api/alumno/entrenamientos`, `.../series` y `.../finalizar`): cada uno escribe filas con ids que elige el cliente. Mientras tanto, D-44 acota las filas por cuenta (20 sesiones cada 24 horas de inicio, 200 series por sesión y fechas desde 2020), pero no la frecuencia de los pedidos.
+- Sumado en la parte 11a: el rate limiting también tiene que cubrir `POST /api/alimentos` (cada llamada escribe un alimento y una porción, y no hay tope por usuario) y `GET /api/alimentos/codigo-barras/{codigo}` (un código desconocido dispara una consulta saliente a Open Food Facts y, si lo conoce, una escritura). Mientras tanto, el servidor espera como máximo `OPEN_FOOD_FACTS_TIMEOUT_MS` (3 segundos) por consulta y guarda cada código una sola vez.
 
 ## Cerradas
 
@@ -363,6 +359,26 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   llega la sesión, en vez de mostrar "Hola, .".
 - Fuera de alcance: `ConsentimientoViewModel.onCerrarSesion` tiene el mismo patrón (si `logout()` lanza, no navega); no se
   tocó.
+
+**D-53 — Open Food Facts: consulta desde el backend, host fijo y toda falla es "no encontrado"**
+- Estado: CERRADA (2026-10-23).
+- Decisión: `GET /api/alimentos/codigo-barras/{codigo}` busca primero en la base local; si no está, el backend consulta `GET {base-url}/api/v2/product/{codigo}.json?fields=product_name,brands,nutriments`. El host sale de `glasser.open-food-facts.base-url` (`OPEN_FOOD_FACTS_BASE_URL`, por defecto `https://world.openfoodfacts.org`) y nunca de una URL del cliente; el código tiene que ser solo dígitos (8 a 14), así que no puede alterar la ruta. Conexión y lectura con timeout de 3 segundos (`OPEN_FOOD_FACTS_TIMEOUT_MS`), sin seguir redirecciones. Si Open Food Facts no responde, responde con error, no conoce el producto o le faltan nombre, kcal, proteínas, carbohidratos o grasas por 100 g, la respuesta es 404 como si no existiera (la app ofrece la carga manual); nunca un 500. El cliente es una interfaz (`OpenFoodFactsClient`) para poder simularla en los tests, y el test del cliente real usa un servidor HTTP local, nunca la red.
+- Lo que devuelve Open Food Facts es contenido de terceros: se recortan nombre (150) y marca (100, la primera de la lista), se reemplazan los caracteres de control y se descarta todo valor que no sea un número de 0 a 10.000. Se guarda como `OPEN_FOOD_FACTS` con una porción base "100 g" con los macros por 100 g (redondeados a 2 decimales). Si dos pedidos guardan el mismo código a la vez, gana el índice único y el segundo devuelve el alimento ya guardado.
+- El service no abre transacción mientras espera a Open Food Facts, para no retener una conexión de la base.
+- Frenos mientras no exista el rate limiting general (D-20): la respuesta de Open Food Facts se lee con un tope de 256 KB; como mucho 5 consultas en simultáneo (si no hay cupo se responde "no encontrado" sin consultar ni recordar el código); y un código que no devolvió nada no se vuelve a consultar por 5 minutos (memoria acotada a 10.000 códigos, se pierde al reiniciar). Efecto aceptado: si Open Food Facts cae un momento, el código fallido queda como "no encontrado" hasta 5 minutos y el cliente ofrece la carga manual. Open Food Facts limita el uso por IP, y bloquearla dejaría sin escaneo a todos.
+- Los macros llegan como número o como texto decimal simple (sin exponente); cualquier otra forma se descarta. Los caracteres de control y de formato Unicode (como el que invierte el texto) se reemplazan por espacios. `OPEN_FOOD_FACTS_BASE_URL` tiene que ser `https` (`http` solo para localhost, que usan los tests).
+- La migración `V7` crea la extensión `pg_trgm` (de las "trusted" desde PostgreSQL 13): el usuario de Flyway en producción necesita el privilegio `CREATE` sobre la base, o la app no arranca.
+- Se loguea solo la clase de la falla (nunca la URL, el cuerpo ni el código).
+- Motivo: el escaneo tiene que funcionar sin que la app conozca al servicio externo ni su formato, y una falla de un tercero no puede romper el flujo del usuario.
+
+**D-52 — Alimentos: fuente MANUAL privada, macros solo en la porción y código de barras único por ámbito**
+- Estado: CERRADA (2026-10-23).
+- Modelo (`V7__alimentos.sql`): `fuente_alimento` (`CURADURIA`, `OPEN_FOOD_FACTS`, `MANUAL`), `alimento` (nombre, marca opcional, código de barras opcional, fuente, `creador_id` solo en MANUAL, nombre normalizado generado por la base sobre nombre y marca) y `porcion_alimento` (descripción, gramos, kcal, proteínas, carbohidratos, grasas y `es_base`, exactamente una por alimento). Los macros están solo en la porción: el total de una cantidad es `cantidad × macros de la porción` y no se guardan totales por alimento. Rangos como CHECK: gramos mayores a 0 y hasta 10.000; kcal y macros de 0 a 10.000. Sin datos de semilla: la planilla curada (D-02) se carga con otra migración.
+- Los alimentos `CURADURIA` y `OPEN_FOOD_FACTS` son globales. Un `MANUAL` es **privado de quien lo crea**: el `creador_id` es el `sub` del access token (nunca un id del cliente), lo pueden crear el coach y el alumno, y la búsqueda y la consulta por código de barras solo lo devuelven a su creador. Para cualquier otro usuario no existe: responde igual que un código desconocido, sin revelar que existe. Un CHECK obliga a que todo MANUAL tenga creador y ningún global lo tenga.
+- Código de barras único: un índice único parcial entre los globales y otro por (creador, código) entre los MANUAL. Así un usuario no puede bloquear ni espiar los códigos de otro. Si hay un global y un MANUAL propio con el mismo código, la consulta devuelve el global. Repetir el propio código en un MANUAL responde 400 `VALIDACION`.
+- Búsqueda: `GET /api/alimentos?q=&pagina=`, sin mayúsculas ni acentos (misma función `normalizar_busqueda` que el catálogo de ejercicios, D-31) sobre nombre y marca, 50 por página fijos, `pagina` de 0 a 1000, texto de hasta 100 caracteres. Los `%`, `_` y `!` del texto se escapan para que sean literales. Índice GIN trigram (extensión `pg_trgm`) sobre el nombre normalizado.
+- El `POST` es en línea (no es una creación offline del alumno), así que el id lo genera el servidor y no aplica la idempotencia de D-10.
+- Motivo: un alimento cargado a mano puede tener datos de salud o simplemente ser incorrecto; mantenerlo privado evita que un usuario contamine la base de los demás hasta que exista un flujo de curaduría.
 
 **D-44 — Entrenamientos: creación idempotente, versión derivada del día y fechas del cliente**
 - Estado: CERRADA (2026-10-21).
@@ -873,3 +889,8 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Estado: CERRADA (2026-10-07).
 - Decisión: todo recurso que el alumno puede crear sin conexión acepta un `id` UUID generado en el cliente. Si el backend recibe un id que ya existe, devuelve el recurso existente y no lo duplica.
 - Motivo: lo exigen el RNF-07 y la §14.4 de la preentrega.
+
+**D-02 — Fuentes de alimentos: curaduría por planilla, Open Food Facts y carga manual (sin USDA)**
+- Estado: CERRADA (2026-10-23).
+- Decisión: la base de alimentos tiene tres fuentes: curaduría editorial cargada desde una planilla de más de 5.000 productos (por una migración posterior), Open Food Facts consultado por código de barras (D-53) y carga manual del usuario, privada de quien la crea (D-52). USDA queda fuera del MVP y se saca de §5.2 de la preentrega.
+- Motivo: §8.1 y §15.3 solo nombraban Open Food Facts y curaduría, y la carga manual cubre los productos locales que ninguna de las dos conoce.
