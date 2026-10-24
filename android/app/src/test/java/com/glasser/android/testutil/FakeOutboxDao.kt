@@ -44,6 +44,10 @@ class FakeOutboxDao : OutboxDao {
         actualizar(seq) { it.copy(intentos = it.intentos + 1, ultimoError = motivo) }
     }
 
+    override suspend fun registrarEspera(seq: Long, motivo: String) {
+        actualizar(seq) { it.copy(ultimoError = motivo) }
+    }
+
     override suspend fun marcarError(seq: Long, motivo: String) {
         actualizar(seq) { it.copy(intentos = it.intentos + 1, ultimoError = motivo, estado = EstadoOutbox.ERROR) }
     }

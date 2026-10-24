@@ -322,7 +322,7 @@ class MigracionesTest {
         ).addMigrations(*Migraciones.TODAS).build()
         try {
             assertEquals(emptyList<Any>(), db.ejercicioDao().observarGrupos().first())
-            assertNull(db.alumnoDao().observarPorId("inexistente").first())
+            assertNull(db.alumnoDao().observarPorId("inexistente", "coach-1").first())
             assertEquals(false, db.consentimientoLocalDao().observarAceptado("inexistente").first())
             assertNull(db.rutinaDao().observar("inexistente", "coach-1").first())
             assertNull(db.rutinaDao().observarPropia("inexistente").first())

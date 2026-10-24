@@ -12,9 +12,9 @@ interface AlumnoDao {
     @Query("SELECT * FROM alumno WHERE coachId = :coachId ORDER BY nombre COLLATE NOCASE")
     fun observarPorCoach(coachId: String): Flow<List<AlumnoEntity>>
 
-    /** Un alumno por id, o `null` si no está en local. */
-    @Query("SELECT * FROM alumno WHERE id = :id")
-    fun observarPorId(id: String): Flow<AlumnoEntity?>
+    /** Un alumno por id si es del coach [coachId], o `null` si no está en local o es de otro coach. */
+    @Query("SELECT * FROM alumno WHERE id = :id AND coachId = :coachId")
+    fun observarPorId(id: String, coachId: String): Flow<AlumnoEntity?>
 
     @Upsert
     suspend fun guardar(alumno: AlumnoEntity)

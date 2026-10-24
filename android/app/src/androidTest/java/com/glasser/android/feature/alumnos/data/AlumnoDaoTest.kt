@@ -65,7 +65,7 @@ class AlumnoDaoTest {
 
     @Test
     fun observarPorIdEmiteElCambioAlHacerUpsert() = runTest {
-        dao.observarPorId("a").test {
+        dao.observarPorId("a", coach).test {
             assertNull(awaitItem())
 
             dao.guardar(alumno("a", "Ana"))
@@ -85,9 +85,17 @@ class AlumnoDaoTest {
         )
         dao.guardar(conFechas)
 
-        val leido = dao.observarPorId("a").first()
+        val leido = dao.observarPorId("a", coach).first()
 
         assertEquals(conFechas, leido)
+    }
+
+    @Test
+    fun observarPorIdNoDevuelveElAlumnoDeOtroCoach() = runTest {
+        dao.guardar(alumno("x", "Otro", coachId = "coach-2"))
+
+        assertNull(dao.observarPorId("x", coach).first())
+        assertEquals("Otro", dao.observarPorId("x", "coach-2").first()?.nombre)
     }
 
     @Test

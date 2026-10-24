@@ -12,7 +12,7 @@ interface ManejadorDeOperacion {
 
     /**
      * Arma el request desde [fila] (su `payload` y su `entidadId`) y lo envía con el cliente
-     * autenticado. Termina normalmente con un 2xx. Ante un fallo deja pasar la excepción
+     * autenticado. El `payload` llega en claro: lo descifra [ProcesadorOutbox] (D-74). Termina normalmente con un 2xx. Ante un fallo deja pasar la excepción
      * (`HttpException`, `IOException`, etc.): la clasifica [ProcesadorOutbox].
      */
     suspend fun enviar(fila: OutboxEntity)

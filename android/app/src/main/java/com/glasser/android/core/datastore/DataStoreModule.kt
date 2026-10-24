@@ -34,7 +34,7 @@ object DataStoreModule {
             scope = CoroutineScope(io + SupervisorJob()),
             produceFile = { context.preferencesDataStoreFile("sesion") },
         ),
-        cifrador = CifradorAesGcm(ClaveKeystore::obtenerOCrear),
+        cifrador = CifradorAesGcm { ClaveKeystore.obtenerOCrear(ClaveKeystore.ALIAS_SESION) },
         io = io,
     )
 }

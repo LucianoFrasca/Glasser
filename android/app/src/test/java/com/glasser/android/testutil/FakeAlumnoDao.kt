@@ -17,7 +17,8 @@ class FakeAlumnoDao : AlumnoDao {
         mapa.values.filter { it.coachId == coachId }.sortedBy { it.nombre.lowercase() }
     }
 
-    override fun observarPorId(id: String): Flow<AlumnoEntity?> = filas.map { it[id] }
+    override fun observarPorId(id: String, coachId: String): Flow<AlumnoEntity?> =
+        filas.map { mapa -> mapa[id]?.takeIf { it.coachId == coachId } }
 
     override suspend fun guardar(alumno: AlumnoEntity) {
         filas.value = filas.value + (alumno.id to alumno)

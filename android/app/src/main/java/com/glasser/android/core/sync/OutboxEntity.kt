@@ -21,9 +21,13 @@ import java.util.UUID
  * - [entidad] y [entidadId]: qué registro local representa. [entidadId] es el UUID que el backend
  *   usa como clave de idempotencia cuando el endpoint lo recibe (D-10).
  * - [payload]: JSON con lo mínimo para armar el request, sin depender de otras tablas (el logout las
- *   borra, D-57). No lleva tokens ni datos que el request no necesite.
- * - [intentos] y [ultimoError]: intentos de envío fallidos y el último motivo, como código técnico
- *   (por ejemplo `HTTP 503`), nunca un texto del backend.
+ *   borra, D-57). No lleva tokens ni datos que el request no necesite. Se guarda cifrado: se escribe
+ *   solo con [ColaDeSalida] y se lee con [CifradorDeCola] (D-74).
+ * - [intentos]: fallos que cuentan para el tope de reintentos (5xx) más el que la pasa a ERROR. Las
+ *   esperas que no son culpa de la fila (sin conexión, 408, 429, 401, 409 de concurrencia) no suman
+ *   (D-75).
+ * - [ultimoError]: el último motivo, como código técnico (por ejemplo `HTTP 503`), nunca un texto del
+ *   backend ni el payload (regla 9).
  * - [estado]: [EstadoOutbox.PENDIENTE] o [EstadoOutbox.ERROR]. Una fila enviada se borra.
  */
 @Entity(

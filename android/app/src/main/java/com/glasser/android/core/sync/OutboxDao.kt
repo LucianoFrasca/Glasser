@@ -18,9 +18,19 @@ interface OutboxDao {
     @Query("DELETE FROM outbox WHERE seq = :seq")
     suspend fun borrar(seq: Long)
 
-    /** Suma un intento fallido y guarda el motivo; la fila sigue en su estado actual. */
+    /**
+     * Suma un intento fallido (un 5xx, que cuenta para el tope de D-75) y guarda el motivo; la fila
+     * sigue en su estado actual.
+     */
     @Query("UPDATE outbox SET intentos = intentos + 1, ultimoError = :motivo WHERE seq = :seq")
     suspend fun registrarFallo(seq: Long, motivo: String)
+
+    /**
+     * Guarda el motivo de una espera que no es culpa de la fila (sin conexión, 408, 429, 401, 409 de
+     * concurrencia) sin sumar intentos: no cuenta para el tope (D-75).
+     */
+    @Query("UPDATE outbox SET ultimoError = :motivo WHERE seq = :seq")
+    suspend fun registrarEspera(seq: Long, motivo: String)
 
     /** Suma un intento y pasa la fila a ERROR: el backend la rechazó y no se reenvía. */
     @Query("UPDATE outbox SET intentos = intentos + 1, ultimoError = :motivo, estado = 'ERROR' WHERE seq = :seq")

@@ -4,8 +4,11 @@ import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeSesionActual
 import com.glasser.android.testutil.ID_ALUMNO
 import com.glasser.android.testutil.ID_OTRO_ALUMNO
+import com.glasser.android.testutil.cifradorDeColaDePrueba
+import com.glasser.android.testutil.claveDePrueba
 import com.glasser.android.testutil.errorHttp
 import java.io.IOException
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,19 +28,35 @@ class ProcesadorOutboxTest {
     private val dao = FakeOutboxDao()
     private val sesion = FakeSesionActual(alumnoId = ID_ALUMNO)
     private val manejador = ManejadorDePrueba()
-    private val procesador = ProcesadorOutbox(dao, sesion, setOf(manejador), Json, dispatcher)
+    private val cifrador = cifradorDeColaDePrueba()
+    private val creadoEn = Instant.parse("2026-10-23T10:00:00Z")
+    private var ahora = creadoEn
+    private val procesador = crearProcesador(dao, manejador)
 
+    private fun crearProcesador(dao: FakeOutboxDao, manejador: ManejadorDeOperacion) =
+        ProcesadorOutbox(dao, sesion, setOf(manejador), cifrador, Json, { ahora }, dispatcher)
+
+    /** Fila en texto plano legado: el procesador la lee tal cual (D-74). */
     private fun encolar(entidadId: String, alumnoId: String = ID_ALUMNO, tipo: String = TIPO): OutboxEntity =
-        dao.agregar(
-            OutboxEntity.nueva(
-                alumnoId = alumnoId,
-                tipoOperacion = tipo,
-                entidad = "PRUEBA",
-                entidadId = entidadId,
-                payload = """{"id":"$entidadId"}""",
-                creadoEn = Instant.parse("2026-10-23T10:00:00Z"),
-            ),
-        )
+        dao.agregar(nueva(entidadId, alumnoId, tipo))
+
+    /** Fila como la escribe [ColaDeSalida]: con el payload cifrado. */
+    private fun encolarCifrada(entidadId: String, payload: String = """{"id":"$entidadId"}"""): OutboxEntity =
+        dao.agregar(cifrador.cifrar(nueva(entidadId, payload = payload)))
+
+    private fun nueva(
+        entidadId: String,
+        alumnoId: String = ID_ALUMNO,
+        tipo: String = TIPO,
+        payload: String = """{"id":"$entidadId"}""",
+    ) = OutboxEntity.nueva(
+        alumnoId = alumnoId,
+        tipoOperacion = tipo,
+        entidad = "PRUEBA",
+        entidadId = entidadId,
+        payload = payload,
+        creadoEn = creadoEn,
+    )
 
     @Test
     fun `con 2xx borra la fila y termina`() = runTest(dispatcher) {
@@ -63,7 +82,7 @@ class ProcesadorOutboxTest {
     }
 
     @Test
-    fun `sin conexion la fila queda pendiente con un intento y se pide reintentar`() = runTest(dispatcher) {
+    fun `sin conexion la fila queda pendiente sin sumar intentos y se pide reintentar`() = runTest(dispatcher) {
         val fila = encolar("e-1")
         manejador.alEnviar = { throw IOException("sin red") }
 
@@ -72,18 +91,25 @@ class ProcesadorOutboxTest {
         assertEquals(ResultadoProceso.REINTENTAR, resultado)
         val guardada = dao.fila(fila.seq)
         assertEquals(EstadoOutbox.PENDIENTE, guardada.estado)
-        assertEquals(1, guardada.intentos)
+        assertEquals(0, guardada.intentos)
         assertEquals(MOTIVO_SIN_CONEXION, guardada.ultimoError)
     }
 
     @Test
     fun `5xx, 408, 429 y 409 CONFLICTO_CONCURRENCIA se reintentan sin marcar ERROR`() = runTest(dispatcher) {
-        val casos = listOf(500 to "ERROR_INTERNO", 503 to "ERROR", 408 to "ERROR", 429 to "ERROR", 409 to "CONFLICTO_CONCURRENCIA")
-        for ((codigo, codigoApi) in casos) {
+        // Solo el 5xx suma un intento para el tope (D-75).
+        val casos = listOf(
+            Triple(500, "ERROR_INTERNO", 1),
+            Triple(503, "ERROR", 1),
+            Triple(408, "ERROR", 0),
+            Triple(429, "ERROR", 0),
+            Triple(409, "CONFLICTO_CONCURRENCIA", 0),
+        )
+        for ((codigo, codigoApi, intentos) in casos) {
             val dao = FakeOutboxDao()
             val manejador = ManejadorDePrueba().apply { alEnviar = { throw errorHttp(codigo, codigoApi) } }
-            val procesador = ProcesadorOutbox(dao, sesion, setOf(manejador), Json, dispatcher)
-            val fila = dao.agregar(OutboxEntity.nueva(ID_ALUMNO, TIPO, "PRUEBA", "e-1", "{}", Instant.EPOCH))
+            val procesador = crearProcesador(dao, manejador)
+            val fila = dao.agregar(nueva("e-1"))
 
             val resultado = procesador.procesar()
 
@@ -91,6 +117,7 @@ class ProcesadorOutboxTest {
             val guardada = dao.fila(fila.seq)
             assertEquals("HTTP $codigo", EstadoOutbox.PENDIENTE, guardada.estado)
             assertEquals("HTTP $codigo $codigoApi", guardada.ultimoError)
+            assertEquals("HTTP $codigo", intentos, guardada.intentos)
         }
     }
 
@@ -118,6 +145,7 @@ class ProcesadorOutboxTest {
 
         assertEquals(ResultadoProceso.REINTENTAR, resultado)
         assertEquals(EstadoOutbox.PENDIENTE, dao.fila(fila.seq).estado)
+        assertEquals(0, dao.fila(fila.seq).intentos)
         assertEquals(1, manejador.enviadas.size)
     }
 
@@ -127,9 +155,9 @@ class ProcesadorOutboxTest {
         for ((codigo, codigoApi) in casos) {
             val dao = FakeOutboxDao()
             val manejador = ManejadorDePrueba().apply { alEnviar = { if (it.entidadId == "rechazada") throw errorHttp(codigo, codigoApi) } }
-            val procesador = ProcesadorOutbox(dao, sesion, setOf(manejador), Json, dispatcher)
-            val rechazada = dao.agregar(OutboxEntity.nueva(ID_ALUMNO, TIPO, "PRUEBA", "rechazada", "{}", Instant.EPOCH))
-            dao.agregar(OutboxEntity.nueva(ID_ALUMNO, TIPO, "PRUEBA", "siguiente", "{}", Instant.EPOCH))
+            val procesador = crearProcesador(dao, manejador)
+            val rechazada = dao.agregar(nueva("rechazada"))
+            dao.agregar(nueva("siguiente"))
 
             val resultado = procesador.procesar()
 
@@ -154,6 +182,30 @@ class ProcesadorOutboxTest {
         val motivo = dao.fila(fila.seq).ultimoError.orEmpty()
         assertEquals("HTTP 400 VALIDACION", motivo)
         assertFalse(motivo.contains("Mensaje del backend"))
+    }
+
+    @Test
+    fun `un codigo del backend que no tiene forma de codigo tecnico no se guarda`() = runTest(dispatcher) {
+        val invalidos = listOf("con espacios", "minusculas", "ÑANDÚ", "A".repeat(65), "", "ERROR-CON-GUION")
+        for (codigoApi in invalidos + listOf("A".repeat(64))) {
+            for (codigo in listOf(400, 503)) {
+                val dao = FakeOutboxDao()
+                val manejador = ManejadorDePrueba().apply { alEnviar = { throw errorHttp(codigo, codigoApi) } }
+                val fila = dao.agregar(nueva("e-1"))
+
+                crearProcesador(dao, manejador).procesar()
+
+                val esperado = if (codigoApi in invalidos) "HTTP $codigo" else "HTTP $codigo $codigoApi"
+                assertEquals("'$codigoApi' con $codigo", esperado, dao.fila(fila.seq).ultimoError)
+            }
+        }
+    }
+
+    @Test
+    fun `un codigo invalido nunca se toma como CONFLICTO_CONCURRENCIA ni como ya aplicado`() {
+        val manejador = ManejadorDePrueba().apply { yaAplicadaSi = { _, codigoApi -> codigoApi != null } }
+
+        assertEquals(ResultadoEnvio.Rechazada("HTTP 409"), clasificarHttp(409, "conflicto concurrencia", manejador))
     }
 
     @Test
@@ -244,7 +296,7 @@ class ProcesadorOutboxTest {
 
     @Test
     fun `un reintento despues de una respuesta perdida reenvia la misma fila y no duplica`() = runTest(dispatcher) {
-        val fila = encolar("e-1")
+        val fila = encolarCifrada("e-1")
         // El servidor la guardó, pero la respuesta no llegó.
         manejador.alEnviar = { throw IOException("respuesta perdida") }
         assertEquals(ResultadoProceso.REINTENTAR, procesador.procesar())
@@ -257,8 +309,122 @@ class ProcesadorOutboxTest {
         assertEquals(2, manejador.enviadas.size)
         assertEquals(setOf(fila.id), manejador.enviadas.map { it.id }.toSet())
         assertEquals(setOf("e-1"), manejador.enviadas.map { it.entidadId }.toSet())
-        assertEquals(setOf(fila.payload), manejador.enviadas.map { it.payload }.toSet())
+        assertEquals(setOf("""{"id":"e-1"}"""), manejador.enviadas.map { it.payload }.toSet())
         assertTrue(dao.filas().isEmpty())
+    }
+
+    // ---- payload cifrado (D-74) ----
+
+    @Test
+    fun `el manejador recibe el payload en claro y la fila guardada sigue cifrada`() = runTest(dispatcher) {
+        val fila = encolarCifrada("e-1", payload = """{"pesoKg":82.5}""")
+        manejador.alEnviar = { throw IOException("sin red") }
+
+        procesador.procesar()
+
+        assertEquals("""{"pesoKg":82.5}""", manejador.enviadas.single().payload)
+        assertEquals(fila.payload, dao.fila(fila.seq).payload)
+    }
+
+    @Test
+    fun `un payload que no se puede descifrar pasa a ERROR PAYLOAD_ILEGIBLE sin enviarse y la cola sigue`() =
+        runTest(dispatcher) {
+            // Cifrada con otra clave: como si el Keystore hubiera perdido la de la cola.
+            val ilegible = dao.agregar(cifradorDeColaDePrueba(claveDePrueba()).cifrar(nueva("ilegible")))
+            encolarCifrada("siguiente")
+
+            val resultado = procesador.procesar()
+
+            assertEquals(ResultadoProceso.TERMINADO, resultado)
+            val guardada = dao.fila(ilegible.seq)
+            assertEquals(EstadoOutbox.ERROR, guardada.estado)
+            assertEquals(MOTIVO_PAYLOAD_ILEGIBLE, guardada.ultimoError)
+            // Ni se intentó enviar ni se reintenta; el payload queda como estaba.
+            assertEquals(listOf("siguiente"), manejador.enviadas.map { it.entidadId })
+            assertEquals(ilegible.payload, guardada.payload)
+            procesador.procesar()
+            assertEquals(1, manejador.enviadas.size)
+        }
+
+    @Test
+    fun `un payload cifrado copiado de otra fila no se envia`() = runTest(dispatcher) {
+        val original = cifrador.cifrar(nueva("original"))
+        val copiada = dao.agregar(nueva("copiada").copy(payload = original.payload))
+
+        procesador.procesar()
+
+        assertTrue(manejador.enviadas.isEmpty())
+        assertEquals(MOTIVO_PAYLOAD_ILEGIBLE, dao.fila(copiada.seq).ultimoError)
+    }
+
+    // ---- tope de reintentos (D-75) ----
+
+    @Test
+    fun `una fila con 5xx permanente deja de trabar la cola al llegar al tope`() = runTest(dispatcher) {
+        val trabada = encolar("trabada")
+        encolar("siguiente")
+        manejador.alEnviar = { if (it.entidadId == "trabada") throw errorHttp(500, "ERROR_INTERNO") }
+        ahora = creadoEn + ANTIGUEDAD_MINIMA_PARA_AGOTAR
+
+        repeat(MAX_INTENTOS_5XX - 1) { intento ->
+            assertEquals("intento ${intento + 1}", ResultadoProceso.REINTENTAR, procesador.procesar())
+        }
+        assertEquals(MAX_INTENTOS_5XX - 1, dao.fila(trabada.seq).intentos)
+        assertTrue(manejador.enviadas.none { it.entidadId == "siguiente" })
+
+        val resultado = procesador.procesar()
+
+        assertEquals(ResultadoProceso.TERMINADO, resultado)
+        val guardada = dao.fila(trabada.seq)
+        assertEquals(EstadoOutbox.ERROR, guardada.estado)
+        assertEquals(MOTIVO_REINTENTOS_AGOTADOS, guardada.ultimoError)
+        assertEquals(MAX_INTENTOS_5XX, guardada.intentos)
+        assertEquals("siguiente", manejador.enviadas.last().entidadId)
+        assertEquals(listOf(trabada.seq), dao.filas().map { it.seq })
+    }
+
+    @Test
+    fun `una fila nueva no agota los reintentos aunque pase el tope de 5xx`() = runTest(dispatcher) {
+        val fila = encolar("e-1")
+        manejador.alEnviar = { throw errorHttp(503, "ERROR") }
+        // Una caída de una hora durante un entrenamiento: cada serie dispara un envío.
+        ahora = creadoEn + Duration.ofHours(1)
+
+        repeat(MAX_INTENTOS_5XX + 5) { assertEquals(ResultadoProceso.REINTENTAR, procesador.procesar()) }
+
+        val guardada = dao.fila(fila.seq)
+        assertEquals(EstadoOutbox.PENDIENTE, guardada.estado)
+        assertEquals(MAX_INTENTOS_5XX + 5, guardada.intentos)
+
+        // Al cumplir la antigüedad, el próximo 5xx la pasa a ERROR.
+        ahora = creadoEn + ANTIGUEDAD_MINIMA_PARA_AGOTAR
+        assertEquals(ResultadoProceso.TERMINADO, procesador.procesar())
+        assertEquals(MOTIVO_REINTENTOS_AGOTADOS, dao.fila(fila.seq).ultimoError)
+    }
+
+    @Test
+    fun `sin conexion, 408, 429, 401 y 409 de concurrencia no cuentan para el tope`() = runTest(dispatcher) {
+        val esperas: List<Pair<String, () -> Exception>> = listOf(
+            "sin conexion" to { IOException("sin red") },
+            "408" to { errorHttp(408, "ERROR") },
+            "429" to { errorHttp(429, "ERROR") },
+            "401" to { errorHttp(401, "NO_AUTENTICADO") },
+            "409" to { errorHttp(409, "CONFLICTO_CONCURRENCIA") },
+        )
+        for ((nombre, error) in esperas) {
+            val dao = FakeOutboxDao()
+            val manejador = ManejadorDePrueba().apply { alEnviar = { throw error() } }
+            val procesador = crearProcesador(dao, manejador)
+            // Ya en el tope y vieja: si contara, pasaría a ERROR.
+            val fila = dao.agregar(nueva("e-1").copy(intentos = MAX_INTENTOS_5XX))
+            ahora = creadoEn + ANTIGUEDAD_MINIMA_PARA_AGOTAR
+
+            repeat(3) { assertEquals(nombre, ResultadoProceso.REINTENTAR, procesador.procesar()) }
+
+            val guardada = dao.fila(fila.seq)
+            assertEquals(nombre, EstadoOutbox.PENDIENTE, guardada.estado)
+            assertEquals(nombre, MAX_INTENTOS_5XX, guardada.intentos)
+        }
     }
 
     private class ManejadorDePrueba : ManejadorDeOperacion {

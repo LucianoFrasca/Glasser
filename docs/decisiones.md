@@ -39,6 +39,76 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 
 ## Cerradas
 
+**D-74 — Cifrado de la columna `payload` de la cola de salida (parte 10b)**
+- Estado: CERRADA (2026-10-23). Decisión del usuario: cifrarla al empezar la 10b, como pidió la revisión de seguridad
+  de la 10a.
+- Problema: desde la 10b el payload lleva series (peso, repeticiones, RIR) y puede quedar en el dispositivo después
+  del logout (D-57). La base está fuera del backup (D-23), pero en claro la lee cualquiera con acceso al archivo
+  (dispositivo rooteado, volcado forense).
+- Clave: AES-256-GCM con `CifradorAesGcm` y una clave propia del Android Keystore, alias `glasser_outbox`.
+  `ClaveKeystore.obtenerOCrear(alias)` recibe el alias y la sesión sigue con `glasser_sesion` (D-21): una clave por
+  uso, no exportable. El cifrador de la cola lo arma `SyncModule`; el de la sesión, `DataStoreModule`.
+- Datos asociados (AAD): `id` y `alumnoId` de la fila, separados por `|` (los dos son UUID, así que no hay
+  ambigüedad). Un payload cifrado copiado a otra fila, o a la de otro alumno, no se descifra. `tipoOperacion` y
+  `entidadId` no entran: quien puede escribir la base ya puede borrar o alterar la cola, y cambiarlos solo enviaría
+  datos del mismo alumno con su propio token.
+- Formato: `v1:` + base64 de `IV (12 bytes) || texto cifrado || tag (16 bytes)`. El prefijo versiona el formato.
+- Escritura: un único punto, `ColaDeSalida.encolar(fila)` (`core/sync`), que cifra y llama a `OutboxDao.insertar`
+  dentro de la transacción de la escritura local. `AlumnoRepositoryImpl.aceptarConsentimiento` ya pasa por ahí y
+  escribe la cola antes que la marca local. Lectura: `ProcesadorOutbox` descifra con `CifradorDeCola.descifrar` y
+  le pasa al `ManejadorDeOperacion` la fila con el payload en claro; los manejadores no cambian.
+- Legado: una fila sin prefijo se lee como texto plano. Solo existen en builds de desarrollo anteriores a la 10b (el
+  consentimiento `{"acepto":true}` que pasó la migración 3→4, sin datos del alumno), así que no se sube la versión de
+  Room ni hay migración.
+- Falla del Keystore:
+  - Al cifrar: `GeneralSecurityException` (un `ProviderException` se unifica, como en la sesión). Nunca se guarda en
+    claro: la transacción se revierte entera y el repositorio devuelve error (`Inesperado` en el consentimiento); el
+    alumno ve el error y puede volver a intentar.
+  - Al descifrar: cualquier falla (otra clave, otro `id` o `alumnoId`, dato alterado, base64 inválido o una
+    excepción del Keystore) deja la fila en ERROR con `PAYLOAD_ILEGIBLE`, sin reintento, sin guardar ni loguear el
+    valor ni la causa, y la cola sigue con la siguiente. La fila no se borra.
+- Riesgo aceptado:
+  - Si la clave se pierde (Keystore borrado o invalidado), las filas pendientes ya no se pueden enviar y pasan a
+    ERROR al procesarse: esos registros no llegan al backend. Es el mismo modo de falla que la sesión. Una falla
+    transitoria del Keystore al descifrar tampoco se distingue de una clave perdida; en la práctica, si el Keystore
+    falla tampoco se lee la sesión y el worker no procesa nada (D-55).
+  - Protege los datos en reposo, no frente a un atacante que controla la app en ejecución (con root puede usar la
+    clave del Keystore a través de la app).
+  - Quedan en claro los metadatos de la fila (`alumnoId`, `tipoOperacion`, `entidad`, `entidadId`, fechas,
+    `intentos`, `ultimoError`), que no tienen datos de salud.
+
+**D-75 — Tope de reintentos por 5xx, `codigoApi` validado y tablas clasificadas para el logout (parte 10b)**
+- Estado: CERRADA (2026-10-23). Pedidos de la revisión de seguridad de la 10a.
+- Tope de reintentos. Problema: una fila que el backend responde siempre con 5xx (por ejemplo, un bug que dispara
+  ese payload) trababa la cola para siempre, porque una fila reintentable la detiene (D-55).
+  - Una fila pasa a ERROR con `REINTENTOS_AGOTADOS` cuando un 5xx la lleva a `MAX_INTENTOS_5XX` (20) intentos o más
+    **y** tiene al menos 24 horas desde `creadoEn` (`ANTIGUEDAD_MINIMA_PARA_AGOTAR`). La cola sigue con la siguiente.
+  - Por qué 20: con el backoff del worker (10 ejecuciones en unas 4 horas, D-55) y el periódico de 1 hora, son del
+    orden de medio día de fallos seguidos si nadie abre la app.
+  - Por qué la antigüedad: cada registro dispara un envío (`REPLACE`), así que con el backend caído una hora durante
+    un entrenamiento se llega a 20 en minutos. Sin la antigüedad, la sesión pasaría a ERROR y, detrás, todas sus
+    series (el backend no encuentra la sesión). Con ella, una caída de menos de un día no deja nada en ERROR.
+  - Solo cuentan los 5xx (y cualquier otro código no exitoso que no sea 4xx). No cuentan sin conexión
+    (`IOException`), 408, 429, 401 ni 409 `CONFLICTO_CONCURRENCIA`: no son culpa de la fila.
+  - Cambia el significado de `intentos` (precisa D-55): cuenta los 5xx más el envío que pasa la fila a ERROR. Las
+    esperas que no cuentan guardan el motivo en `ultimoError` sin sumar (`OutboxDao.registrarEspera`). El esquema no
+    cambia.
+  - Efecto aceptado: si la fila agotada es un padre (un entrenamiento), sus hijas reciben 4xx y también pasan a
+    ERROR. Quedan visibles en el aviso de errores (D-61) y conservan el payload para la acción de reintentar o
+    descartar, que todavía no existe.
+- `ultimoError`: el `codigo` del `ApiError` se usa solo si cumple `^[A-Z0-9_]{1,64}$`; si no, se guarda `HTTP <código>`.
+  El mismo código validado es el que reciben `yaAplicada` y la regla del 409 de concurrencia. El mensaje del backend
+  y el payload nunca se guardan (regla 9).
+- Test de tablas: `DatosLocalesDeUsuarioTest` (instrumentado) lee las tablas de `sqlite_master` y falla si alguna no
+  está en `TABLAS_QUE_BORRA_EL_LOGOUT` (las que vacía `DatosLocalesDeUsuarioRoom`), ni en `TABLAS_QUE_SE_CONSERVAN`
+  (`outbox`, `consentimiento_local`, `grupo_muscular`, `ejercicio`), ni es interna (`sqlite_*`, `android_metadata`,
+  `room_master_table`). El mensaje dice qué hacer. Otro test llena cada tabla de las dos listas y verifica que el
+  logout vacíe las primeras y conserve las segundas, así la lista no puede quedar desactualizada respecto del código.
+- Sumado (mismo criterio que D-65): `AlumnoRepository.alumno(id)` filtra por el `coachId` de la sesión
+  (`AlumnoDao.observarPorId(id, coachId)`); un alumno de otro coach, o sin sesión de coach, emite `null`.
+- El reloj inyectado (`() -> Instant`) pasó de `AlumnoDataModule` a `core/common/RelojModule`, porque ahora también lo
+  usa `ProcesadorOutbox`.
+
 **D-54 — WorkManager 2.12.0 con Hilt (`hilt-work` 1.4.0)**
 - Estado: CERRADA (2026-10-23).
 - Versiones (estables más nuevas en Google Maven al 2026-10-23): `androidx.work:work-runtime` 2.12.0, y

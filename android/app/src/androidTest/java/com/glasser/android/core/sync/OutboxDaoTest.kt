@@ -99,6 +99,20 @@ class OutboxDaoTest {
     }
 
     @Test
+    fun registrarEsperaGuardaElMotivoSinSumarIntentos() = runTest {
+        dao.insertar(fila("a"))
+        val seq = dao.primeraPendiente(alumno)!!.seq
+        dao.registrarFallo(seq, "HTTP 503")
+
+        dao.registrarEspera(seq, "SIN_CONEXION")
+
+        val guardada = dao.primeraPendiente(alumno)!!
+        assertEquals(1, guardada.intentos)
+        assertEquals("SIN_CONEXION", guardada.ultimoError)
+        assertEquals(EstadoOutbox.PENDIENTE, guardada.estado)
+    }
+
+    @Test
     fun marcarErrorLaSacaDeLasPendientesSinBorrarla() = runTest {
         dao.insertar(fila("a"))
         dao.marcarError(dao.primeraPendiente(alumno)!!.seq, "HTTP 404 NO_ENCONTRADO")
