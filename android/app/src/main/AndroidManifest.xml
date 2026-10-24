@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Lo trae WorkManager, pero la app también consulta la red activa (Conectividad, D-62). -->
+    <!-- Lo trae WorkManager, pero la app también consulta la red activa (Conectividad, D-64). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!--

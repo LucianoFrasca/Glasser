@@ -73,7 +73,7 @@ class RutinaRepositoryImpl @Inject constructor(
      * Corre [escritura] en una transacción solo si la sesión sigue siendo del coach [coachId]; si no,
      * tira [SesionCambiada]. Cancelar las requests en el logout no alcanza: una respuesta que Retrofit ya
      * leyó se escribiría igual después de la limpieza. La verificación va dentro de la transacción, que en
-     * Room es exclusiva, y la limpieza corre después de borrar la sesión (D-55, D-63).
+     * Room es exclusiva, y la limpieza corre después de borrar la sesión (D-57, D-65).
      */
     private suspend fun escribirSiSigueLaSesion(coachId: String, escritura: suspend () -> Unit) {
         if (!transaccion { siSigueLaSesion(coachId, escritura) }) throw SesionCambiada()

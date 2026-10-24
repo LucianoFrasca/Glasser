@@ -48,7 +48,7 @@ sealed interface EstadoRutinaAlumno {
  * "Reintentar"): el botón pasa a mostrar un spinner y no se puede tocar, sin cambiar lo que se ve.
  * @property registros lo que el alumno guardó y todavía no llegó al servidor.
  * @property confirmandoCierre el diálogo de "¿Cerrar sesión?" está abierto.
- * @property cierreSinConexion el celular no tenía conexión cuando se abrió el diálogo (D-62): decide el
+ * @property cierreSinConexion el celular no tenía conexión cuando se abrió el diálogo (D-64): decide el
  * párrafo "Estás sin conexión...". No sale de [sinConexion], que puede estar vencido.
  * @property cerrandoSesion el cierre ya se pidió; evita pedirlo dos veces.
  */

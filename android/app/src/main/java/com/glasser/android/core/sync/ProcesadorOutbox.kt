@@ -37,7 +37,7 @@ internal sealed interface ResultadoEnvio {
 }
 
 /**
- * Envía la cola de salida del alumno de la sesión actual, en orden FIFO (D-53).
+ * Envía la cola de salida del alumno de la sesión actual, en orden FIFO (D-55).
  *
  * - Solo toma filas del alumnoId de la sesión: el cliente HTTP manda el token vigente, así que una
  *   fila de otra cuenta nunca sale con ese token. Antes de cada fila vuelve a leer la sesión y, si
@@ -109,7 +109,7 @@ class ProcesadorOutbox @Inject constructor(
 }
 
 /**
- * Clasificación de una respuesta no exitosa (D-53). El 401 llega acá solo si el refresh automático
+ * Clasificación de una respuesta no exitosa (D-55). El 401 llega acá solo si el refresh automático
  * ya falló: no es culpa de la fila, así que se reintenta y la cola espera el próximo login.
  */
 internal fun clasificarHttp(codigoHttp: Int, codigoApi: String?, manejador: ManejadorDeOperacion): ResultadoEnvio {

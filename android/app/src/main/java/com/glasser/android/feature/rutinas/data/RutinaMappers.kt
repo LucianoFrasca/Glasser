@@ -46,7 +46,7 @@ fun BorradorRutina.toRequestDto(): GuardarRutinaRequestDto = GuardarRutinaReques
 
 /**
  * La respuesta como filas de Room del alumno [alumnoId], traída por el coach [coachId] (`null` si la
- * trajo el propio alumno, D-56). El orden de las listas pasa a la columna `orden`. Tira
+ * trajo el propio alumno, D-58). El orden de las listas pasa a la columna `orden`. Tira
  * `DateTimeParseException` si [RutinaDto.fechaInicio] no es ISO-8601.
  */
 fun RutinaDto.toEntidades(alumnoId: String, coachId: String?): RutinaVigenteEntidades =

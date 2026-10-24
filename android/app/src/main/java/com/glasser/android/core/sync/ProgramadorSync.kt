@@ -14,7 +14,7 @@ import java.time.Duration
 import javax.inject.Inject
 
 /**
- * Programa el envío de la cola de salida con WorkManager (D-53). Las llamadas no bloquean: solo
+ * Programa el envío de la cola de salida con WorkManager (D-55). Las llamadas no bloquean: solo
  * registran el trabajo, que corre cuando hay red y sobrevive al cierre de la app y al reinicio.
  */
 interface ProgramadorSync {

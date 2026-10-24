@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 /**
  * Disparador "al abrir la app" (arquitectura §3). Lo llama `MainActivity` cuando el usuario abre la
  * app, no `Application`: WorkManager también levanta el proceso para correr un reintento, y
- * reemplazar ahí el trabajo pendiente reiniciaría su backoff (D-53). Con sesión de alumno programa el
+ * reemplazar ahí el trabajo pendiente reiniciaría su backoff (D-55). Con sesión de alumno programa el
  * envío y el trabajo periódico; con sesión de coach o sin sesión no hace nada.
  */
 class InicioDeSincronizacion @Inject constructor(

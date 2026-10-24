@@ -25,7 +25,7 @@ interface SesionRepository {
      * Cierra la sesión: cancela las requests autenticadas en curso y la sincronización programada,
      * borra la sesión y los datos locales de usuario, y pide al backend que revoque el refresh token.
      * El borrado local no depende de la red. Los registros que el alumno todavía no sincronizó **no**
-     * se borran: se envían cuando ese mismo alumno vuelva a iniciar sesión (D-55). Para avisarle antes
+     * se borran: se envían cuando ese mismo alumno vuelva a iniciar sesión (D-57). Para avisarle antes
      * de salir, ver [registrosSinSincronizar].
      */
     suspend fun logout()

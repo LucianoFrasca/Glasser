@@ -9,9 +9,9 @@ import javax.inject.Inject
 
 /**
  * Inicializa WorkManager a demanda con la fábrica de Hilt, así los workers reciben sus dependencias
- * por inyección. El inicializador por defecto está desactivado en el manifiesto (D-52).
+ * por inyección. El inicializador por defecto está desactivado en el manifiesto (D-54).
  *
- * También arranca la limpieza que corre cada vez que la app queda sin sesión (D-63): vive lo que el
+ * También arranca la limpieza que corre cada vez que la app queda sin sesión (D-65): vive lo que el
  * proceso, porque una sesión se puede cerrar sin ninguna pantalla abierta (un refresh rechazado
  * durante la sincronización).
  */

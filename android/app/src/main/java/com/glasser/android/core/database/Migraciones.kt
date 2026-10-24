@@ -70,13 +70,13 @@ object Migraciones {
 
     /**
      * v3 -> v4:
-     * 1. Crea la cola de salida genérica `outbox` (D-53) y le pasa las filas de `consentimiento_outbox`
+     * 1. Crea la cola de salida genérica `outbox` (D-55) y le pasa las filas de `consentimiento_outbox`
      *    como `CONSENTIMIENTO_ACEPTADO` pendientes, en orden de creación, con el cuerpo del request como
-     *    payload (D-54). Después borra la tabla vieja. No se pierde ninguna fila.
-     * 2. Crea `consentimiento_local` (D-61) y la llena con una fila por alumno de `consentimiento_outbox`,
+     *    payload (D-56). Después borra la tabla vieja. No se pierde ninguna fila.
+     * 2. Crea `consentimiento_local` (D-63) y la llena con una fila por alumno de `consentimiento_outbox`,
      *    con su primer `creadoEn`: ese alumno ya aceptó en este dispositivo y no tiene que volver a ver
      *    el consentimiento. Va antes de borrar la tabla vieja.
-     * 3. `rutina_vigente.coachId` pasa a admitir `null` (rutina que trajo el propio alumno, D-56).
+     * 3. `rutina_vigente.coachId` pasa a admitir `null` (rutina que trajo el propio alumno, D-58).
      *    SQLite no cambia un `NOT NULL` con `ALTER TABLE`: se recrea la tabla y se copian las filas. Las
      *    claves foráneas no se aplican durante la migración (Room las activa al abrir la base) y las
      *    tablas hijas siguen apuntando a `rutina_vigente` por nombre; al terminar, Room verifica que

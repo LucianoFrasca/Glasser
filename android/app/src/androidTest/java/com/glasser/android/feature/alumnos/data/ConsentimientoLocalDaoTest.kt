@@ -14,7 +14,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Marca local del consentimiento (D-61) contra una base Room real en memoria. Corre con emulador. */
+/** Marca local del consentimiento (D-63) contra una base Room real en memoria. Corre con emulador. */
 @RunWith(AndroidJUnit4::class)
 class ConsentimientoLocalDaoTest {
 

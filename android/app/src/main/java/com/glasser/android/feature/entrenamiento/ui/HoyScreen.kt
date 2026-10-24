@@ -201,7 +201,7 @@ private fun BotonCerrarSesion(enabled: Boolean, onClick: () -> Unit, modifier: M
 /**
  * Una línea discreta con el estado de sincronización (docs/diseno/entrenamiento.md 0.5): siempre
  * con texto, sin color como único portador. Si solo hay registros rechazados no dice nada: lo dice
- * el banner de error. Mientras la cola no distinga tipos (D-59, D-64) no cuenta registros: dice solo
+ * el banner de error. Mientras la cola no distinga tipos (D-61, D-66) no cuenta registros: dice solo
  * que hay datos sin enviar.
  */
 @Composable

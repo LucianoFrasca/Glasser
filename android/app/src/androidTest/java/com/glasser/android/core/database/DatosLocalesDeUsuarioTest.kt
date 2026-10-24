@@ -25,8 +25,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * La limpieza del logout (D-55) contra una base Room real, con las claves foráneas activas: borra los
- * datos de usuario y conserva la cola de salida, la marca local del consentimiento (D-61) y el
+ * La limpieza del logout (D-57) contra una base Room real, con las claves foráneas activas: borra los
+ * datos de usuario y conserva la cola de salida, la marca local del consentimiento (D-63) y el
  * catálogo. Corre con emulador.
  */
 @RunWith(AndroidJUnit4::class)
@@ -77,7 +77,7 @@ class DatosLocalesDeUsuarioTest {
         DatosLocalesDeUsuarioRoom(RoomTransactionRunner(db), db.alumnoDao(), rutinaDao).borrar()
 
         assertNull(db.alumnoDao().observarPorId("a").first())
-        // La marca del consentimiento sobrevive, como la cola (D-61).
+        // La marca del consentimiento sobrevive, como la cola (D-63).
         assertTrue(db.consentimientoLocalDao().observarAceptado("a").first())
         assertNull(rutinaDao.observarPropia("a").first())
         assertEquals(1, db.ejercicioDao().observarGrupos().first().size)

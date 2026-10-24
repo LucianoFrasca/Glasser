@@ -159,7 +159,7 @@ class AlumnoRepositoryImplTest {
         assertEquals(Instant.parse("2026-01-20T09:00:00Z").toEpochMilli(), carla.consentimientoEnMillis)
     }
 
-    // ---- respuestas que llegan después de cerrar la sesión (D-63) ----
+    // ---- respuestas que llegan después de cerrar la sesión (D-65) ----
 
     @Test
     fun `una respuesta que llega despues del logout no se escribe en Room`() = runTest(dispatcher) {
@@ -442,7 +442,7 @@ class AlumnoRepositoryImplTest {
         repositorio.aceptarConsentimiento()
         val rutinaDao = FakeRutinaDao()
 
-        // La misma limpieza que hacen el logout y el login (D-55), sobre los fakes de este test.
+        // La misma limpieza que hacen el logout y el login (D-57), sobre los fakes de este test.
         DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao).borrar()
 
         assertEquals(1, consentimientoLocalDao.contenido().size)

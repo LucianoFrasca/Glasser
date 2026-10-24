@@ -31,7 +31,7 @@ internal enum class AccionDelWorker { TERMINAR, REINTENTAR, ABANDONAR }
 /**
  * Tope de ejecuciones seguidas con fallos reintentables. Con backoff exponencial desde 30 s, la
  * décima llega unas 4 horas después de la primera. Al abandonar, la fila sigue PENDIENTE: la retoman
- * el trabajo periódico, el próximo registro o la próxima apertura de la app (D-53).
+ * el trabajo periódico, el próximo registro o la próxima apertura de la app (D-55).
  */
 internal const val MAX_EJECUCIONES = 10
 

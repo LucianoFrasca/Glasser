@@ -3,7 +3,7 @@ package com.glasser.android.core.sync
 /**
  * Sabe enviar un tipo de operación de la cola de salida. Cada funcionalidad registra el suyo con
  * `@IntoSet` en su módulo de Hilt, y [ProcesadorOutbox] elige por [tipoOperacion]: sumar un tipo
- * nuevo no cambia el worker (D-53).
+ * nuevo no cambia el worker (D-55).
  */
 interface ManejadorDeOperacion {
 

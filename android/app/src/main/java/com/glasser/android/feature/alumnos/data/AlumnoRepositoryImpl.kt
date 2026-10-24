@@ -33,8 +33,8 @@ import retrofit2.HttpException
  *
  * `aceptarConsentimiento` es la excepción offline (regla 2): escribe en Room (fila de la cola de salida
  * + marca en `consentimiento_local`) en una transacción y, al terminarla, programa el envío con
- * WorkManager. No llama a la red: la envía el `SyncWorker` (D-54). La marca local existe porque el
- * alumno no tiene fila propia en `alumno` (esa tabla es la copia del coach): ver D-61.
+ * WorkManager. No llama a la red: la envía el `SyncWorker` (D-56). La marca local existe porque el
+ * alumno no tiene fila propia en `alumno` (esa tabla es la copia del coach): ver D-63.
  *
  * Los errores se traducen por código HTTP sin leer el cuerpo: 404 -> NoEncontrado, 409 -> EmailEnUso,
  * IOException -> SinConexion, el resto -> Inesperado.
@@ -160,7 +160,7 @@ class AlumnoRepositoryImpl @Inject constructor(
      * tira [SesionCambiada]. Cancelar las requests en el logout no alcanza: una respuesta que Retrofit ya
      * leyó se escribiría igual, y reinsertaría alumnos con sus restricciones de salud después de la
      * limpieza. La verificación va dentro de la transacción, que en Room es exclusiva, y la limpieza
-     * corre después de borrar la sesión (D-55, D-63).
+     * corre después de borrar la sesión (D-57, D-65).
      */
     private suspend fun escribirSiSigueLaSesion(coachId: String, escritura: suspend () -> Unit) {
         val escrito = transaccion {

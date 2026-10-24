@@ -348,7 +348,7 @@ class SesionRepositoryImplTest {
         assertEquals(sesionGuardada(), sesionLocal.leer())
     }
 
-    // ---- datos locales, cola de salida y sincronización (D-55) ----
+    // ---- datos locales, cola de salida y sincronización (D-57) ----
 
     @Test
     fun `login de alumno programa la sincronizacion y el de coach no`() = runTest(dispatcher) {

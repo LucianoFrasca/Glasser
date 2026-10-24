@@ -5,7 +5,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * Marca local de que el alumno [alumnoId] aceptó el consentimiento en este dispositivo (D-61). La
+ * Marca local de que el alumno [alumnoId] aceptó el consentimiento en este dispositivo (D-63). La
  * escribe `aceptarConsentimiento` en la misma transacción que la fila de la cola de salida, y la lee
  * la pantalla de consentimiento para no volver a mostrarse, con o sin red.
  *

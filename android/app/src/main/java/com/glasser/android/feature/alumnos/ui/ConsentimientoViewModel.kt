@@ -26,7 +26,7 @@ sealed interface ConsentimientoEvento {
 /**
  * ViewModel de la pantalla de consentimiento del alumno.
  *
- * Observa `consentimientoAceptado()`, que sale de Room (D-61): mientras sea `false` muestra la pantalla
+ * Observa `consentimientoAceptado()`, que sale de Room (D-63): mientras sea `false` muestra la pantalla
  * y, en cuanto es `true`, emite [ConsentimientoEvento.NavegaAHoy] una sola vez. Cubre los dos casos con
  * el mismo camino: al reabrir la app con el consentimiento ya aceptado navega sin mostrar la pantalla, y
  * al aceptar navega en cuanto la escritura local quedó hecha, sin esperar a la red (reglas 1 y 2 de

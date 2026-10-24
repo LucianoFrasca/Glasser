@@ -24,7 +24,7 @@ import kotlinx.serialization.SerializationException
 
 /**
  * Rutina del alumno con Room como fuente de verdad (regla 1). Usa las mismas tablas que la caché del
- * coach (D-47) con `coachId` nulo (D-56), filtradas por el alumnoId de la sesión. Cada respuesta
+ * coach (D-47) con `coachId` nulo (D-58), filtradas por el alumnoId de la sesión. Cada respuesta
  * reemplaza la copia entera en una transacción, porque los ids de días y ejercicios cambian en cada
  * versión (D-38). Los errores se traducen por código HTTP, sin leer el cuerpo.
  */
@@ -73,7 +73,7 @@ class RutinaAlumnoRepositoryImpl @Inject constructor(
     /**
      * Corre [escritura] en una transacción solo si la sesión sigue siendo de [alumnoId]. La verificación
      * va dentro de la transacción: si el logout borró la sesión mientras la respuesta estaba en vuelo,
-     * no se vuelven a escribir datos del alumno anterior después de la limpieza (D-55).
+     * no se vuelven a escribir datos del alumno anterior después de la limpieza (D-57).
      */
     private suspend fun escribirSiSigueLaSesion(alumnoId: String, escritura: suspend () -> Unit): Result<Unit> {
         val escrito = transaccion {

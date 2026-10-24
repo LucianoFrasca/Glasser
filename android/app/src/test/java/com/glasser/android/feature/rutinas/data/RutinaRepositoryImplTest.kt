@@ -321,7 +321,7 @@ class RutinaRepositoryImplTest {
 
     @Test
     fun `un 204 o un 404 que llegan con otra sesion no borran la copia de nadie`() = runTest(dispatcher) {
-        // La copia que tiene la sesión que entró después (en la práctica, la del mismo alumno, D-56).
+        // La copia que tiene la sesión que entró después (en la práctica, la del mismo alumno, D-58).
         cachearVersion1()
         for (respuesta in listOf(respuestaSinRutina(), respuestaError(404, "NO_ENCONTRADO"))) {
             sesion.establecer(coachId = ID_COACH)

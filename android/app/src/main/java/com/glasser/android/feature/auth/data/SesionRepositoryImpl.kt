@@ -38,10 +38,10 @@ import retrofit2.HttpException
  * determina el `ApiError.codigo` (login 401 = CREDENCIALES_INVALIDAS, /me 401 = NO_AUTENTICADO), y
  * así ningún texto del backend llega al dominio.
  *
- * Datos locales y sincronización (D-55): el logout cancela la sincronización programada y borra los
+ * Datos locales y sincronización (D-57): el logout cancela la sincronización programada y borra los
  * datos de usuario de Room, pero conserva la cola de salida, que se envía cuando ese mismo alumno
  * vuelve a entrar. Una sesión que cierra un refresh rechazado pasa por la misma limpieza
- * ([LimpiezaAlCerrarSesion], D-63). El login también borra los datos de usuario antes de guardar la
+ * ([LimpiezaAlCerrarSesion], D-65). El login también borra los datos de usuario antes de guardar la
  * sesión nueva, por si quedó algo, y si es un alumno programa la sincronización.
  */
 class SesionRepositoryImpl @Inject constructor(

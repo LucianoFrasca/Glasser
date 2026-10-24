@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
  *
  * El backend no recibe un id: el consentimiento es inmutable y un segundo envío responde `409`
  * `CONSENTIMIENTO_YA_ACEPTADO`. Para esta operación eso significa que ya está aplicada (por ejemplo,
- * la respuesta del primer envío se perdió), así que la fila se da por enviada (D-54).
+ * la respuesta del primer envío se perdió), así que la fila se da por enviada (D-56).
  */
 class ManejadorConsentimiento @Inject constructor(
     private val api: AlumnoApi,

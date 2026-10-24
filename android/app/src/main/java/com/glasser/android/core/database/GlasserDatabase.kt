@@ -23,8 +23,8 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
  * test: no se usa `fallbackToDestructiveMigration` porque borraría lo que el alumno todavía no pudo
  * sincronizar (D-27). Historial: v1 alumnos y outbox del consentimiento; v2 catálogo de ejercicios
  * (D-46); v3 rutina vigente por alumno (D-47); v4 cola de salida genérica `outbox`, que reemplaza a la
- * del consentimiento (D-53, D-54), rutina vigente también para el propio alumno (D-56) y marca local
- * del consentimiento aceptado (D-61).
+ * del consentimiento (D-55, D-56), rutina vigente también para el propio alumno (D-58) y marca local
+ * del consentimiento aceptado (D-63).
  */
 @Database(
     entities = [

@@ -10,18 +10,18 @@ import java.util.UUID
 /**
  * Cola de salida (outbox) genérica: una fila por operación que el alumno registró sin depender de la
  * red (CLAUDE.md, regla 2). Se inserta en la misma transacción que la escritura local y la envía el
- * [SyncWorker] (D-53).
+ * [SyncWorker] (D-55).
  *
  * - [seq]: autoincremental, da el orden FIFO. Una fila hija siempre se encola después que su padre,
  *   así que nunca se envía antes.
  * - [id]: UUID v4 de la fila, generado en el dispositivo.
  * - [alumnoId]: dueño de la fila. El worker solo envía las del alumno de la sesión actual, porque usa
- *   su token; las de otra cuenta quedan intactas (D-53, D-55).
+ *   su token; las de otra cuenta quedan intactas (D-55, D-57).
  * - [tipoOperacion]: elige el [ManejadorDeOperacion] que la envía.
  * - [entidad] y [entidadId]: qué registro local representa. [entidadId] es el UUID que el backend
  *   usa como clave de idempotencia cuando el endpoint lo recibe (D-10).
  * - [payload]: JSON con lo mínimo para armar el request, sin depender de otras tablas (el logout las
- *   borra, D-55). No lleva tokens ni datos que el request no necesite.
+ *   borra, D-57). No lleva tokens ni datos que el request no necesite.
  * - [intentos] y [ultimoError]: intentos de envío fallidos y el último motivo, como código técnico
  *   (por ejemplo `HTTP 503`), nunca un texto del backend.
  * - [estado]: [EstadoOutbox.PENDIENTE] o [EstadoOutbox.ERROR]. Una fila enviada se borra.

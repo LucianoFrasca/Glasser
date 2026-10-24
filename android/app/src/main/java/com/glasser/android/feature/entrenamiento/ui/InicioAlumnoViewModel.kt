@@ -37,8 +37,8 @@ internal const val TOPE_DE_DESCARGA_MS = 10_000L
  * pantallas no pintan nada, para no mostrar un spinner ni "Todo sincronizado" que no corresponden.
  *
  * También concentra el cierre de sesión provisorio de Hoy. El logout nunca se bloquea y conserva los
- * registros sin enviar (D-55); la navegación a Login la dispara el cambio de sesión, no este
- * ViewModel. La conectividad se consulta al abrir el diálogo de cierre, no al crear el ViewModel (D-62).
+ * registros sin enviar (D-57); la navegación a Login la dispara el cambio de sesión, no este
+ * ViewModel. La conectividad se consulta al abrir el diálogo de cierre, no al crear el ViewModel (D-64).
  */
 @HiltViewModel
 class InicioAlumnoViewModel @Inject constructor(
@@ -87,7 +87,7 @@ class InicioAlumnoViewModel @Inject constructor(
     /** "Volver a revisar" y "Reintentar". */
     fun onReintentar() = sincronizar(avisarSiNoHayConexion = true)
 
-    /** Abre el diálogo de confirmación; ahí mismo se consulta si hay conexión (D-62). */
+    /** Abre el diálogo de confirmación; ahí mismo se consulta si hay conexión (D-64). */
     fun onCerrarSesion() {
         if (cierreDeSesion.value != CierreDeSesion.NoPedido) return
         cierreDeSesion.value = CierreDeSesion.Preguntando(sinConexion = !conectividad.hayConexion())

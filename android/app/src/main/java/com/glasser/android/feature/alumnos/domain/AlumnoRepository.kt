@@ -48,7 +48,7 @@ interface AlumnoRepository {
     suspend fun aceptarConsentimiento(): Result<Unit>
 
     /**
-     * Si el alumno de la sesión ya aceptó el consentimiento en este dispositivo, leído de Room (D-61).
+     * Si el alumno de la sesión ya aceptó el consentimiento en este dispositivo, leído de Room (D-63).
      * Emite `false` sin sesión de alumno, y `true` en cuanto [aceptarConsentimiento] guardó la marca,
      * aunque el envío al backend siga pendiente.
      */

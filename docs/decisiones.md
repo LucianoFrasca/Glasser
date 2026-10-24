@@ -42,7 +42,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 
 ## Cerradas
 
-**D-52 — WorkManager 2.12.0 con Hilt (`hilt-work` 1.4.0)**
+**D-54 — WorkManager 2.12.0 con Hilt (`hilt-work` 1.4.0)**
 - Estado: CERRADA (2026-10-23).
 - Versiones (estables más nuevas en Google Maven al 2026-10-23): `androidx.work:work-runtime` 2.12.0, y
   `androidx.hilt:hilt-work` 1.4.0 con su procesador `androidx.hilt:hilt-compiler` 1.4.0 por KSP, que genera la
@@ -59,7 +59,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   función pura también testeada. Si hace falta probar la programación real (las políticas del trabajo único), se suma
   como test instrumentado.
 
-**D-53 — Cola de salida genérica (`outbox`) y `SyncWorker`**
+**D-55 — Cola de salida genérica (`outbox`) y `SyncWorker`**
 - Estado: CERRADA (2026-10-23).
 - Tabla (Room v4): `seq` autoincremental (orden FIFO; `AUTOINCREMENT` para que no se reutilice después de borrar), `id`
   UUID v4 de la fila (único), `alumnoId`, `tipoOperacion`, `entidad`, `entidadId` (UUID del registro: la clave de
@@ -68,7 +68,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Escritura: el repositorio inserta la fila en la misma transacción que la escritura local y llama a
   `ProgramadorSync.sincronizarAhora()` al terminar la transacción, nunca dentro (si se revierte, no hay nada que
   enviar). El payload lleva lo mínimo para armar el request y no depende de otras tablas, porque el logout borra todo
-  menos la cola (D-55).
+  menos la cola (D-57).
 - Manejador por tipo: cada funcionalidad registra un `ManejadorDeOperacion` con `@IntoSet`: `tipoOperacion`,
   `enviar(fila)` y `yaAplicada(codigoHttp, codigoApi)` para los errores que, en ese tipo, significan que la operación
   ya estaba aplicada. `ProcesadorOutbox` elige por tipo, así los tipos del entrenamiento (parte 10b) se suman sin tocar
@@ -106,11 +106,11 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   anterior e iniciar la suya para que una fila salga con un token ajeno. El logout cancela antes el trabajo y las
   requests en vuelo, y un login lleva al menos un viaje de red, así que la ventana es despreciable.
 
-**D-54 — El consentimiento se envía por la cola genérica**
+**D-56 — El consentimiento se envía por la cola genérica**
 - Estado: CERRADA (2026-10-23). Decisión del usuario: unificar las dos colas.
 - Tipo `CONSENTIMIENTO_ACEPTADO`, entidad `ALUMNO`, `entidadId` igual al alumnoId y payload `{"acepto":true}` (el
   cuerpo de `POST /api/alumno/consentimiento`, sin datos del alumno). `aceptarConsentimiento` ya no llama a la red:
-  escribe la fila y la marca local `consentimiento_local` (D-61) en una transacción, programa el envío y devuelve
+  escribe la fila y la marca local `consentimiento_local` (D-63) en una transacción, programa el envío y devuelve
   éxito. Corrige D-29, que intentaba la red justo después de la transacción.
 - Migración 3→4: las filas de `consentimiento_outbox` pasan a `outbox` como PENDIENTE, en orden de `creadoEn` y con su
   `id` y su `creadoEn`, y la tabla vieja se borra. Se pasan todas, aunque haya varias del mismo alumno: el código
@@ -120,25 +120,25 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   tras una respuesta perdida, filas migradas que ya se habían enviado o aceptación repetida) y la fila se borra.
   Cualquier otro 409 no.
 
-**D-55 — Logout: se borran los datos locales de usuario, menos la cola de salida (cierra D-34)**
+**D-57 — Logout: se borran los datos locales de usuario, menos la cola de salida (cierra D-34)**
 - Estado: CERRADA (2026-10-23). Decisión del usuario: los registros pendientes no se descartan al cerrar sesión.
 - Logout, en este orden: cancela el trabajo único y el periódico, cancela las requests autenticadas, borra la sesión,
   borra de Room los datos de usuario en una transacción (`alumno`, `rutina_vigente`, `dia_rutina_vigente` y
   `ejercicio_rutina_vigente`, sea la copia del coach o la del alumno) y, por último, revoca el refresh como mejor
-  esfuerzo. Se conservan la cola de salida (filas PENDIENTE y ERROR), la marca local del consentimiento (D-61) y el
+  esfuerzo. Se conservan la cola de salida (filas PENDIENTE y ERROR), la marca local del consentimiento (D-63) y el
   catálogo de ejercicios, que es público. No se usa `clearAllTables()`: `DatosLocalesDeUsuario` tiene la lista de tablas y cada tabla nueva con datos de usuario se
   suma ahí.
 - La limpieza va después de borrar la sesión: un repositorio cuya respuesta llega tarde verifica la sesión dentro de
   su transacción y ya no escribe datos del usuario anterior. Lo hacen todos los que escriben datos de usuario después
   de una request (`RutinaAlumnoRepository` con el alumnoId; `AlumnoRepository` y `RutinaRepository` con el coachId,
-  D-63): cancelar las requests en vuelo no alcanza, porque una respuesta que Retrofit ya leyó se escribiría igual.
-- Una sesión que cierra un refresh rechazado pasa por la misma limpieza que el logout (D-63).
+  D-65): cancelar las requests en vuelo no alcanza, porque una respuesta que Retrofit ya leyó se escribiría igual.
+- Una sesión que cierra un refresh rechazado pasa por la misma limpieza que el logout (D-65).
 - Login: también borra los datos de usuario antes de guardar la sesión nueva, por si quedó algo. Si es un alumno,
   programa la sincronización y el trabajo periódico, que retoman sus filas pendientes.
 - Aviso antes de salir: `SesionRepository.registrosSinSincronizar()` emite cuántas filas pendientes y con error tiene el
   alumno de la sesión, para que la UI le avise antes del logout con el texto de la spec. El logout no se bloquea.
 - Otro alumno en el mismo dispositivo: las filas del anterior no se tocan ni se envían, porque el worker filtra por el
-  alumnoId de la sesión (D-53), y no cuentan en su aviso. Se envían cuando su dueño vuelve a iniciar sesión. Una sesión
+  alumnoId de la sesión (D-55), y no cuentan en su aviso. Se envían cuando su dueño vuelve a iniciar sesión. Una sesión
   de coach tampoco las envía.
 - Riesgo aceptado: después del logout quedan en el dispositivo los payloads de la cola sin enviar, que pueden tener
   datos de entrenamiento o de salud. Se acota con el payload mínimo (solo el cuerpo del request), con la base fuera
@@ -150,7 +150,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   sin sincronizar no se pierden porque viven en la cola, que es lo único que se conserva. También resuelve el
   pendiente de D-47: las tablas de rutina entran en la limpieza.
 
-**D-56 — Rutina del alumno en las tablas de D-47, con `coachId` nulo (Room v4)**
+**D-58 — Rutina del alumno en las tablas de D-47, con `coachId` nulo (Room v4)**
 - Estado: CERRADA (2026-10-23).
 - Decisión: la rutina vigente que baja el alumno (`GET /api/alumno/rutina`, con el mismo `RutinaResponse` que ve el
   coach) se guarda en `rutina_vigente`, `dia_rutina_vigente` y `ejercicio_rutina_vigente` con `coachId = null`. La
@@ -163,10 +163,10 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   entera en una transacción. 204 la borra (sin rutina, D-40); 404 la borra y falla con `CuentaNoDisponible` (D-41);
   sin red falla con `SinConexion`; cualquier otro caso con `Inesperado`. No se lee el cuerpo de los errores.
 - Límite: la clave primaria sigue siendo `alumnoId`, así que en un mismo dispositivo la copia del alumno y la que cacheó
-  su coach se pisan. Como el login y el logout borran todo (D-55), nunca conviven dos sesiones: en el peor caso la
+  su coach se pisan. Como el login y el logout borran todo (D-57), nunca conviven dos sesiones: en el peor caso la
   pantalla vuelve a pedir la rutina.
 
-**D-57 — Hoy y Entrenar comparten un ViewModel por grafo del alumno (parte 10a)**
+**D-59 — Hoy y Entrenar comparten un ViewModel por grafo del alumno (parte 10a)**
 - Estado: CERRADA (2026-10-23).
 - Decisión: `AlumnoGraph` (grafo anidado con `AlumnoHoy` y `AlumnoEntrenar`) tiene un único `InicioAlumnoViewModel`, que
   lee la rutina de Room con `RutinaAlumnoRepository.observar()`, llama a `sincronizar()` una sola vez al crearse y
@@ -186,9 +186,9 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Día que toca: sin historial de entrenamientos es el Día 1 (regla de la spec). La regla completa llega en 10b con las
   sesiones; `posicionDiaSugerido` es el único lugar que cambia y lo usan Hoy y Entrenar.
 
-**D-58 — "Sin conexión" se deduce del último intento de sincronizar (parte 10a)**
+**D-60 — "Sin conexión" se deduce del último intento de sincronizar (parte 10a)**
 - Estado: CERRADA (2026-10-23). Reabierta solo para el diálogo de cierre de sesión, que consulta la red en el momento
-  (D-62). La fila de sincronización de Hoy sigue como dice esta decisión.
+  (D-64). La fila de sincronización de Hoy sigue como dice esta decisión.
 - Decisión: no hay un monitor de conectividad en el dominio. La app trata "sin conexión" como "el último intento de
   descargar la rutina falló sin red", que es lo mismo que sabe hacer sin agregar una dependencia ni un `Context` al
   ViewModel. Alimenta la fila de sincronización de Hoy y el párrafo "Estás sin conexión..." del cierre de sesión.
@@ -197,8 +197,8 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   porque WorkManager reacciona a la red por su cuenta). Cuando haga falta una señal en vivo, se agrega una interfaz en
   `domain` con su implementación en `data` (`ConnectivityManager`) y el ViewModel la combina; el resto no cambia.
 
-**D-59 — Indicador de sincronización y cierre de sesión con lo que la cola de salida sabe hoy (parte 10a)**
-- Estado: CERRADA (2026-10-23). Los textos de la fila y del diálogo pasaron a la variante genérica sin número en D-65.
+**D-61 — Indicador de sincronización y cierre de sesión con lo que la cola de salida sabe hoy (parte 10a)**
+- Estado: CERRADA (2026-10-23). Los textos de la fila y del diálogo pasaron a la variante genérica sin número en D-67.
 - Decisión: la cola informa cuántas filas hay pendientes y cuántas con error, sin distinguir su tipo. En 10a la unidad
   del contador es la fila de la cola (en la práctica, el consentimiento), no la serie que pide la spec (0.5); cuando 10b
   registre series, la capa de datos tiene que exponer el conteo por tipo y la fila pasa a decir "n registros" por series y
@@ -209,11 +209,11 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - El cierre de sesión pregunta siempre (`GlassDialog`). El número del párrafo de pendientes es `pendientes` y no `total`:
   las filas en ERROR no se reenvían solas, así que decir que "se envían cuando vuelvas a entrar" sería falso para ellas. Los
   párrafos de "entrenamiento en curso" y de "solo operaciones de la sesión" llegan con 10b y 10c. No hay opción de
-  descartar (decisión del usuario sobre D-34, cerrada en D-55).
+  descartar (decisión del usuario sobre D-34, cerrada en D-57).
 - Pendiente de datos: el aviso neutro del Login por registros de otra cuenta (spec 0.7) no se puede hacer, porque
   `registrosSinSincronizar()` emite `NINGUNO` sin sesión.
 
-**D-60 — `GlassBottomNav` y textos de botones de Hoy y Entrenar (parte 10a)**
+**D-62 — `GlassBottomNav` y textos de botones de Hoy y Entrenar (parte 10a)**
 - Estado: CERRADA (2026-10-23).
 - Decisión: la navegación inferior recibe la lista de destinos y calcula "{etiqueta}, pestaña {i} de {n}" (`Role.Tab`, con
   `selected`: TalkBack agrega "seleccionada"). Su relleno se extiende por detrás de la barra de navegación del sistema
@@ -225,7 +225,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   diseño (minúscula en el Figma); cambiarlo es tocar `strings.xml`.
 - El Figma (Hoy 3:222, Entrenar 3:499) no se pudo cotejar: esta parte se hizo siguiendo la spec 10.0.
 
-**D-61 — Marca local del consentimiento en `consentimiento_local` (Room v4, parte 10a)**
+**D-63 — Marca local del consentimiento en `consentimiento_local` (Room v4, parte 10a)**
 - Estado: CERRADA (2026-10-23). Decisión del usuario: tabla Room propia.
 - Problema: el alumno no tiene fila propia en `alumno`. Esa tabla es la copia que cachea el coach y exige `coachId`, que
   el alumno no conoce, y el backend no le expone un `GET` de su perfil ni si ya aceptó. Por eso `alumnoActual()` emitía
@@ -239,7 +239,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   no cuenta. `ConsentimientoViewModel` navega a Hoy una sola vez, la primera vez que el flujo emite `true`: cubre a la
   vez el "acabo de aceptar" y el "ya había aceptado" al reabrir, sin esperar a la red. Se borraron `alumnoActual()`,
   `AlumnoDao.obtenerPorId` y `ConsentimientoUiState.alumnoNombre`, que quedaban sin uso.
-- Sobrevive al logout y al login, como la cola (D-55): no entra en `DatosLocalesDeUsuario`. Su único objetivo es que el
+- Sobrevive al logout y al login, como la cola (D-57): no entra en `DatosLocalesDeUsuario`. Su único objetivo es que el
   mismo alumno no vuelva a ver el consentimiento cuando entra de nuevo en el mismo dispositivo, y borrarla en el logout
   lo traería de vuelta en cada inicio de sesión. Es un dato mínimo (el alumnoId y la fecha, nada de salud) y la base
   está fuera del backup (D-23). Otro alumno en el mismo dispositivo no la ve: se filtra por el alumnoId de la sesión.
@@ -248,14 +248,14 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   había aceptado con la v3 no vuelve a ver la pantalla. No se completa desde `alumno`: esas filas son del coach.
 - Límite: la marca es por dispositivo. Un alumno que aceptó en otro celular ve el consentimiento una vez en este;
   aceptar de nuevo encola un envío que el backend responde con 409 `CONSENTIMIENTO_YA_ACEPTADO`, que la cola toma como
-  enviado (D-54). Cerrarlo del todo necesita que el backend exponga si el alumno ya aceptó.
+  enviado (D-56). Cerrarlo del todo necesita que el backend exponga si el alumno ya aceptó.
 - Si el backend rechaza el consentimiento con otro 4xx, la marca local queda y la fila pasa a ERROR: se ve en el aviso
-  de errores de sincronización (D-59), no volviendo a mostrar la pantalla.
+  de errores de sincronización (D-61), no volviendo a mostrar la pantalla.
 
-**D-62 — Conectividad consultada al abrir el diálogo de cierre de sesión (parte 10a, reabre D-58 solo para eso)**
+**D-64 — Conectividad consultada al abrir el diálogo de cierre de sesión (parte 10a, reabre D-60 solo para eso)**
 - Estado: CERRADA (2026-10-23).
 - Problema: el párrafo "Estás sin conexión..." del diálogo de cierre de sesión salía del último intento de bajar la
-  rutina (D-58), que se hace al crear el ViewModel. Si la red se cortó o volvió después, el diálogo mentía justo en el
+  rutina (D-60), que se hace al crear el ViewModel. Si la red se cortó o volvió después, el diálogo mentía justo en el
   momento en que el alumno decide si sale con registros sin enviar.
 - Decisión: interfaz `Conectividad` en `feature/auth/domain` con `fun hayConexion(): Boolean`, una consulta en el
   momento y no un `Flow`: el diálogo la pide al abrirse y no necesita seguir cambios mientras está abierto. La
@@ -266,21 +266,21 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Permiso: `ACCESS_NETWORK_STATE` ya llegaba al manifiesto fusionado por `work-runtime`; se declara explícito porque
   ahora lo usa el código de la app y no tiene que depender de una librería.
 - Tests: `FakeConectividad` a mano (D-22). La implementación no tiene test local, porque `ConnectivityManager` necesita
-  Android y el proyecto no usa Robolectric (D-52); su lógica es una sola condición.
-- Límite: la fila de sincronización de Hoy sigue con D-58. Si más adelante necesita una señal en vivo, se suma un
+  Android y el proyecto no usa Robolectric (D-54); su lógica es una sola condición.
+- Límite: la fila de sincronización de Hoy sigue con D-60. Si más adelante necesita una señal en vivo, se suma un
   `Flow` a esta misma interfaz.
 
-**D-63 — Limpieza al cerrar sesión, la cierre quien la cierre (parte 10a, revisión de seguridad)**
+**D-65 — Limpieza al cerrar sesión, la cierre quien la cierre (parte 10a, revisión de seguridad)**
 - Estado: CERRADA (2026-10-23). Decisión del usuario: corregir M1, M2 y M3 de la revisión dentro de la 10a.
 - Logout que no se corta (M1): quien llama corre en el `viewModelScope` de una pantalla que se destruye apenas se borra
   la sesión, porque la navegación vuelve a Login. Antes, la parte sin cancelar empezaba después de `sesionLocal.borrar()`,
   que al volver de su `withContext` tiraba `CancellationException` si la pantalla ya se había destruido, y no se
   borraban los datos ni se revocaba el refresh. Ahora el cuerpo entero de `logout()` corre en
-  `withContext(NonCancellable)`, con el orden de D-55. Se descartó lanzarlo en el alcance de la app: el logout seguiría
+  `withContext(NonCancellable)`, con el orden de D-57. Se descartó lanzarlo en el alcance de la app: el logout seguiría
   sin terminar cuando vuelve, y quien lo llama no podría contar con que los datos ya no están.
 - Escrituras tardías (M2): `AlumnoRepository` (sincronizar, alta, editar, pausar, reactivar, baja) y `RutinaRepository`
   (cargar, guardar y el borrado por 404) escriben solo si la sesión sigue siendo del coach que hizo la request,
-  verificándolo dentro de la transacción, como `RutinaAlumnoRepository` con el alumnoId (D-55). Funciona porque las
+  verificándolo dentro de la transacción, como `RutinaAlumnoRepository` con el alumnoId (D-57). Funciona porque las
   transacciones de Room son exclusivas y la limpieza corre después de borrar la sesión: o la escritura termina antes
   y la limpieza la borra, o empieza después y ve que no hay sesión. Si la sesión cambió, la acción devuelve
   `Inesperado` (la pantalla que la pidió ya no está).
@@ -288,7 +288,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   cancelaba la sincronización ni se borraban los datos (alumnos con restricciones de salud, rutinas) hasta el próximo
   login. `LimpiezaAlCerrarSesion` (`feature/auth/data`) observa la sesión desde que arranca la app (`GlasserApplication`,
   en el alcance de la app) y, cada vez que queda sin sesión, cancela la sincronización y borra los datos de usuario
-  conservando la cola y el consentimiento (D-55, D-61). También reacciona al arrancar sin sesión, lo que completa una
+  conservando la cola y el consentimiento (D-57, D-63). También reacciona al arrancar sin sesión, lo que completa una
   limpieza que un cierre del proceso dejó a medias. El logout llama a la misma función de borrado, así los dos cierres
   comparten el camino y el logout termina con los datos ya borrados; el observador vuelve a correr después y no
   encuentra nada.
@@ -298,7 +298,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   caminos de limpieza (cualquier otra forma de perder la sesión, como una clave del Keystore que ya no descifra, seguiría
   sin cubrirse).
 
-**D-64 — Hoy y Entrenar no pintan nada hasta que Room responde (parte 10a, revisión UX/UI)**
+**D-66 — Hoy y Entrenar no pintan nada hasta que Room responde (parte 10a, revisión UX/UI)**
 - Estado: CERRADA (2026-10-23). Decisión del usuario: corregir M3 de la revisión dentro de la 10a.
 - Problema: el estado inicial de `InicioAlumnoViewModel` era `Cargando` con "Todo sincronizado": unos milisegundos con una
   pantalla falsa (spinner "Buscando tu rutina…") antes de que Room emitiera, contra la spec 3.6 ("con rutina en Room no
@@ -314,19 +314,19 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Límite: si Room tardara de más (no pasa con una consulta local) el alumno vería la pantalla vacía y no un spinner. El
   tope de 10 s sigue cubriendo solo la descarga.
 
-**D-65 — Fila de sincronización y cierre de sesión sin contar registros mientras la cola no distinga tipos (parte 10a)**
-- Estado: CERRADA (2026-10-23). Ajusta D-59 en el texto, no en el modelo de datos.
-- Problema: D-59 contaba filas de la cola (en la práctica, el consentimiento) y las mostraba como "{n} registros sin
+**D-67 — Fila de sincronización y cierre de sesión sin contar registros mientras la cola no distinga tipos (parte 10a)**
+- Estado: CERRADA (2026-10-23). Ajusta D-61 en el texto, no en el modelo de datos.
+- Problema: D-61 contaba filas de la cola (en la práctica, el consentimiento) y las mostraba como "{n} registros sin
   enviar". El alumno no registró nada: un consentimiento sin enviar se leía como "1 registro".
 - Decisión: la variante genérica de la spec 0.5. La fila dice "Hay datos sin enviar." (sin conexión: "Sin conexión. Hay
   datos sin enviar.") y el párrafo del diálogo "Tenés datos sin enviar. No se pierden: ...". Los textos con plural pasaron a
   `string` simples. `RegistrosSinSincronizar` sigue con `pendientes` y `conError`: el ViewModel y la fila solo miran si son
   mayores que cero.
 - Pendiente para la 10b: pasar a "{n} registros" cuando la capa de datos exponga el conteo por tipo (series vs. sesión y
-  consentimiento), como dice D-59. El banner de error sigue contando filas de la cola ("{n} registros no se pudieron
+  consentimiento), como dice D-61. El banner de error sigue contando filas de la cola ("{n} registros no se pudieron
   enviar") por lo mismo: se corrige junto con la fila.
 
-**D-66 — Estados sin rutina con botón primario, centrados y con spinner al revisar (parte 10a, revisión UX/UI)**
+**D-68 — Estados sin rutina con botón primario, centrados y con spinner al revisar (parte 10a, revisión UX/UI)**
 - Estado: CERRADA (2026-10-23). Decisión del usuario: corregir M5 y M6.
 - Problema: "Volver a revisar" y "Reintentar" son la única salida de los estados sin rutina y de error, y eran
   `GlassTextButton` sin relleno, a media altura de la pantalla; mientras revisaba solo se ponían grises.
@@ -337,25 +337,25 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   `EstadoSinRutina` pasó a ser una extensión de `ColumnScope` con un parámetro `alFinal` para lo que va debajo del botón.
 - Efecto en tests: con `loading` el botón no tiene texto, solo `contentDescription`; el test de "revisando" busca por ahí.
 
-**D-67 — "Cerrar sesión" con fuente grande, rechazos con contexto y espera anunciada (parte 10a, revisión UX/UI)**
+**D-69 — "Cerrar sesión" con fuente grande, rechazos con contexto y espera anunciada (parte 10a, revisión UX/UI)**
 - Estado: CERRADA (2026-10-23). Decisión del usuario: corregir A1, M7 y M8.
 - "Cerrar sesión" (A1): con `LocalDensity.current.fontScale >= 1,5` sale de `GlassTopBar` y se dibuja al final del
   contenido como `GlassTextButton` (sin rutina, debajo del botón de reintento). `GlassTopBar` mide primero la acción y a
   "Hoy" a 200 % y 320 dp le quedaban ~44 dp de ~77 necesarios: se partía letra por letra. Con fuente normal no cambia.
   Verificado con dos previews a 320 dp y `fontScale = 2f` (compilan, no se corrieron: no hay emulador) y un test de Compose
   que mide las líneas del título (compila, no se corrió).
-- Banner de rechazo (M7): sin botones (un botón sin acción sería un stub, D-59) pero con la frase honesta de la spec 0.6:
+- Banner de rechazo (M7): sin botones (un botón sin acción sería un stub, D-61) pero con la frase honesta de la spec 0.6:
   "{n} registros no se pudieron enviar. Quedaron guardados en tu celular, pero tu coach no los va a ver." y su singular.
 - Espera anunciada (M8): `liveRegion = Polite` con `mergeDescendants` sobre el "Buscando tu rutina…" de Hoy y
   Entrenar, puesto en `EstadoSinRutina` y no en `CargandoConTexto`: las pantallas del coach usan el mismo componente y no
   se cambia su comportamiento.
 
-**D-68 — Conectividad al abrir el diálogo, cierre de sesión que falla y nombre en blanco (parte 10a, revisión UX/UI)**
-- Estado: CERRADA (2026-10-23). Decisión del usuario: corregir A2, B11 y B12. Implementa D-62 en el ViewModel.
+**D-70 — Conectividad al abrir el diálogo, cierre de sesión que falla y nombre en blanco (parte 10a, revisión UX/UI)**
+- Estado: CERRADA (2026-10-23). Decisión del usuario: corregir A2, B11 y B12. Implementa D-64 en el ViewModel.
 - Conectividad (A2): `InicioAlumnoViewModel` recibe `Conectividad` y la consulta en `onCerrarSesion` (al abrir el
   diálogo), no en `init`. El resultado queda en el estado del cierre (`Preguntando(sinConexion)`) y en
   `InicioAlumnoUiState.cierreSinConexion`: el párrafo ya no sale de `sinConexion`, que sigue alimentando solo la fila de
-  Hoy (D-58). Un segundo pedido con el diálogo abierto no vuelve a consultar.
+  Hoy (D-60). Un segundo pedido con el diálogo abierto no vuelve a consultar.
 - Logout que falla (B12): si `logout()` lanza, el estado vuelve a "no pedido" (el botón deja de estar deshabilitado para
   siempre) y un `Snackbar` dice "No pudimos cerrar tu sesión. Probá de nuevo." La spec no tenía este caso: se agregó a 0.7.
   La `CancellationException` se relanza: si la pantalla se destruye porque la sesión ya se borró, no es un error.
@@ -702,7 +702,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   Es de un solo uso y el alumno debe cambiarla en el primer ingreso (D-24).
 
 **D-34 — Room no se limpia al cerrar sesión (por ahora)**
-- Estado: CERRADA (2026-10-23) con el diseño de D-55: el logout borra los datos de usuario y conserva solo la cola de
+- Estado: CERRADA (2026-10-23) con el diseño de D-57: el logout borra los datos de usuario y conserva solo la cola de
   salida. El texto de abajo es el original.
 - Decisión: el logout borra la sesión pero no las tablas de Room. Los alumnos de un coach anterior no
   se muestran porque las consultas filtran por `coachId` de la sesión actual y los ids son UUID, pero

@@ -22,7 +22,7 @@ interface RutinaDao {
     fun observar(alumnoId: String, coachId: String): Flow<RutinaVigenteFila?>
 
     /**
-     * Rutina vigente que trajo el propio alumno [alumnoId] (`coachId` nulo, D-56). Emite de nuevo ante
+     * Rutina vigente que trajo el propio alumno [alumnoId] (`coachId` nulo, D-58). Emite de nuevo ante
      * cualquier cambio en las tres tablas.
      */
     @Transaction
@@ -49,7 +49,7 @@ interface RutinaDao {
     @Query("DELETE FROM rutina_vigente WHERE alumnoId = :alumnoId")
     suspend fun borrarRutina(alumnoId: String)
 
-    /** Vacía la caché de todos los alumnos (logout, D-55). Se llama en una transacción, antes de [borrarTodosLosDias]. */
+    /** Vacía la caché de todos los alumnos (logout, D-57). Se llama en una transacción, antes de [borrarTodosLosDias]. */
     @Query("DELETE FROM ejercicio_rutina_vigente")
     suspend fun borrarTodosLosEjercicios()
 

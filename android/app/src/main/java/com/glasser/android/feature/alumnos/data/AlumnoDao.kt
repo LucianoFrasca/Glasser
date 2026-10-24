@@ -25,7 +25,7 @@ interface AlumnoDao {
     @Query("DELETE FROM alumno WHERE coachId = :coachId")
     suspend fun borrarPorCoach(coachId: String)
 
-    /** Vacía la tabla (logout, D-55). */
+    /** Vacía la tabla (logout, D-57). */
     @Query("DELETE FROM alumno")
     suspend fun borrarTodos()
 }

@@ -14,10 +14,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Lo que pasa en el dispositivo cuando una sesión termina, la cierre quien la cierre (D-63): el logout
+ * Lo que pasa en el dispositivo cuando una sesión termina, la cierre quien la cierre (D-65): el logout
  * explícito o el refresh que el backend rechaza, que borra la sesión sin pasar por el logout. Cancela
  * la sincronización programada y borra los datos de usuario de Room, conservando la cola de salida y
- * la marca del consentimiento (D-55).
+ * la marca del consentimiento (D-57).
  *
  * El logout la llama directamente, para que los datos ya no estén cuando termina; [observar] cubre
  * los demás cierres. Que corra dos veces para el mismo cierre no hace daño: la segunda no encuentra

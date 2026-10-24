@@ -8,7 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
 /**
- * Consulta la red activa con [ConnectivityManager] (D-62). Cuenta como conexión una red con
+ * Consulta la red activa con [ConnectivityManager] (D-64). Cuenta como conexión una red con
  * `INTERNET` y `VALIDATED`: Android ya comprobó que llega a internet, así que un Wi-Fi sin salida o
  * con portal cautivo cuenta como sin conexión. Necesita `ACCESS_NETWORK_STATE`.
  */
