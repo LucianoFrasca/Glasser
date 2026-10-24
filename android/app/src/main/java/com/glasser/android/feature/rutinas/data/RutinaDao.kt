@@ -21,6 +21,14 @@ interface RutinaDao {
     @Query("SELECT * FROM rutina_vigente WHERE alumnoId = :alumnoId AND coachId = :coachId")
     fun observar(alumnoId: String, coachId: String): Flow<RutinaVigenteFila?>
 
+    /**
+     * Rutina vigente que trajo el propio alumno [alumnoId] (`coachId` nulo, D-58). Emite de nuevo ante
+     * cualquier cambio en las tres tablas.
+     */
+    @Transaction
+    @Query("SELECT * FROM rutina_vigente WHERE alumnoId = :alumnoId AND coachId IS NULL")
+    fun observarPropia(alumnoId: String): Flow<RutinaVigenteFila?>
+
     @Insert
     suspend fun insertarRutina(rutina: RutinaVigenteEntity)
 
@@ -40,4 +48,14 @@ interface RutinaDao {
 
     @Query("DELETE FROM rutina_vigente WHERE alumnoId = :alumnoId")
     suspend fun borrarRutina(alumnoId: String)
+
+    /** Vacía la caché de todos los alumnos (logout, D-57). Se llama en una transacción, antes de [borrarTodosLosDias]. */
+    @Query("DELETE FROM ejercicio_rutina_vigente")
+    suspend fun borrarTodosLosEjercicios()
+
+    @Query("DELETE FROM dia_rutina_vigente")
+    suspend fun borrarTodosLosDias()
+
+    @Query("DELETE FROM rutina_vigente")
+    suspend fun borrarTodasLasRutinas()
 }

@@ -329,11 +329,12 @@ Convenciones:
 - **Estados:** no tiene estado propio. Las pantallas aportan cargando, vacío, error y sin conexión.
 - **Semántica:** el contenido sigue el orden visual, de arriba hacia abajo.
 
-### 5.14 `GlassBottomNav` — **no se implementa en la parte 3 (parte 5)**
-- **Anatomía:** barra con relleno `navFill`, borde superior `navBorder`. Cinco destinos: Hoy, Entrenar, Nutrición, Progreso, Perfil (íconos estilo Lucide: house, dumbbell, utensils, chart, message-circle; el último ícono y etiqueta están en "A confirmar").
-- **Tamaño:** alto 78 dp más el inset inferior. Cada destino con `weight(1f)` (no ancho fijo), alto mín. 56 dp, ícono de 24 dp y etiqueta `labelSmall` (12 sp, no 10).
+### 5.14 `GlassBottomNav` (implementado en la parte 10a)
+- **Anatomía:** barra con relleno `navFill`, borde superior `navBorder`. Recibe la lista de destinos (`GlassNavDestination`: etiqueta e ícono) y el índice seleccionado, así que no cambia al sumar destinos. El alumno tiene hoy dos: Hoy y Entrenar (`ic_house`, `ic_dumbbell`); después van Nutrición, Progreso y Perfil (utensils, chart, message-circle; el último ícono y etiqueta están en "A confirmar").
+- **Tamaño:** alto 78 dp más el inset inferior. El relleno se pinta también detrás de la barra de navegación del sistema. Cada destino con `weight(1f)` (no ancho fijo), alto mín. 56 dp, ícono de 24 dp y etiqueta `labelSmall` (12 sp, no 10), una línea con ellipsis.
 - **Estados por destino:** activo (ícono y etiqueta lima, etiqueta en Bold, **más una raya lima de 3 dp arriba**; propuesta nueva para no depender solo del color), inactivo (`textTertiary`), presionado, foco.
-- **Semántica:** `Role.Tab`, `selected`, `contentDescription` "Hoy, pestaña 1 de 5".
+- **Semántica:** `Role.Tab`, `selected`, `contentDescription` "Hoy, pestaña 1 de 2" (TalkBack agrega "seleccionada").
+- **Dónde se oculta:** en Sesión, Registrar serie, Cronómetro y Resumen (propuesta de la spec de entrenamiento); Hoy y Entrenar la muestran.
 
 ---
 
@@ -353,7 +354,7 @@ Convenciones:
 | Campo de formulario | Campo de texto | Etiqueta como nombre; error y ayuda anunciados |
 | Barra de progreso | `ProgressBar` | "1 de 4 comidas cargadas" |
 | Barra superior | `heading` | Título como encabezado; botón de volver con "Volver" |
-| Navegación inferior (parte 5) | `Tab` | "Hoy, pestaña 1 de 5, seleccionada" |
+| Navegación inferior (parte 10a) | `Tab` | "Hoy, pestaña 1 de 2" y "seleccionada" que agrega TalkBack |
 
 Los íconos decorativos llevan `contentDescription = null`. Los que comunican algo (tilde, aviso) se fusionan al texto vecino.
 

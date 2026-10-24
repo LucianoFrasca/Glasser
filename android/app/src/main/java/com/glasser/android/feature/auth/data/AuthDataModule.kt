@@ -1,5 +1,6 @@
 package com.glasser.android.feature.auth.data
 
+import com.glasser.android.feature.auth.domain.Conectividad
 import com.glasser.android.feature.auth.domain.SesionRepository
 import dagger.Binds
 import dagger.Module
@@ -14,4 +15,7 @@ abstract class AuthDataModule {
     @Binds
     @Singleton
     abstract fun sesionRepository(impl: SesionRepositoryImpl): SesionRepository
+
+    @Binds
+    abstract fun conectividad(impl: ConectividadAndroid): Conectividad
 }

@@ -66,14 +66,15 @@ Arrancamos con **un solo módulo Gradle** (`app`), separado en paquetes. Partirl
 
 ### Mecanismo: cola de salida (outbox)
 1. La acción del usuario escribe la entidad en Room con `syncState = PENDIENTE` y su `id` (UUID generado en el dispositivo con `UUID.randomUUID()`: versión 4 y aleatorio, para que no se pueda adivinar; ver D-44).
-2. **En la misma transacción** se inserta una fila en `outbox` con: `id`, `tipoOperacion`, `entidad`, `entidadId`, `payload` (JSON), `creadoEn`, `intentos` y `ultimoError`.
-3. Se encola trabajo único de WorkManager (`sync`) con la restricción `NetworkType.CONNECTED`. Sobrevive al cierre de la app y al reinicio.
-4. El worker procesa la outbox **en orden FIFO**. Una operación hija (una serie) nunca se envía antes que su padre (el entrenamiento).
+2. **En la misma transacción** se inserta una fila en `outbox` con: `seq` (orden FIFO), `id`, `alumnoId`, `tipoOperacion`, `entidad`, `entidadId`, `payload` (JSON mínimo), `creadoEn`, `intentos`, `ultimoError` y `estado` (`PENDIENTE` | `ERROR`). Ver D-55.
+3. Al terminar la transacción se encola trabajo único de WorkManager (`sync`) con la restricción `NetworkType.CONNECTED`. Sobrevive al cierre de la app y al reinicio.
+4. El worker procesa la outbox **en orden FIFO**, solo las filas del alumno de la sesión. Una operación hija (una serie) nunca se envía antes que su padre (el entrenamiento).
 5. Según la respuesta:
    - **2xx:** se marca `SINCRONIZADO` y se borra la fila de la outbox.
-   - **Error de red o 5xx:** se reintenta con backoff exponencial, con un máximo de intentos.
-   - **4xx:** se marca `ERROR` y se avisa al usuario. No se reintenta.
+   - **Error de red, 5xx, 408, 429, 409 `CONFLICTO_CONCURRENCIA` o 401 tras el refresh fallido:** se reintenta con backoff exponencial. La cola se detiene en esa fila para respetar el orden.
+   - **Resto de los 4xx:** se marca `ERROR` y se avisa al usuario. No se reintenta y la cola sigue.
 6. Además de la cola, la sincronización se dispara al abrir la app, al recuperar conectividad y periódicamente.
+7. Al cerrar sesión se borran los datos locales de usuario, pero no la outbox: lo pendiente se envía cuando ese alumno vuelve a entrar (D-57). Tampoco se borra la marca local del consentimiento (`consentimiento_local`: solo alumnoId y fecha), para que ese alumno no lo vuelva a ver al entrar (D-63).
 
 ### Decisiones
 - **Idempotencia:** el UUID del cliente es la clave. Si el backend recibe un id que ya existe, responde OK con el recurso existente y no duplica nada.

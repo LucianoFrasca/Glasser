@@ -2,8 +2,9 @@ package com.glasser.android.core.database
 
 import android.content.Context
 import androidx.room.Room
+import com.glasser.android.core.sync.OutboxDao
 import com.glasser.android.feature.alumnos.data.AlumnoDao
-import com.glasser.android.feature.alumnos.data.ConsentimientoOutboxDao
+import com.glasser.android.feature.alumnos.data.ConsentimientoLocalDao
 import com.glasser.android.feature.rutinas.data.EjercicioDao
 import com.glasser.android.feature.rutinas.data.RutinaDao
 import dagger.Binds
@@ -21,6 +22,9 @@ abstract class DatabaseModule {
     @Binds
     abstract fun transactionRunner(impl: RoomTransactionRunner): TransactionRunner
 
+    @Binds
+    abstract fun datosLocalesDeUsuario(impl: DatosLocalesDeUsuarioRoom): DatosLocalesDeUsuario
+
     companion object {
 
         @Provides
@@ -34,7 +38,10 @@ abstract class DatabaseModule {
         fun alumnoDao(db: GlasserDatabase): AlumnoDao = db.alumnoDao()
 
         @Provides
-        fun consentimientoOutboxDao(db: GlasserDatabase): ConsentimientoOutboxDao = db.consentimientoOutboxDao()
+        fun outboxDao(db: GlasserDatabase): OutboxDao = db.outboxDao()
+
+        @Provides
+        fun consentimientoLocalDao(db: GlasserDatabase): ConsentimientoLocalDao = db.consentimientoLocalDao()
 
         @Provides
         fun ejercicioDao(db: GlasserDatabase): EjercicioDao = db.ejercicioDao()

@@ -2,8 +2,8 @@ package com.glasser.android.feature.rutinas.data
 
 import com.glasser.android.core.common.IoDispatcher
 import com.glasser.android.core.database.TransactionRunner
+import com.glasser.android.core.datastore.SesionActual
 import com.glasser.android.core.network.apiError
-import com.glasser.android.feature.alumnos.data.SesionActual
 import com.glasser.android.feature.rutinas.domain.BorradorRutina
 import com.glasser.android.feature.rutinas.domain.ErrorDeRutina
 import com.glasser.android.feature.rutinas.domain.Rutina
@@ -45,14 +45,15 @@ class RutinaRepositoryImpl @Inject constructor(
 
     override suspend fun cargar(alumnoId: String): Result<Unit> = withContext(io) {
         val coachId = sesion.coachId() ?: return@withContext Result.failure(ErrorDeRutina.Inesperado())
-        enRed(alumnoId) {
+        enRed(alumnoId, coachId) {
             val respuesta = api.vigente(alumnoId)
             when {
                 // 204: el alumno es del coach y todavía no tiene rutina (D-40). No es un error.
-                respuesta.code() == SIN_RUTINA -> transaccion { borrarCache(alumnoId) }
+                respuesta.code() == SIN_RUTINA -> escribirSiSigueLaSesion(coachId) { borrarCache(alumnoId) }
                 respuesta.isSuccessful -> {
                     val cuerpo = respuesta.body() ?: throw SerializationException("Respuesta 2xx sin cuerpo")
-                    reemplazarCache(cuerpo.toEntidades(alumnoId, coachId))
+                    val entidades = cuerpo.toEntidades(alumnoId, coachId)
+                    escribirSiSigueLaSesion(coachId) { reemplazarCache(entidades) }
                 }
                 else -> throw HttpException(respuesta)
             }
@@ -61,20 +62,36 @@ class RutinaRepositoryImpl @Inject constructor(
 
     override suspend fun guardar(alumnoId: String, borrador: BorradorRutina): Result<Rutina> = withContext(io) {
         val coachId = sesion.coachId() ?: return@withContext Result.failure(ErrorDeRutina.Inesperado())
-        enRed(alumnoId) {
+        enRed(alumnoId, coachId) {
             val entidades = api.guardar(alumnoId, borrador.toRequestDto()).toEntidades(alumnoId, coachId)
-            reemplazarCache(entidades)
+            escribirSiSigueLaSesion(coachId) { reemplazarCache(entidades) }
             entidades.toDomain()
         }
     }
 
+    /**
+     * Corre [escritura] en una transacción solo si la sesión sigue siendo del coach [coachId]; si no,
+     * tira [SesionCambiada]. Cancelar las requests en el logout no alcanza: una respuesta que Retrofit ya
+     * leyó se escribiría igual después de la limpieza. La verificación va dentro de la transacción, que en
+     * Room es exclusiva, y la limpieza corre después de borrar la sesión (D-57, D-65).
+     */
+    private suspend fun escribirSiSigueLaSesion(coachId: String, escritura: suspend () -> Unit) {
+        if (!transaccion { siSigueLaSesion(coachId, escritura) }) throw SesionCambiada()
+    }
+
+    /** Se llama siempre dentro de una transacción. @return `true` si escribió. */
+    private suspend fun siSigueLaSesion(coachId: String, escritura: suspend () -> Unit): Boolean {
+        if (sesion.coachId() != coachId) return false
+        escritura()
+        return true
+    }
+
+    /** Se llama siempre dentro de una transacción. */
     private suspend fun reemplazarCache(entidades: RutinaVigenteEntidades) {
-        transaccion {
-            borrarCache(entidades.rutina.alumnoId)
-            dao.insertarRutina(entidades.rutina)
-            dao.insertarDias(entidades.dias)
-            dao.insertarEjercicios(entidades.ejercicios)
-        }
+        borrarCache(entidades.rutina.alumnoId)
+        dao.insertarRutina(entidades.rutina)
+        dao.insertarDias(entidades.dias)
+        dao.insertarEjercicios(entidades.ejercicios)
     }
 
     /** Hijos antes que padres, por las claves foráneas. Se llama siempre dentro de una transacción. */
@@ -86,12 +103,16 @@ class RutinaRepositoryImpl @Inject constructor(
 
     /**
      * Ejecuta [bloque] traduciendo los fallos a [ErrorDeRutina]. Un `404` además borra lo cacheado de
-     * ese alumno: ya no es accesible (ajeno o de baja, D-41) y no tiene que seguir viéndose offline.
+     * ese alumno, si la sesión sigue siendo de [coachId]: ya no es accesible (ajeno o de baja, D-41) y no
+     * tiene que seguir viéndose offline. Si la sesión cambió durante la request no se escribió nada y el
+     * resultado es Inesperado: la pantalla que la pidió ya no está.
      */
-    private suspend fun <T> enRed(alumnoId: String, bloque: suspend () -> T): Result<T> = try {
+    private suspend fun <T> enRed(alumnoId: String, coachId: String, bloque: suspend () -> T): Result<T> = try {
         Result.success(bloque())
+    } catch (_: SesionCambiada) {
+        Result.failure(ErrorDeRutina.Inesperado())
     } catch (e: HttpException) {
-        if (e.code() == NO_ENCONTRADO) transaccion { borrarCache(alumnoId) }
+        if (e.code() == NO_ENCONTRADO) transaccion { siSigueLaSesion(coachId) { borrarCache(alumnoId) } }
         Result.failure(errorDeRutina(e.code(), if (e.code() == VALIDACION) e.apiError(json) else null))
     } catch (_: IOException) {
         Result.failure(ErrorDeRutina.SinConexion())
@@ -100,6 +121,9 @@ class RutinaRepositoryImpl @Inject constructor(
     } catch (_: DateTimeParseException) {
         Result.failure(ErrorDeRutina.Inesperado())
     }
+
+    /** La sesión ya no es la del coach que hizo la request: no se escribe nada. */
+    private class SesionCambiada : Exception()
 
     private companion object {
         const val SIN_RUTINA = 204

@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.glasser.android.R
 import com.glasser.android.core.designsystem.GlasserTheme
+import com.glasser.android.core.designsystem.components.GlassBottomNav
 import com.glasser.android.core.designsystem.components.GlassCard
 import com.glasser.android.core.designsystem.components.GlassDestructiveButton
 import com.glasser.android.core.designsystem.components.GlassDialog
@@ -31,6 +33,7 @@ import com.glasser.android.core.designsystem.components.GlassCardVariant
 import com.glasser.android.core.designsystem.components.GlassCompactButton
 import com.glasser.android.core.designsystem.components.GlassErrorBanner
 import com.glasser.android.core.designsystem.components.GlassIconButton
+import com.glasser.android.core.designsystem.components.GlassNavDestination
 import com.glasser.android.core.designsystem.components.GlassNumeralDisplay
 import com.glasser.android.core.designsystem.components.GlassNumericField
 import com.glasser.android.core.designsystem.components.GlassPrimaryButton
@@ -75,6 +78,7 @@ fun DesignSystemGallery(onClose: () -> Unit) {
         FormSection()
         FeedbackSection()
         DialogSection()
+        BottomNavSection()
     }
 }
 
@@ -390,6 +394,18 @@ private fun FeedbackSection() {
             stateDescription = stringResource(R.string.gallery_progress_empty_description),
             height = 7.dp,
         )
+    }
+}
+
+@Composable
+private fun BottomNavSection() {
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val destinations = listOf(
+        GlassNavDestination(stringResource(R.string.alumno_nav_hoy), R.drawable.ic_house),
+        GlassNavDestination(stringResource(R.string.alumno_nav_entrenar), R.drawable.ic_dumbbell),
+    )
+    Section(R.string.gallery_section_bottom_nav) {
+        GlassBottomNav(destinations = destinations, selectedIndex = selected, onSelect = { selected = it })
     }
 }
 

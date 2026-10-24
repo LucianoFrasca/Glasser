@@ -1,5 +1,6 @@
 package com.glasser.android.testutil
 
+import com.glasser.android.feature.auth.domain.RegistrosSinSincronizar
 import com.glasser.android.feature.auth.domain.Sesion
 import com.glasser.android.feature.auth.domain.SesionRepository
 import java.util.concurrent.CopyOnWriteArrayList
@@ -34,10 +35,19 @@ class FakeSesionRepository(
 
     override suspend fun sincronizarUsuario(): Result<Sesion> = alSincronizar()
 
+    /** Se ejecuta en `logout` antes de borrar la sesión; un test lo usa para simular que falla. */
+    var alLogout: suspend () -> Unit = {}
+
     override suspend fun logout() {
         llamadasLogout++
+        alLogout()
         sesion.value = null
     }
+
+    /** Lo que emite [registrosSinSincronizar]; el test lo cambia directo. */
+    val registros = MutableStateFlow(RegistrosSinSincronizar.NINGUNO)
+
+    override fun registrosSinSincronizar() = registros
 
     /** Simula que el `Flow` de sesión emite un nuevo valor (login desde otro lugar, logout, sesión vencida, etc). */
     fun emitirSesion(nueva: Sesion?) {

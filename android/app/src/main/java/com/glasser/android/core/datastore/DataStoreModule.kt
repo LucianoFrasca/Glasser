@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.glasser.android.core.common.IoDispatcher
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -36,4 +37,12 @@ object DataStoreModule {
         cifrador = CifradorAesGcm(ClaveKeystore::obtenerOCrear),
         io = io,
     )
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class SesionActualModule {
+
+    @Binds
+    abstract fun sesionActual(impl: SesionActualDataStore): SesionActual
 }

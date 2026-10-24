@@ -1,12 +1,14 @@
 package com.glasser.android.feature.alumnos.data
 
 import com.glasser.android.core.network.ClienteAutenticado
+import com.glasser.android.core.sync.ManejadorDeOperacion
 import com.glasser.android.feature.alumnos.domain.AlumnoRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import java.time.Instant
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
@@ -26,7 +28,8 @@ abstract class AlumnoDataModule {
     abstract fun alumnoRepository(impl: AlumnoRepositoryImpl): AlumnoRepository
 
     @Binds
-    abstract fun sesionActual(impl: SesionActualDataStore): SesionActual
+    @IntoSet
+    abstract fun manejadorConsentimiento(impl: ManejadorConsentimiento): ManejadorDeOperacion
 
     companion object {
 

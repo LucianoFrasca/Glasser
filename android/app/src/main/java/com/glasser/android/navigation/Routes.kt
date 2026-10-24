@@ -57,6 +57,15 @@ internal object RutinaSelector
 @Serializable
 internal object RutinaParametros
 
-/** Pantalla principal del alumno — stub hasta la parte 10. */
+// Rutas del alumno (parte 10a). AlumnoGraph agrupa Hoy y Entrenar, los dos destinos de la barra
+// inferior, para que compartan el ViewModel de la rutina.
+@Serializable
+internal object AlumnoGraph
+
+/** Pantalla principal del alumno: a la que lleva el consentimiento. */
 @Serializable
 internal object AlumnoHoy
+
+/** Los días de la rutina del alumno. */
+@Serializable
+internal object AlumnoEntrenar

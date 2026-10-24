@@ -10,13 +10,14 @@ import androidx.room.Relation
 /**
  * Copia local de la versión vigente de la rutina de un alumno, una fila por alumno (D-47). La lee la
  * UI (CLAUDE.md, regla 1); la red solo la reemplaza entera junto con sus días y ejercicios.
- * [coachId] es el coach de la sesión que la trajo: las consultas filtran por él para que otra sesión
- * en el mismo dispositivo no la vea. [fechaInicioMillis] en epoch millis (D-27).
+ * [coachId] es el coach de la sesión que la trajo, o `null` si la trajo el propio alumno (D-58): las
+ * consultas filtran por él para que otra sesión en el mismo dispositivo no la vea.
+ * [fechaInicioMillis] en epoch millis (D-27).
  */
 @Entity(tableName = "rutina_vigente")
 data class RutinaVigenteEntity(
     @PrimaryKey val alumnoId: String,
-    val coachId: String,
+    val coachId: String?,
     val version: Int,
     val fechaInicioMillis: Long,
 )

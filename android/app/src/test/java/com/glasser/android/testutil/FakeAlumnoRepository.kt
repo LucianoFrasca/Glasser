@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.map
 class FakeAlumnoRepository : AlumnoRepository {
 
     private val alumnos = MutableStateFlow<List<Alumno>>(emptyList())
-    private val alumnoActualFlow = MutableStateFlow<Alumno?>(null)
+    private val consentimientoAceptadoFlow = MutableStateFlow(false)
 
     var alSincronizar: suspend () -> Result<Unit> = { Result.success(Unit) }
     var alAlta: suspend (String, String, String?) -> Result<AltaAlumnoResult> =
@@ -24,7 +24,11 @@ class FakeAlumnoRepository : AlumnoRepository {
     var alPausar: suspend (String) -> Result<Alumno> = { error("pausar no configurado") }
     var alReactivar: suspend (String) -> Result<Alumno> = { error("reactivar no configurado") }
     var alBaja: suspend (String) -> Result<Unit> = { error("baja no configurada") }
-    var alAceptarConsentimiento: suspend () -> Result<Unit> = { Result.success(Unit) }
+    /** Por defecto hace lo que el repositorio real: guarda la marca local y tiene éxito. */
+    var alAceptarConsentimiento: suspend () -> Result<Unit> = {
+        consentimientoAceptadoFlow.value = true
+        Result.success(Unit)
+    }
 
     var sincronizacionesSolicitadas = 0
         private set
@@ -33,8 +37,8 @@ class FakeAlumnoRepository : AlumnoRepository {
         alumnos.value = lista
     }
 
-    fun ponerAlumnoActual(alumno: Alumno?) {
-        alumnoActualFlow.value = alumno
+    fun ponerConsentimientoAceptado(aceptado: Boolean) {
+        consentimientoAceptadoFlow.value = aceptado
     }
 
     override fun alumnos(): Flow<List<Alumno>> = alumnos
@@ -60,7 +64,7 @@ class FakeAlumnoRepository : AlumnoRepository {
 
     override suspend fun aceptarConsentimiento(): Result<Unit> = alAceptarConsentimiento()
 
-    override fun alumnoActual(): Flow<Alumno?> = alumnoActualFlow
+    override fun consentimientoAceptado(): Flow<Boolean> = consentimientoAceptadoFlow
 }
 
 fun alumnoActivo(

@@ -16,10 +16,6 @@ interface AlumnoDao {
     @Query("SELECT * FROM alumno WHERE id = :id")
     fun observarPorId(id: String): Flow<AlumnoEntity?>
 
-    /** Lectura puntual, para actualizar una fila sin reemplazarla entera (p. ej. el consentimiento). */
-    @Query("SELECT * FROM alumno WHERE id = :id")
-    suspend fun obtenerPorId(id: String): AlumnoEntity?
-
     @Upsert
     suspend fun guardar(alumno: AlumnoEntity)
 
@@ -28,4 +24,8 @@ interface AlumnoDao {
 
     @Query("DELETE FROM alumno WHERE coachId = :coachId")
     suspend fun borrarPorCoach(coachId: String)
+
+    /** Vacía la tabla (logout, D-57). */
+    @Query("DELETE FROM alumno")
+    suspend fun borrarTodos()
 }

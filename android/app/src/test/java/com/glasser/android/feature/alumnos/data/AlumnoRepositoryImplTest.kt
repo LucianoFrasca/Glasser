@@ -1,23 +1,39 @@
 package com.glasser.android.feature.alumnos.data
 
 import app.cash.turbine.test
+import com.glasser.android.core.database.DatosLocalesDeUsuarioRoom
+import com.glasser.android.core.database.TransactionRunner
+import com.glasser.android.core.datastore.SesionActual
+import com.glasser.android.core.sync.EstadoOutbox
+import com.glasser.android.core.sync.OutboxDao
+import com.glasser.android.core.sync.OutboxEntity
+import com.glasser.android.core.sync.ProgramadorSync
 import com.glasser.android.feature.alumnos.domain.ErrorDeAlumno
 import com.glasser.android.testutil.FakeAlumnoApi
 import com.glasser.android.testutil.FakeAlumnoDao
-import com.glasser.android.testutil.FakeConsentimientoOutboxDao
+import com.glasser.android.testutil.FakeConsentimientoLocalDao
+import com.glasser.android.testutil.FakeOutboxDao
+import com.glasser.android.testutil.FakeProgramadorSync
+import com.glasser.android.testutil.FakeRutinaDao
 import com.glasser.android.testutil.FakeSesionActual
 import com.glasser.android.testutil.ID_ALUMNO
 import com.glasser.android.testutil.ID_COACH
+import com.glasser.android.testutil.ID_OTRO_ALUMNO
+import com.glasser.android.testutil.ID_OTRO_COACH
 import com.glasser.android.testutil.TransaccionDirecta
+import com.glasser.android.testutil.TransaccionRegistrada
 import com.glasser.android.testutil.alumnoDto
 import com.glasser.android.testutil.altaAlumnoResponseDto
 import com.glasser.android.testutil.errorHttp
 import java.io.IOException
 import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,19 +44,31 @@ class AlumnoRepositoryImplTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val api = FakeAlumnoApi()
     private val alumnoDao = FakeAlumnoDao()
-    private val outboxDao = FakeConsentimientoOutboxDao()
+    private val consentimientoLocalDao = FakeConsentimientoLocalDao()
+    private val outboxDao = FakeOutboxDao()
+    private val programador = FakeProgramadorSync()
     private val sesion = FakeSesionActual(coachId = ID_COACH)
     private val instanteFijo = Instant.parse("2026-02-20T12:00:00Z")
 
-    private val repositorio = AlumnoRepositoryImpl(
+    private fun crearRepositorio(
+        transaccion: TransactionRunner = TransaccionDirecta(),
+        programador: ProgramadorSync = this.programador,
+        consentimientoLocalDao: ConsentimientoLocalDao = this.consentimientoLocalDao,
+        outboxDao: OutboxDao = this.outboxDao,
+    ) = AlumnoRepositoryImpl(
         api = api,
-        transaccion = TransaccionDirecta(),
+        transaccion = transaccion,
         alumnoDao = alumnoDao,
+        consentimientoLocalDao = consentimientoLocalDao,
         outboxDao = outboxDao,
+        programador = programador,
         sesion = sesion,
+        json = Json,
         reloj = { instanteFijo },
         io = dispatcher,
     )
+
+    private val repositorio = crearRepositorio()
 
     @Test
     fun `altaEInvitacion exitosa devuelve el alumno con la password y lo guarda en Room`() = runTest(dispatcher) {
@@ -131,6 +159,97 @@ class AlumnoRepositoryImplTest {
         assertEquals(Instant.parse("2026-01-20T09:00:00Z").toEpochMilli(), carla.consentimientoEnMillis)
     }
 
+    // ---- respuestas que llegan después de cerrar la sesión (D-65) ----
+
+    @Test
+    fun `una respuesta que llega despues del logout no se escribe en Room`() = runTest(dispatcher) {
+        // Retrofit ya leyó el cuerpo cuando el coach cerró sesión: cancelar las requests no la frena.
+        var requests = 0
+        fun logoutDuranteLaRequest() {
+            requests++
+            sesion.establecer(coachId = null)
+        }
+        api.alListar = { logoutDuranteLaRequest(); listOf(alumnoDto()) }
+        api.alAlta = { logoutDuranteLaRequest(); altaAlumnoResponseDto() }
+        api.alEditar = { _, _ -> logoutDuranteLaRequest(); alumnoDto(restriccionesSalud = "Hernia") }
+        api.alPausar = { logoutDuranteLaRequest(); alumnoDto(estado = "PAUSADO") }
+        api.alReactivar = { logoutDuranteLaRequest(); alumnoDto() }
+        api.alBaja = { logoutDuranteLaRequest() }
+        api.alDetalle = { alumnoDto(estado = "BAJA") }
+
+        val acciones: List<Pair<String, suspend () -> Result<*>>> = listOf(
+            "sincronizar" to { repositorio.sincronizar() },
+            "altaEInvitacion" to { repositorio.altaEInvitacion("Juan Pérez", "juan@ejemplo.com", "Hernia") },
+            "editar" to { repositorio.editar(ID_ALUMNO, "Hernia") },
+            "pausar" to { repositorio.pausar(ID_ALUMNO) },
+            "reactivar" to { repositorio.reactivar(ID_ALUMNO) },
+            "baja" to { repositorio.baja(ID_ALUMNO) },
+        )
+
+        for ((nombre, accion) in acciones) {
+            sesion.establecer(coachId = ID_COACH)
+
+            val error = accion().exceptionOrNull()
+
+            assertTrue(nombre, error is ErrorDeAlumno.Inesperado)
+            assertTrue(nombre, alumnoDao.contenido().isEmpty())
+        }
+        assertEquals(acciones.size, requests) // todas llegaron a la red antes del logout
+    }
+
+    @Test
+    fun `si entro otro coach durante la request no se escribe con el coachId anterior`() = runTest(dispatcher) {
+        alumnoDao.guardar(alumnoDto(id = "del-otro").toEntity(ID_OTRO_COACH))
+        api.alListar = {
+            sesion.establecer(coachId = ID_OTRO_COACH)
+            emptyList()
+        }
+
+        val error = repositorio.sincronizar().exceptionOrNull()
+
+        assertTrue(error is ErrorDeAlumno.Inesperado)
+        // Ni se reemplazó la lista del coach anterior ni se tocó la del que entró.
+        assertEquals(listOf("del-otro"), alumnoDao.contenido().map { it.id })
+    }
+
+    @Test
+    fun `la sesion se verifica dentro de la misma transaccion que escribe`() = runTest(dispatcher) {
+        val transaccion = TransaccionRegistrada()
+        val fueraDeTransaccion = mutableListOf<String>()
+        val sesionQueRegistra = object : SesionActual by sesion {
+            override suspend fun coachId(): String? {
+                if (transaccion.abiertas == 0) fueraDeTransaccion += "coachId"
+                return sesion.coachId()
+            }
+        }
+        val dao = object : AlumnoDao by alumnoDao {
+            override suspend fun guardar(alumno: AlumnoEntity) {
+                if (transaccion.abiertas == 0) fueraDeTransaccion += "guardar"
+                alumnoDao.guardar(alumno)
+            }
+        }
+        val repositorio = AlumnoRepositoryImpl(
+            api = api,
+            transaccion = transaccion,
+            alumnoDao = dao,
+            consentimientoLocalDao = consentimientoLocalDao,
+            outboxDao = outboxDao,
+            programador = programador,
+            sesion = sesionQueRegistra,
+            json = Json,
+            reloj = { instanteFijo },
+            io = dispatcher,
+        )
+        api.alPausar = { alumnoDto(estado = "PAUSADO") }
+
+        repositorio.pausar(ID_ALUMNO)
+
+        assertEquals(1, transaccion.cantidad)
+        // La única lectura fuera de la transacción es la de antes de la request.
+        assertEquals(listOf("coachId"), fueraDeTransaccion)
+        assertEquals("PAUSADO", alumnoDao.contenido().single().estado)
+    }
+
     @Test
     fun `alumnos emite los del coach de la sesion desde Room`() = runTest(dispatcher) {
         alumnoDao.guardar(alumnoDto(id = "a", nombre = "Ana").toEntity(ID_COACH))
@@ -143,33 +262,192 @@ class AlumnoRepositoryImplTest {
     }
 
     @Test
-    fun `aceptarConsentimiento sin conexion igual escribe outbox y alumno en Room`() = runTest(dispatcher) {
+    fun `aceptarConsentimiento escribe la marca local y la fila de la cola, programa el envio y no llama a la red`() =
+        runTest(dispatcher) {
+            // El alumno no tiene fila propia en `alumno` (es la copia del coach): la marca no depende de ella.
+            sesion.establecer(alumnoId = ID_ALUMNO)
+
+            val resultado = repositorio.aceptarConsentimiento()
+
+            assertTrue(resultado.isSuccess)
+            val fila = outboxDao.filas().single()
+            assertEquals(ID_ALUMNO, fila.alumnoId)
+            assertEquals("CONSENTIMIENTO_ACEPTADO", fila.tipoOperacion)
+            assertEquals("ALUMNO", fila.entidad)
+            assertEquals(ID_ALUMNO, fila.entidadId)
+            // Payload mínimo: solo el cuerpo del request, sin datos del alumno.
+            assertEquals("""{"acepto":true}""", fila.payload)
+            assertEquals(instanteFijo.toEpochMilli(), fila.creadoEnMillis)
+            assertEquals(EstadoOutbox.PENDIENTE, fila.estado)
+            assertEquals(0, fila.intentos)
+            assertNull(fila.ultimoError)
+            assertEquals(4, UUID.fromString(fila.id).version())
+            assertEquals(
+                listOf(ConsentimientoLocalEntity(ID_ALUMNO, instanteFijo.toEpochMilli())),
+                consentimientoLocalDao.contenido(),
+            )
+            assertTrue(alumnoDao.contenido().isEmpty())
+            assertEquals(listOf(FakeProgramadorSync.SINCRONIZAR_AHORA), programador.llamadas)
+            // La red la usa el SyncWorker, no el repositorio.
+            assertTrue(api.consentimientosRecibidos.isEmpty())
+        }
+
+    @Test
+    fun `aceptarConsentimiento escribe la marca local y la cola dentro de una sola transaccion`() =
+        runTest(dispatcher) {
+            sesion.establecer(alumnoId = ID_ALUMNO)
+            val transaccion = TransaccionRegistrada()
+            val escriturasFueraDeTransaccion = mutableListOf<String>()
+            val marcaLocal = object : ConsentimientoLocalDao by consentimientoLocalDao {
+                override suspend fun insertarSiNoExiste(fila: ConsentimientoLocalEntity) {
+                    if (transaccion.abiertas == 0) escriturasFueraDeTransaccion += "consentimiento_local"
+                    consentimientoLocalDao.insertarSiNoExiste(fila)
+                }
+            }
+            val cola = object : OutboxDao by outboxDao {
+                override suspend fun insertar(fila: OutboxEntity) {
+                    if (transaccion.abiertas == 0) escriturasFueraDeTransaccion += "outbox"
+                    outboxDao.insertar(fila)
+                }
+            }
+
+            crearRepositorio(transaccion = transaccion, consentimientoLocalDao = marcaLocal, outboxDao = cola)
+                .aceptarConsentimiento()
+
+            assertEquals(1, transaccion.cantidad)
+            assertEquals(emptyList<String>(), escriturasFueraDeTransaccion)
+            assertEquals(1, consentimientoLocalDao.contenido().size)
+            assertEquals(1, outboxDao.filas().size)
+        }
+
+    @Test
+    fun `aceptarConsentimiento de nuevo no pisa la fecha de la primera aceptacion`() = runTest(dispatcher) {
         sesion.establecer(alumnoId = ID_ALUMNO)
-        alumnoDao.guardar(alumnoDto(id = ID_ALUMNO, estado = "INVITADO").toEntity(ID_COACH))
-        api.alConsentimiento = { throw IOException("sin red") }
+        consentimientoLocalDao.insertarSiNoExiste(ConsentimientoLocalEntity(ID_ALUMNO, aceptadoEnMillis = 1_000L))
 
-        val resultado = repositorio.aceptarConsentimiento()
+        repositorio.aceptarConsentimiento()
 
-        // La red falló, pero la escritura local ya se hizo (regla 2).
-        assertTrue(resultado.isFailure)
-        assertTrue(resultado.exceptionOrNull() is ErrorDeAlumno.SinConexion)
-        val outbox = outboxDao.filas.single()
-        assertEquals(ID_ALUMNO, outbox.alumnoId)
-        assertEquals(instanteFijo.toEpochMilli(), outbox.creadoEnMillis)
-        val alumno = alumnoDao.obtenerPorId(ID_ALUMNO)
-        assertEquals(instanteFijo.toEpochMilli(), alumno?.consentimientoEnMillis)
+        assertEquals(listOf(ConsentimientoLocalEntity(ID_ALUMNO, 1_000L)), consentimientoLocalDao.contenido())
     }
 
     @Test
-    fun `aceptarConsentimiento con backend ok escribe Room y manda acepto true`() = runTest(dispatcher) {
+    fun `aceptarConsentimiento programa el envio al terminar la transaccion, nunca dentro`() = runTest(dispatcher) {
         sesion.establecer(alumnoId = ID_ALUMNO)
-        alumnoDao.guardar(alumnoDto(id = ID_ALUMNO, estado = "INVITADO").toEntity(ID_COACH))
-        api.alConsentimiento = { alumnoDto(id = ID_ALUMNO, estado = "ACTIVO") }
+        var dentroDeLaTransaccion = false
+        val transaccion = object : TransactionRunner {
+            override suspend fun <R> invoke(bloque: suspend () -> R): R {
+                dentroDeLaTransaccion = true
+                try {
+                    return bloque()
+                } finally {
+                    dentroDeLaTransaccion = false
+                }
+            }
+        }
+        val programadoDentro = mutableListOf<Boolean>()
+        val programador = object : ProgramadorSync {
+            override fun sincronizarAhora() {
+                programadoDentro += dentroDeLaTransaccion
+            }
 
+            override fun programar() = error("no se usa")
+
+            override fun cancelar() = error("no se usa")
+        }
+
+        crearRepositorio(transaccion, programador).aceptarConsentimiento()
+
+        assertEquals(listOf(false), programadoDentro)
+        assertEquals(1, outboxDao.filas().size)
+    }
+
+    @Test
+    fun `aceptarConsentimiento sin sesion de alumno falla con Inesperado y no encola nada`() = runTest(dispatcher) {
         val resultado = repositorio.aceptarConsentimiento()
 
-        assertTrue(resultado.isSuccess)
-        assertTrue(api.consentimientosRecibidos.single().acepto)
-        assertEquals(1, outboxDao.filas.size)
+        assertTrue(resultado.exceptionOrNull() is ErrorDeAlumno.Inesperado)
+        assertTrue(outboxDao.filas().isEmpty())
+        assertTrue(consentimientoLocalDao.contenido().isEmpty())
+        assertTrue(programador.llamadas.isEmpty())
+    }
+
+    @Test
+    fun `consentimientoAceptado emite true en cuanto se acepta, sin esperar a la red`() = runTest(dispatcher) {
+        sesion.establecer(alumnoId = ID_ALUMNO)
+
+        repositorio.consentimientoAceptado().test {
+            assertFalse(awaitItem())
+
+            repositorio.aceptarConsentimiento()
+
+            assertTrue(awaitItem())
+        }
+        assertTrue(api.consentimientosRecibidos.isEmpty())
+    }
+
+    @Test
+    fun `consentimientoAceptado emite true al reabrir la app con el consentimiento ya aceptado`() =
+        runTest(dispatcher) {
+            sesion.establecer(alumnoId = ID_ALUMNO)
+            repositorio.aceptarConsentimiento()
+
+            // Un repositorio nuevo sobre la misma base, como al reabrir la app.
+            crearRepositorio().consentimientoAceptado().test {
+                assertTrue(awaitItem())
+            }
+        }
+
+    @Test
+    fun `el consentimiento de otro alumno no cuenta`() = runTest(dispatcher) {
+        consentimientoLocalDao.insertarSiNoExiste(ConsentimientoLocalEntity(ID_OTRO_ALUMNO, 1_000L))
+        sesion.establecer(alumnoId = ID_ALUMNO)
+
+        repositorio.consentimientoAceptado().test {
+            assertFalse(awaitItem())
+        }
+    }
+
+    @Test
+    fun `consentimientoAceptado sin sesion de alumno emite false`() = runTest(dispatcher) {
+        consentimientoLocalDao.insertarSiNoExiste(ConsentimientoLocalEntity(ID_ALUMNO, 1_000L))
+
+        repositorio.consentimientoAceptado().test {
+            assertFalse(awaitItem())
+        }
+    }
+
+    @Test
+    fun `consentimientoAceptado sigue a la sesion, tras cerrar y volver a entrar el mismo alumno sigue aceptado`() =
+        runTest(dispatcher) {
+            sesion.establecer(alumnoId = ID_ALUMNO)
+            repositorio.aceptarConsentimiento()
+
+            repositorio.consentimientoAceptado().test {
+                assertTrue(awaitItem())
+
+                sesion.establecer(alumnoId = null)
+                assertFalse(awaitItem())
+
+                sesion.establecer(alumnoId = ID_OTRO_ALUMNO)
+                expectNoEvents()
+
+                sesion.establecer(alumnoId = ID_ALUMNO)
+                assertTrue(awaitItem())
+            }
+        }
+
+    @Test
+    fun `el logout no borra la marca local del consentimiento`() = runTest(dispatcher) {
+        sesion.establecer(alumnoId = ID_ALUMNO)
+        repositorio.aceptarConsentimiento()
+        val rutinaDao = FakeRutinaDao()
+
+        // La misma limpieza que hacen el logout y el login (D-57), sobre los fakes de este test.
+        DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao).borrar()
+
+        assertEquals(1, consentimientoLocalDao.contenido().size)
+        repositorio.consentimientoAceptado().test {
+            assertTrue(awaitItem())
+        }
     }
 }

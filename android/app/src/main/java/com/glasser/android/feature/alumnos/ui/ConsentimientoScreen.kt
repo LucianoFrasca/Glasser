@@ -6,20 +6,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.glasser.android.R
@@ -66,6 +61,13 @@ fun ConsentimientoContent(
     onAbrirDialogoTextoCompleto: () -> Unit,
     onCerrarDialogoTextoCompleto: () -> Unit,
 ) {
+    // Hasta que Room responde (milisegundos) no se dibuja nada, ni siquiera un spinner: el arranque en
+    // frío ya pasó por dos pantallas vacías con el mismo fondo y un spinner acá sería un destello.
+    if (state.cargando) {
+        GlassScreen {}
+        return
+    }
+
     val colors = GlasserTheme.colors
     val coachNombre = state.coachNombre ?: "tu coach"
 
@@ -92,31 +94,11 @@ fun ConsentimientoContent(
                     text = stringResource(R.string.alumnos_consentimiento_aceptar),
                     onClick = onAceptar,
                     loading = state.aceptando,
-                    enabled = !state.cargando,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
     ) {
-        if (state.cargando) {
-            Spacer(Modifier.height(GlassSpacing.xxxl))
-            CircularProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(40.dp),
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.height(GlassSpacing.l))
-            Text(
-                text = stringResource(R.string.alumnos_consentimiento_cargando),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-            )
-            return@GlassScreen
-        }
-
         Spacer(Modifier.height(GlassSpacing.l))
 
         if (state.error != null) {
@@ -169,20 +151,6 @@ private fun ConsentimientoPreview() {
     GlasserTheme {
         ConsentimientoContent(
             state = ConsentimientoUiState(cargando = false, coachNombre = "Lucas"),
-            onAceptar = {},
-            onCerrarSesion = {},
-            onAbrirDialogoTextoCompleto = {},
-            onCerrarDialogoTextoCompleto = {},
-        )
-    }
-}
-
-@Preview(name = "Consentimiento — cargando", widthDp = 360, heightDp = 640)
-@Composable
-private fun ConsentimientoCargandoPreview() {
-    GlasserTheme {
-        ConsentimientoContent(
-            state = ConsentimientoUiState(cargando = true),
             onAceptar = {},
             onCerrarSesion = {},
             onAbrirDialogoTextoCompleto = {},

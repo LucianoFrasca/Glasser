@@ -11,6 +11,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -24,13 +26,11 @@ sealed interface ConsentimientoEvento {
 /**
  * ViewModel de la pantalla de consentimiento del alumno.
  *
- * Si el alumno ya aceptó (consentimientoEn != null en Room), emite [ConsentimientoEvento.NavegaAHoy]
- * de inmediato sin mostrar la pantalla. Esta es la razón por la que la lectura se hace de Room
- * y no de la red: funciona offline y es instantánea (regla 1 + regla 2 de CLAUDE.md).
- *
- * Al aceptar: llama `aceptarConsentimiento()` que escribe en Room y en el outbox en la misma
- * transacción. La navegación a AlumnoHoy avanza en cuanto Room confirma la escritura local,
- * sin esperar a la red.
+ * Observa `consentimientoAceptado()`, que sale de Room (D-63): mientras sea `false` muestra la pantalla
+ * y, en cuanto es `true`, emite [ConsentimientoEvento.NavegaAHoy] una sola vez. Cubre los dos casos con
+ * el mismo camino: al reabrir la app con el consentimiento ya aceptado navega sin mostrar la pantalla, y
+ * al aceptar navega en cuanto la escritura local quedó hecha, sin esperar a la red (reglas 1 y 2 de
+ * CLAUDE.md).
  */
 @HiltViewModel
 class ConsentimientoViewModel @Inject constructor(
@@ -45,24 +45,11 @@ class ConsentimientoViewModel @Inject constructor(
     val eventos = _eventos.receiveAsFlow()
 
     init {
-        observarAlumnoActual()
-    }
-
-    private fun observarAlumnoActual() {
         viewModelScope.launch {
-            alumnoRepository.alumnoActual().collect { alumno ->
-                if (alumno != null && alumno.consentimientoEn != null) {
-                    // Ya aceptó: redirigir automáticamente sin mostrar la pantalla
-                    _eventos.send(ConsentimientoEvento.NavegaAHoy)
-                } else {
-                    _uiState.update {
-                        it.copy(
-                            cargando = false,
-                            alumnoNombre = alumno?.nombre,
-                        )
-                    }
-                }
-            }
+            alumnoRepository.consentimientoAceptado()
+                .onEach { aceptado -> if (!aceptado) _uiState.update { it.copy(cargando = false) } }
+                .first { it }
+            _eventos.send(ConsentimientoEvento.NavegaAHoy)
         }
     }
 
@@ -71,22 +58,12 @@ class ConsentimientoViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(aceptando = true, error = null) }
             alumnoRepository.aceptarConsentimiento().fold(
-                onSuccess = {
-                    // La escritura local ya está hecha; Room emitirá el cambio y el `observarAlumnoActual`
-                    // detectará consentimientoEn != null y emitirá NavegaAHoy. No navegamos acá
-                    // para no tener dos navegaciones.
-                    _uiState.update { it.copy(aceptando = false) }
-                },
+                // La navegación la dispara `consentimientoAceptado()` al ver la marca local: así no hay
+                // dos caminos que naveguen.
+                onSuccess = { _uiState.update { it.copy(aceptando = false) } },
                 onFailure = { error ->
-                    // Si la red falla pero Room ya tiene el consentimiento guardado (caso offline),
-                    // el Flow de alumnoActual emitirá el cambio y navegará igual.
-                    val errorDeAlumno = error as? ErrorDeAlumno ?: ErrorDeAlumno.Inesperado()
-                    // Solo mostramos error si no es SinConexion (offline first: ya funcionó)
                     _uiState.update {
-                        it.copy(
-                            aceptando = false,
-                            error = if (errorDeAlumno is ErrorDeAlumno.SinConexion) null else errorDeAlumno,
-                        )
+                        it.copy(aceptando = false, error = error as? ErrorDeAlumno ?: ErrorDeAlumno.Inesperado())
                     }
                 },
             )

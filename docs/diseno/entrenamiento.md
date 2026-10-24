@@ -1,0 +1,811 @@
+# Entrenamiento — recorrido crítico del alumno (parte 10, RF-01)
+
+Alcance: Hoy → Entrenar → Sesión → Registrar serie → Cronómetro de descanso → Resumen, más el indicador de sincronización, el rechazo definitivo de un registro y el cierre de sesión con registros sin enviar. **No cubre** el mecanismo del cronómetro en segundo plano (D-06, se define aparte en la 10c), el reemplazo de ejercicios (D-37, parte 10d), Nutrición, Progreso ni Perfil.
+
+Referencias: `docs/producto.md` §2, §6, §7, RF-01, RNF-02, RNF-05 a RNF-08, RNF-15 a RNF-19; `docs/arquitectura.md` §3 (outbox); `docs/decisiones.md` D-06, D-34, D-37, D-38, D-40, D-44; `docs/diseno/sistema-de-diseno.md` ("el sistema"); `docs/diseno/rutinas.md` (formato de parámetros, `GlassDialog`); `docs/diseno/alumnos.md` (consentimiento, `GlassDestructiveButton`); `docs/diseno/auth.md` (Login). Contrato real: `GET /api/alumno/rutina` (`RutinaResponse`, `EjercicioRutinaResponse`: `series`, `repeticionesMin/Max`, `descansoSegundos`, `cargaSugeridaKg`, `pideRir`, `nota`) y `POST /api/alumno/entrenamientos`, `.../series`, `.../finalizar` (D-44: peso 0 a 999,99; repeticiones 1 a 100; RIR 0 a 5 o `null`; hasta 200 series por sesión).
+
+Visual: el Figma de color manda (Hoy 3:222, Entrenar 3:499, Registro de serie 8:158, cronómetro 13:83 y 17:2, resumen 10:193), con los ajustes de accesibilidad del sistema (48 dp, texto >= 12 sp, contraste AA). **Esta spec se armó sin abrir el Figma** (este agente no tiene acceso): la estructura sale de producto, las decisiones y el sistema. `android-ui` tiene que cotejar cada pantalla con su nodo y avisar si el Figma muestra algo que acá falta o sobra.
+
+---
+
+## 0. Notas transversales
+
+### 0.1 Contexto del alumno en el gimnasio
+De pie, una mano, pulgar, 60 a 180 s entre series, pantalla transpirada, música fuerte, señal pobre o nula (§2). Consecuencias para todas las pantallas:
+- **Las acciones primarias van abajo**, a ancho completo y en la mitad inferior (alcance del pulgar): `GlassPrimaryButton` de 56 dp en el pie. Lo secundario o irreversible va arriba o al final del scroll, lejos del pulgar.
+- **Nada espera a la red.** Todo se lee de Room y todo lo que registra el alumno se escribe en Room + outbox en la misma transacción (reglas 1 y 2). Registrar una serie responde en < 100 ms (RNF-02).
+- **Pantalla siempre encendida** en Sesión, Registrar serie y Cronómetro (`keepScreenOn`); se libera al finalizar o al salir de esas pantallas.
+- **Degradé `Training`** (el sistema lo define para "entrenamiento en curso") en Sesión, Registrar serie y Cronómetro. Hoy, Entrenar y Resumen usan `Default`.
+- **Sin sonido ni vibración** salvo lo indicado en cada pantalla: el audio no sirve como interfaz (§2) y la háptica confirma, no informa por sí sola.
+- Orientación vertical (RNF-21), 320 a 600 dp, fuente hasta 200 %.
+
+### 0.2 Convención para contar toques (a confirmar, ver 11)
+Un toque es una pulsación sobre un control (botón, chip, paso de un stepper, campo). **Escribir un número en el teclado no suma toques**: cuenta el toque que abre el campo. Mantener presionado un stepper cuenta como un toque. El ícono de la app cuenta como el primer toque; el login queda afuera (necesita red, `auth.md`).
+
+Criterios del producto, tal como se verifican:
+- **Registrar una serie lleva ≤ 3 toques.** Medido desde el cronómetro o la lista: abrir el registro (1) + cambiar un valor (1, opcional) + "Guardar serie" (1). Los valores llegan **precargados** (ver 6.3), así que el caso típico son **2 toques**.
+- **Del ícono a la primera serie en menos de 4 toques y sin red:** ícono (1) → "Empezá" (2) → "Guardar serie" (3) = **3 toques**. Requiere la rutina ya descargada (ver 0.3).
+- "Comí lo asignado" = 1 toque no aplica acá (Nutrición, parte 12).
+
+### 0.3 Qué es offline y qué no
+- **Hoy y Entrenar** leen la rutina vigente **de Room**. La red solo la refresca (al abrir la app, al recuperar conexión y cada 24 h, `arquitectura.md` §3). Se pinta al instante con lo que haya.
+- **Único caso que espera a la red:** el alumno todavía no bajó nunca su rutina (primera vez después del login). Ahí hay un estado propio con tope de 10 s y "Reintentar" (ver 3.6). Para que no pase en el gimnasio, la rutina se descarga apenas se inicia sesión (ver 10).
+- **Todo lo demás** (empezar, registrar, descansar, finalizar, ver el resumen) funciona en modo avión.
+- **Versión:** la sesión queda atada a la versión de la rutina con la que empezó (regla 4). Si el coach guarda una versión nueva durante el entrenamiento, el alumno sigue con la suya; la nueva aparece en Hoy y Entrenar cuando termine.
+
+### 0.4 Terminología
+"Rutina", "día", "ejercicio", "serie", "repeticiones", "peso", "carga", "descanso", "RIR", "entrenamiento", "coach" (§6). Se usa "carga sugerida" y "Última vez" (nunca "obligatoria" ni "prescrita"). "Día" es un día de entrenamiento de la rutina ("Día 2 · Espalda"), no un día de la semana. Prohibido "dieta", "tratamiento" y "prescripción". El nombre del día es el que manda el servidor: si es exactamente "Día {n}" se muestra solo "Día {n}"; si no, "Día {n} · {nombre}".
+
+### 0.5 Indicador de sincronización (transversal)
+Discreto: texto corto + ícono, **sin color como único portador**, sin modal y sin bloquear nada. Estados:
+
+| Estado | Condición | Texto | Ícono |
+|---|---|---|---|
+| Sincronizado | outbox vacía y sin rechazos por revisar | "Todo sincronizado" | `ic_check` |
+| Sin conexión | sin red y outbox vacía | "Sin conexión. Todo se guarda en tu celular." | — |
+| Pendiente | outbox con operaciones del alumno | "{n} registros sin enviar" / "1 registro sin enviar" | — |
+| Pendiente sin conexión | ambas | "Sin conexión. {n} registros sin enviar." | — |
+| Pendiente sin serie | solo hay operaciones de la sesión (iniciar o finalizar) o el consentimiento | "Hay datos sin enviar." | — |
+| Error | >= 1 registro rechazado de forma definitiva (4xx) sin revisar | `GlassErrorBanner` "{n} registros no se pudieron enviar. Quedaron guardados en tu celular, pero tu coach no los va a ver." / "1 registro no se pudo enviar. Quedó guardado en tu celular, pero tu coach no lo va a ver." + `GlassTextButton` "Ver detalle" | `ic_alert` (del banner) |
+
+- **En 10a (D-67) la fila no cuenta.** Mientras la cola de salida no distinga el tipo de cada operación, "Pendiente" y "Pendiente sin conexión" usan siempre la variante genérica: "Hay datos sin enviar." y "Sin conexión. Hay datos sin enviar.". El "{n} registros sin enviar" de la tabla vuelve en 10b, cuando la capa de datos exponga cuántas series hay. El banner de error de 10a no tiene "Ver detalle" (D-61), pero ya lleva la frase de 0.6 sobre el coach: sin botón no hay acción que ofrecer, y el alumno igual tiene que saber qué pasó con el registro.
+- **Unidad de `n` (desde 10b): la serie.** Las operaciones de la sesión (iniciar, finalizar) y el consentimiento no suman a `n`: si solo quedan esas, se usa "Hay datos sin enviar." (así el alumno nunca ve "3 registros" para una sesión con una serie).
+- **Dónde vive:** fila completa en **Hoy** (3.4); una línea sobre ese entrenamiento en **Resumen** (8.6); en **Sesión**, una marca por serie solo si algo no está sincronizado (5.5); en **Entrenar, Registrar serie y Cronómetro** no aparece (no hay nada que el alumno deba decidir ahí).
+- **Texto, no chip, sobre el degradé:** `GlassStatusChip` Neutral (`#C9C7E6` sobre blanco 9 %) no está verificado sobre el degradé pelado y daría ~3,9:1. La fila usa `bodySmall` en `textSecondary` (4,59:1 sobre el tope de `Default`, ~5,5:1 sobre `Training`; calculado a mano, el `ContrastTest` manda).
+- **Antirrebote:** la marca "sin enviar" de una serie aparece recién si pasaron 5 s sin sincronizar, para que con señal no parpadee.
+- **Pendiente no es error.** Un 5xx o la falta de red se reintentan solos con backoff: se ve "Pendiente". Solo un 4xx definitivo pasa a "Error" (`arquitectura.md` §3).
+
+### 0.6 Registro que el servidor rechazó de forma definitiva
+Pasa con un 4xx que no se reintenta (D-44): `409 ORDEN_REPETIDO`, `409 ENTRENAMIENTO_FINALIZADO`, `409 LIMITE_DE_ENTRENAMIENTOS`, `404` (día o sesión inexistente) o `400`. Es raro (el cliente valida los mismos rangos y la cola respeta el orden), pero tiene que estar resuelto.
+
+**Qué ve el alumno**
+1. En **Hoy**, el banner de error del 0.5 con "Ver detalle".
+2. "Ver detalle" abre un `GlassDialog` con la lista de lo rechazado (hasta 5 y luego "y {n} más"): "{Ejercicio} · Serie {k} · {peso} kg × {reps} · {dd/MM} {HH:mm}" y debajo el motivo en lenguaje llano (nunca el código, el campo ni el HTTP).
+3. Si lo rechazado es una **sesión entera** (por ejemplo `LIMITE_DE_ENTRENAMIENTOS`), se lista la sesión ("Día 2 · Espalda · {dd/MM}, {n} series") y no cada serie.
+
+**Qué puede hacer:** una sola acción, **"Entendido"**. No hay "Reintentar" (un 4xx no cambia por reintentar) ni "Descartar" (no se pierde nada del alumno). "Entendido" marca el rechazo como revisado: el banner desaparece, el indicador vuelve a "Todo sincronizado" y el registro **sigue en el celular**, marcado "No se pudo enviar" en la sesión y en el resumen.
+
+**Qué se le dice, con honestidad:** el registro quedó guardado solo en su celular y **su coach no lo va a ver**. Texto del diálogo (título "No se pudieron enviar"): "Estos registros quedaron guardados en tu celular, pero tu coach no los va a ver."
+
+**Motivos (texto exacto, uno por registro):**
+
+| Causa | Texto |
+|---|---|
+| `ORDEN_REPETIDO` | "Chocó con otra serie que ya estaba guardada en este entrenamiento." |
+| `ENTRENAMIENTO_FINALIZADO` | "Este entrenamiento ya estaba terminado en el servidor." |
+| `LIMITE_DE_ENTRENAMIENTOS` | "Llegaste al máximo de entrenamientos por día." |
+| `404`, `400` y cualquier otro 4xx | "El servidor no aceptó este registro." |
+
+Un `401` lo resuelve la capa de sesión (renovar o volver al ingreso) y no es un rechazo del registro: la cola sigue pendiente.
+
+### 0.7 Cierre de sesión con registros sin enviar (decisión del usuario sobre D-34)
+**Regla:** al cerrar sesión **no se descartan registros**. Los registros pendientes y el entrenamiento en curso del alumno quedan guardados en el dispositivo y se envían cuando **ese mismo alumno** vuelva a iniciar sesión. El resto de los datos locales (alumnos, rutinas, cachés, catálogo) sí se borra. **No hay opción de descartar.**
+
+**Dónde está el cierre de sesión en esta parte:** la barra inferior solo tiene Hoy y Entrenar y Perfil llega en su parte, así que el alumno cierra sesión desde la **barra superior de Hoy** con `GlassTextButton` "Cerrar sesión", lejos del pulgar a propósito (mismo criterio que la pantalla de consentimiento). Es **provisorio**: cuando exista Perfil se mueve ahí (propuesta, ver 11). No aparece en Sesión, Registrar serie ni Cronómetro: no se cierra sesión a mitad de un entrenamiento por un toque accidental.
+
+**Siempre hay confirmación** (`GlassDialog`), incluso sin pendientes. Motivo: iniciar sesión necesita red. Un cierre accidental en el gimnasio, sin señal, deja al alumno sin rutina hasta que tenga conexión.
+
+Diálogo: título "¿Cerrar sesión?". El cuerpo se arma con los párrafos que apliquen, en este orden:
+
+| Si… | Párrafo |
+|---|---|
+| siempre | "Vas a tener que volver a ingresar con tu email y tu contraseña." |
+| sin conexión | "Estás sin conexión. Para volver a entrar vas a necesitar conexión y, hasta entonces, no vas a poder entrenar." |
+| hay un entrenamiento en curso | "Tenés un entrenamiento sin terminar. Lo vas a poder continuar cuando vuelvas a entrar." |
+| `n` >= 2 series pendientes | "Tenés {n} registros sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían." |
+| `n` = 1 | "Tenés 1 registro sin enviar. No se pierde: queda guardado en este celular y se envía cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no lo ve ni se le envía." |
+| solo operaciones de la sesión | "Tenés datos de tu entrenamiento sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían." |
+
+**En 10a (D-67)** los dos últimos párrafos de pendientes se reemplazan por uno solo, sin número: "Tenés datos sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían." El "{n} registros" vuelve en 10b junto con la fila de 0.5. El párrafo "Estás sin conexión..." sale de una consulta de conectividad hecha **al abrir el diálogo**, no del estado de la fila de sincronización (D-64).
+
+**Si el cierre de sesión falla** (error al borrar la sesión local, raro), el botón "Cerrar sesión" vuelve a quedar disponible y un `Snackbar` dice "No pudimos cerrar tu sesión. Probá de nuevo." (D-70).
+
+Botones: **"Cancelar"** (`GlassTextButton` `Accent`, foco inicial, es la salida segura) y **"Cerrar sesión"** (`GlassTextButton` `Default`). No se usa `GlassDestructiveButton`: no se destruye nada.
+
+**Qué ve el alumno al volver a entrar:**
+- *El mismo alumno:* entra a Hoy y el indicador muestra "{n} registros sin enviar" y pasa a "Todo sincronizado". Si dejó un entrenamiento en curso, Hoy ofrece "Continuar" (la sesión conserva su copia del día, ver 10). No hay aviso extra.
+- *Otra cuenta (otro alumno o un coach):* **no ve nada de los registros del anterior**: ni en los conteos, ni en el indicador, ni en "Continuar". Los registros siguen guardados y se envían solo cuando vuelva el dueño. Nunca se envían con el token de otra cuenta (ver 10).
+
+**Qué ve cualquiera en el Login si hay pendientes de un alumno anterior** (la app no sabe quién va a ingresar, así que el aviso es neutro y no nombra a nadie): una `GlassCard` `Normal` entre el subtítulo y el campo de email, texto `bodySmall` en `textSecondary`: **"Este celular tiene registros sin enviar de una cuenta. Se envían cuando esa cuenta vuelva a ingresar."** No bloquea el login ni lleva botón. Se lee en TalkBack después del subtítulo. Sobre `GlassCard Normal` el contraste es 7,2:1 (`Small` sobre el degradé no se usa: ~4,1:1).
+
+Lo que no resuelve esta spec (ver 11): los registros de una cuenta que nunca vuelve quedan en el celular indefinidamente.
+
+---
+
+## 1. Componentes e íconos
+
+Se reutiliza todo lo que existe en `core/designsystem/components/`: `GlassScreen` (`Default` y `Training`), `GlassTopBar`, `GlassCard` (`Normal`, `Active`, `Completed`, `Pending`), `GlassPrimaryButton`, `GlassCompactButton`, `GlassTextButton` (`Default`, `Accent`), `GlassStepper` (`Box`), `GlassNumericField`, `GlassSelectionChip`, `GlassStatusChip`, `GlassErrorBanner`, `GlassProgressBar`, `GlassNumeralDisplay`, `GlassDialog` y el `Snackbar` de M3 (ya usado en el proyecto).
+
+**Nuevo en 10a: `GlassBottomNav`.** Está especificado en el sistema (5.14, "parte 5") pero **no existe en el código**. Hace falta ahora: Hoy y Entrenar son los dos primeros destinos de la barra del alumno.
+- Anatomía y tamaños: los del sistema (relleno `navFill`, borde superior `navBorder`, alto 78 dp + inset, destino con `weight(1f)`, ícono de 24 dp, etiqueta `labelSmall`, raya lima de 3 dp en el activo).
+- **Dos destinos por ahora** (Hoy, Entrenar). Al sumarse Nutrición, Progreso y Perfil en sus partes, el componente no cambia: recibe la lista de destinos y calcula "pestaña {i} de {n}".
+- **Se oculta en Sesión, Registrar serie, Cronómetro y Resumen** (propuesta, ver 11): en el entrenamiento la mitad inferior es del botón primario y un toque al lado cambiaría de pestaña sin querer. Hoy y Entrenar la muestran.
+- **Íconos nuevos** (mismo estilo, Lucide, trazo 2): `ic_house` (Hoy) y `ic_dumbbell` (Entrenar).
+
+**Ningún otro componente nuevo.** Decisiones de reutilización:
+- Registrar serie usa `GlassNumericField` **más** `GlassStepper` por valor: escribir (campo) y ajustar de a un paso (stepper, mantener presionado repite) son dos formas de entrada para el mismo dato; no se agrega un control combinado.
+- El cronómetro es `GlassNumeralDisplay` (72 sp, tope 1,3x) + `GlassProgressBar`; no se pide un anillo circular.
+- RIR usa `GlassSelectionChip` de selección única (seis chips, 0 a 5).
+- "Sin enviar" y "No se pudo enviar" por serie son texto en la fila, no chips (ver 0.5).
+
+---
+
+## 2. Mapa del flujo y alcance por sub-parte
+
+```
+Login ─► (Consentimiento, ya existe) ─► HOY ◄──────────────► ENTRENAR      (barra inferior: solo Hoy y Entrenar)
+                                         │ [Empezá] / [Continuar]   │ [Empezá] en un día (10b)
+                                         ▼                          ▼
+                       ┌─────────► SESIÓN (lista de ejercicios del día) ◄───────────────┐
+                       │                │ tocar ejercicio o [Registrar serie N]         │
+                       │                ▼                                               │
+                       │          REGISTRAR SERIE ──[Guardar serie]──► CRONÓMETRO ──────┘
+                       │                ▲                               │ [Registrar serie N]
+                       │                └───────────────────────────────┘ (salta el resto del descanso)
+                       │ [Finalizar entrenamiento]
+                       └────────────► RESUMEN ──[Listo]──► HOY
+```
+
+- **"Empezá" no pasa por Sesión:** crea la sesión y abre **directamente Registrar serie** del primer ejercicio, con Sesión detrás (atrás o la X de Registrar la muestra). Así "ícono → primera serie" son 3 toques. "Continuar" abre Sesión (el alumno vuelve de una pausa y quiere ver dónde estaba).
+- Última serie del día o descanso de 0 s: **no hay cronómetro**; "Guardar serie" vuelve a Sesión.
+- Atrás del sistema: Hoy sale de la app; Entrenar vuelve a Hoy; Sesión vuelve a Hoy y **no finaliza** (el entrenamiento queda en curso y Hoy ofrece "Continuar"); Registrar serie vuelve a donde estaba (Sesión o Cronómetro) sin guardar; Cronómetro vuelve a Sesión con el descanso **corriendo** (ver 7.7); Resumen vuelve a Hoy.
+
+| Sub-parte | Qué entra |
+|---|---|
+| **10a** | **Hoy** y **Entrenar**, sin botón para empezar (no hay a dónde llevarlo: un botón sin destino sería un stub), con `GlassBottomNav` de dos destinos. Lectura de la rutina desde Room con su descarga y todos sus estados. Cierre de sesión desde Hoy con confirmación y limpieza de cachés (sin las variantes de pendientes de entrenamiento, que todavía no existen). |
+| **10b** | Sesión, Registrar serie, Resumen, "Empezá" y "Continuar" (Hoy) y "Empezá" por día (Entrenar), registro en Room + outbox, indicador de sincronización con datos reales. Del cronómetro solo la pantalla visual y sus estados (sin mecanismo de fondo). |
+| **10c** | Cronómetro con su mecanismo (D-06), WorkManager con el envío real de la outbox, rechazo definitivo (0.6), las variantes del diálogo de cierre de sesión con pendientes (0.7) y el aviso del Login. |
+| **10d** | Reemplazar o agregar ejercicios (D-37). En 10b y 10c la pantalla Sesión solo deja el lugar (ver 5.3). |
+
+---
+
+## 3. Pantalla A — Hoy
+
+### 3.1 Objetivo
+Responder "¿qué entreno hoy?" y llevar a la sesión en un toque. Muestra el **día sugerido** (el siguiente al último entrenado, en ciclo), "Empezá" o "Continuar" y el estado de sincronización. RF-01 paso 1; RNF-01 y RNF-05.
+
+### 3.2 Usuario y contexto
+Alumno de pie en el gimnasio o camino a él, con 30 s o menos, a veces sin señal. Es la primera pantalla después del login y del consentimiento.
+
+### 3.3 Jerarquía
+- **Primario:** el día que toca y el botón "Empezá" / "Continuar" (pie, zona del pulgar, a ancho completo).
+- **Secundario:** saludo, vista previa de los ejercicios, indicador de sincronización.
+- **Lejos del pulgar:** "Cerrar sesión" (arriba a la derecha, texto chico a propósito).
+- **Regla del día sugerido:** si hay una sesión en curso, se muestra esa. Si no, el día con posición siguiente al del último entrenamiento **finalizado**, volviendo al Día 1 después del último. Sin historial: Día 1. Si el último entrenamiento fue de una versión anterior de la rutina, se toma la posición del día; si esa posición ya no existe en la versión vigente, Día 1.
+
+### 3.4 Layout
+
+Con día sugerido (10b agrega el botón; en 10a la pantalla termina en la tarjeta):
+
+```
+┌──────────────────────────────────────────┐
+│ Hoy                        [Cerrar sesión]│  GlassTopBar; acción GlassTextButton
+├──────────────────────────────────────────┤
+│ Hola, Tomás.                              │  headlineLarge, textPrimary
+│ ✓ Todo sincronizado                       │  fila de sincronización (0.5)
+│                                            │
+│ ┌──────────────────────────────────────┐ │
+│ │ Te toca                               │ │  GlassCard Normal; label labelSmall
+│ │ Día 2 · Espalda                       │ │  headlineSmall
+│ │ 5 ejercicios                          │ │  bodyMedium, textSecondary
+│ │ Dominadas · 4 x 6-8                   │ │  titleSmall + bodySmall
+│ │ Remo con barra · 4 x 8-10             │ │
+│ │ Jalón al pecho · 3 x 10-12            │ │
+│ │ y 2 más                               │ │  bodySmall
+│ └──────────────────────────────────────┘ │
+│                                            │
+│ [              Empezá                 ]  │  GlassPrimaryButton (pie, 10b)
+├──────────────────────────────────────────┤
+│        (● Hoy)          Entrenar          │  GlassBottomNav
+└──────────────────────────────────────────┘
+```
+
+Con un entrenamiento en curso (10b): la tarjeta pasa a `Active`, con "Entrenamiento en curso" arriba, el nombre del día, "Hiciste 3 de 12 series" y "Empezaste a las 18:32" en lugar de la lista de ejercicios; el botón dice "Continuar".
+
+### 3.5 Componentes
+Reutilizados: `GlassScreen`, `GlassTopBar` (acción `GlassTextButton`), `GlassCard` (`Normal` / `Active`), `GlassPrimaryButton`, `GlassErrorBanner`, `GlassTextButton`, `GlassDialog` (cierre de sesión y detalle de rechazos). Nuevo: `GlassBottomNav` (sección 1).
+
+### 3.6 Estados
+
+| Estado | Qué se ve |
+|---|---|
+| **Contenido** | Como en el layout. |
+| **Inicializando** (hasta la primera respuesta de Room, milisegundos) | **No se dibuja nada** del contenido: ni spinner, ni saludo, ni la fila de sincronización (que diría "Todo sincronizado" sin saberlo). Quedan la barra superior y la inferior. El arranque en frío (Splash, ruteo, Consentimiento, Hoy) no encadena destellos: las pantallas previas también quedan vacías, con el mismo fondo, mientras Room responde (D-66). |
+| **Cargando** (solo si nunca bajó la rutina) | Spinner centrado con "Buscando tu rutina…", anunciado a TalkBack (`liveRegion` Polite). Tope de 10 s: pasa a error. Con rutina en Room **no hay spinner**: se pinta al instante y se refresca en silencio. |
+| **Sin rutina** (204, D-40) | La tarjeta se reemplaza por título **"Tu coach todavía no te asignó una rutina"**, cuerpo "Cuando la arme, la vas a ver acá." y `GlassPrimaryButton` "Volver a revisar" a ancho completo. El bloque (título, cuerpo y botón) ocupa el resto de la pantalla y va **centrado verticalmente** (D-68). Sin botón de empezar. No es un error. |
+| **Sin conexión, rutina en Room** | Contenido normal. La fila de sincronización dice "Sin conexión. Todo se guarda en tu celular." No hay banner de error: sin señal es lo esperado en el gimnasio. |
+| **Sin conexión, nunca bajó la rutina** | Título "Todavía no bajamos tu rutina", cuerpo "Conectate una vez para descargarla. Después la vas a poder usar sin conexión." y `GlassPrimaryButton` "Reintentar", igual que el caso anterior. |
+| **Error al descargar** (5xx, timeout, 404) sin rutina en Room | Título "No pudimos bajar tu rutina", cuerpo "Probá de nuevo en un rato." y `GlassPrimaryButton` "Reintentar". Con rutina en Room, el error de refresco **no se muestra**. |
+| **Revisando** (después de tocar "Volver a revisar" o "Reintentar") | Es una acción de red (sistema 5.1): el botón pasa a `GlassPrimaryButton(loading = true)`, con spinner en vez de texto, y no se puede tocar. Lo que se ve alrededor no cambia. |
+| **Sesión en curso al reabrir la app** | Tarjeta `Active` y botón **"Continuar"** (10b). La app abre en Hoy, no salta sola a la sesión. Si el cronómetro sigue corriendo, "Continuar" abre el Cronómetro (7.7). |
+| **Sincronización** | Fila de 0.5: sincronizado, sin conexión, pendiente, pendiente sin conexión, pendiente sin serie. |
+| **Rechazo definitivo** | `GlassErrorBanner` + "Ver detalle" sobre la tarjeta (0.6). |
+| **Cierre de sesión** | Diálogo de 0.7. |
+
+Los tres estados sin rutina son la **única salida** de la pantalla, por eso el botón es primario y no de texto (un `GlassTextButton` sin relleno, a media altura, se pierde). En Entrenar (4.6) valen las mismas reglas.
+
+Un alumno en BAJA no llega acá: su sesión se revoca y vuelve al Login (alumnos.md, baja).
+
+### 3.7 Interacciones
+- Empezar (10b): "Empezá" = 1 toque; crea la sesión y abre Registrar serie del primer ejercicio. "Continuar" = 1 toque.
+- Cambiar de pestaña a Entrenar: 1 toque en la barra.
+- "Volver a revisar" y "Reintentar": 1 toque; sin red responde al instante con el `Snackbar` "Sin conexión. No pudimos revisar tu rutina." (no espera un timeout).
+- "Cerrar sesión": 1 toque abre la confirmación (0.7). "Ver detalle": 1 toque.
+- Sin gestos ocultos. Sin pull-to-refresh (es un gesto sin alternativa visible; el refresco es automático).
+- Háptica y sonido: ninguno.
+
+### 3.8 Textos
+- Título de la barra: "Hoy". Acción: "Cerrar sesión".
+- Saludo: "Hola, {nombre}." (primer nombre).
+- Etiqueta de la tarjeta: "Te toca". En curso: "Entrenamiento en curso".
+- Día: "Día {n}" o "Día {n} · {nombre}". "{k} ejercicios" / "1 ejercicio".
+- Fila de ejercicio: "{ejercicio} · {series} x {reps}" (`{reps}` es "8" si mínimo y máximo coinciden y "8-12" si no). Resto: "y {k} más" (se muestran hasta 3).
+- En curso: "Hiciste {a} de {b} series" / "Hiciste 1 de {b} series" / "Todavía no registraste ninguna serie"; "Empezaste a las {HH:mm}".
+- Botones: "Empezá", "Continuar".
+- Sin rutina, cargando, sin conexión y errores: los de 3.6. Botones "Volver a revisar", "Reintentar".
+- Sincronización, rechazos y cierre de sesión: 0.5, 0.6, 0.7.
+
+### 3.9 Accesibilidad
+- **Orden de TalkBack:** título "Hoy" (heading) → "Cerrar sesión" → saludo → estado de sincronización → (banner de error y "Ver detalle", si hay) → tarjeta del día → "Empezá" / "Continuar" → barra inferior (Hoy, Entrenar).
+- Tarjeta (un solo foco, hijos fusionados): "Te toca. Día 2, Espalda. 5 ejercicios: Dominadas, Remo con barra, Jalón al pecho y 2 más." En curso: "Entrenamiento en curso. Día 1, Pecho y tríceps. Hiciste 3 de 12 series. Empezaste a las 18:32."
+- Botón: `contentDescription` "Empezá el Día 2, Espalda" / "Continuar el Día 1, Pecho y tríceps" (el texto visible va primero).
+- Estado de sincronización: se lee como texto ("Todo sincronizado"); `liveRegion` Polite solo cuando cambia a "Error". El banner se anuncia como en `GlassErrorBanner`.
+- Barra inferior: "Hoy, pestaña 1 de 2, seleccionada" y "Entrenar, pestaña 2 de 2".
+- Estado de espera: el spinner y el texto se anuncian juntos, "Buscando tu rutina" (`liveRegion` Polite, solo en Hoy y Entrenar; el mismo componente en las pantallas del coach no cambia). "Inicializando" no se anuncia: no hay nada en pantalla.
+- Mientras `revisando`, el botón conserva su nombre ("Volver a revisar" / "Reintentar") y agrega el estado "cargando", como cualquier `GlassPrimaryButton(loading = true)`.
+- **Fuente al 200 % a 320 dp:** saludo y tarjeta se apilan y crecen sin altura fija; con `fontScale >= 1.5` el botón primario pasa **dentro del scroll**, debajo de la tarjeta, para que barra y botón no se coman la pantalla. Las etiquetas de la barra inferior usan `maxLines = 1` (sistema 6.4). **Decidido en la revisión de 10a (D-69):** con `fontScale >= 1,5`, "Cerrar sesión" sale de la barra superior y pasa al final del scroll, como `GlassTextButton`, lejos del pulgar (sin rutina, debajo del botón de "Volver a revisar" / "Reintentar", dentro de la zona que scrollea). Con fuente normal sigue en la barra. A 200 % y 320 dp el botón mide ~230 dp, deja ~44 dp al título "Hoy" (necesita ~77 dp) y la palabra se parte letra por letra; la spec original no cubría la acción de la barra.
+- Contraste: texto sobre la tarjeta `Normal` 7,2:1; saludo y fila de sincronización sobre el degradé pelado en `textPrimary` y `textSecondary` (permitidos en cualquier zona, sistema sección 2). Nada depende solo del color: "Te toca" y "Entrenamiento en curso" son texto.
+
+### 3.10 Criterios de aceptación de UX
+1. Con la rutina en Room, Hoy se pinta sin red y sin spinner en menos de 2 s desde el arranque en frío (RNF-01).
+2. **Del ícono a la primera serie en menos de 4 toques y sin red** (ícono, "Empezá", "Guardar serie": 3).
+3. "Sin rutina" muestra exactamente "Tu coach todavía no te asignó una rutina" y no se trata como error.
+4. Reabrir la app con una sesión en curso muestra "Continuar" sin pasos extra y sin perder series.
+5. El indicador cubre sincronizado, pendiente, sin conexión y error con **texto**, no solo color.
+6. "Empezá" / "Continuar" miden >= 56 dp de alto, ocupan el ancho y están en la mitad inferior.
+7. Cerrar sesión siempre pide confirmación y, con pendientes, dice cuántos son y que se envían al volver a entrar.
+
+---
+
+## 4. Pantalla B — Entrenar (elegir el día)
+
+### 4.1 Objetivo
+Ver los días de la rutina con sus ejercicios y elegir cuál entrenar. RF-01 paso 1. **10a:** solo la lista, sin botón para empezar. **10b:** "Empezá" en cada día.
+
+### 4.2 Usuario y contexto
+Alumno que no quiere el día sugerido (cambió el plan, falta una máquina) o que quiere ver qué trae cada día. Mira y elige en menos de 20 s.
+
+### 4.3 Jerarquía
+- **Primario:** la lista de días, con el sugerido marcado.
+- **Secundario:** los ejercicios de cada día (series x repeticiones, descanso) y, en 10b, "Empezá".
+- **Oculto:** nada. No se colapsa nada tras un gesto: la lista de ejercicios de cada día está siempre a la vista.
+
+### 4.4 Layout
+
+```
+┌──────────────────────────────────────────┐
+│ Entrenar                                  │  GlassTopBar (destino raíz, sin volver)
+├──────────────────────────────────────────┤
+│ Tu rutina tiene 3 días.                   │  bodyMedium, textPrimary
+│                                            │
+│ ┌──────────────────────────────────────┐ │
+│ │ Día 1 · Pecho y tríceps               │ │  GlassCard Normal (no clickeable)
+│ │ 5 ejercicios                          │ │
+│ │ Press de banca plano con barra        │ │  titleSmall
+│ │ 4 x 8-12 · descanso 1 min 30 s        │ │  bodySmall, textSecondary
+│ │ Aperturas con mancuernas              │ │
+│ │ 3 x 12 · descanso 1 min               │ │
+│ │ ⋮                                     │ │
+│ │                          [Empezá]     │ │  GlassCompactButton (solo 10b)
+│ └──────────────────────────────────────┘ │
+│ ┌──────────────────────────────────────┐ │
+│ │ Día 2 · Espalda        [Te toca]      │ │  GlassStatusChip Positive
+│ │ ...                                   │ │
+│ └──────────────────────────────────────┘ │
+├──────────────────────────────────────────┤
+│         Hoy          (● Entrenar)         │  GlassBottomNav
+└──────────────────────────────────────────┘
+```
+
+### 4.5 Componentes
+Reutilizados: `GlassScreen` (`scrollable = false` con `LazyColumn`: hay hasta 7 días de hasta 20 ejercicios), `GlassTopBar`, `GlassCard` (`Normal`; `Active` para el día en curso), `GlassStatusChip` (`Positive` "Te toca", `Info` "En curso"), `GlassCompactButton` ("Empezá" / "Continuar", 10b), `GlassErrorBanner`, `GlassTextButton`, `GlassBottomNav`. Nuevos: ninguno.
+
+La tarjeta de día **no es clickeable**: empezar es un botón explícito (10b). Así un toque en la lista nunca crea una sesión sin querer: una sesión creada no se puede borrar (D-44) y cuenta para el tope de 20 por día.
+
+### 4.6 Estados
+- **Cargando, sin rutina, sin conexión (sin rutina en Room) y error de descarga:** los mismos textos, acciones y reglas que Hoy (3.6). Con la rutina en Room se pinta al instante.
+- **Contenido:** lista de días como en el layout. El día sugerido lleva el chip "Te toca".
+- **Sin conexión con rutina en Room:** contenido normal, sin banner.
+- **Sesión en curso (10b):** el día en curso usa `Active` con el chip "En curso" y su botón dice "Continuar". En los demás días **"Empezá" queda deshabilitado** y arriba de la lista se lee "Terminá o finalizá tu entrenamiento en curso para empezar otro." (hay una sola sesión en curso por vez).
+- **Sincronización:** no se muestra acá (0.5). Un rechazo definitivo se ve en Hoy.
+- **Pendiente de sincronizar:** no aplica (es lectura).
+
+### 4.7 Interacciones
+- Elegir un día (10b): "Empezá" = 1 toque → Registrar serie del primer ejercicio. Desde la app abierta en Hoy son 2 toques (pestaña + "Empezá").
+- Sin gestos ocultos; sin ordenar ni reordenar días (los define el coach).
+- Háptica y sonido: ninguno.
+
+### 4.8 Textos
+- Título: "Entrenar". Subtítulo: "Tu rutina tiene {n} días." / "Tu rutina tiene 1 día."
+- Día: "Día {n}" o "Día {n} · {nombre}"; "{k} ejercicios" / "1 ejercicio".
+- Ejercicio: nombre; debajo "{series} x {reps} · descanso {descanso}". `{descanso}` con el formato de `rutinas.md` 6.8: "1 min 30 s", "2 min", "45 s" y, para 0, "sin descanso" ("4 x 10 · sin descanso").
+- Chips: "Te toca", "En curso". Botones (10b): "Empezá", "Continuar".
+- Aviso con sesión en curso: "Terminá o finalizá tu entrenamiento en curso para empezar otro."
+- Sin rutina y errores: los de 3.6.
+
+### 4.9 Accesibilidad
+- **Orden de TalkBack:** título "Entrenar" (heading) → subtítulo → cada día (tarjeta) → barra inferior. Dentro de la tarjeta: nombre del día → ejercicios → "Empezá" (10b).
+- Tarjeta de día (grupo, hijos fusionados salvo el botón): "Día 2, Espalda, te toca. 5 ejercicios. Dominadas, 4 series de 6 a 8 repeticiones, descanso 1 minuto 30 segundos. Remo con barra, …". Con repeticiones fijas: "4 series de 8 repeticiones".
+- Botón (10b): `contentDescription` "Empezá el Día 2, Espalda" / "Continuar el Día 1, Pecho y tríceps"; deshabilitado: `stateDescription` "No disponible: tenés un entrenamiento en curso".
+- Barra inferior: "Entrenar, pestaña 2 de 2, seleccionada".
+- **Fuente al 200 % a 320 dp:** nombre y chip se apilan (`FlowRow`); nombres de ejercicio sin `maxLines`; sin alturas fijas; el botón "Empezá" va en su propia fila.
+- Contraste: texto sobre `GlassCard Normal` en `textPrimary`/`textSecondary` (7,2:1); chips según el sistema.
+
+### 4.10 Criterios de aceptación de UX
+1. Entrenar muestra todos los días de la rutina vigente con todos sus ejercicios, sin gesto para abrirlos.
+2. El día sugerido es el mismo que muestra Hoy y se distingue por **texto** ("Te toca").
+3. En 10a no hay ningún botón de empezar; en 10b "Empezá" crea la sesión en 1 toque.
+4. Tocar el cuerpo de una tarjeta no inicia nada.
+5. Con una sesión en curso solo se puede "Continuar" esa; el resto está deshabilitado y lo explica.
+6. Funciona sin red con la rutina en Room; "sin rutina" usa el texto de D-40.
+7. Todo botón >= 48 dp; nada se corta con fuente 200 % a 320 dp.
+
+---
+
+## 5. Pantalla C — Sesión (ejercicios del día)
+
+### 5.1 Objetivo
+Mostrar qué toca hacer en el día, qué falta y qué se hizo, y abrir el registro de la próxima serie. RF-01 pasos 2 y 3. **Parte 10b.**
+
+### 5.2 Usuario y contexto
+Alumno de pie, entre series o parado frente a la máquina. Mira de reojo, a veces con la mano mojada. Entra y sale de esta pantalla muchas veces por entrenamiento.
+
+### 5.3 Jerarquía
+- **Primario:** el ejercicio actual (la tarjeta `Active`) y el botón "Registrar serie {k}" al pie, en la zona del pulgar.
+- **Secundario:** el resto de los ejercicios (completos y pendientes), la carga de la última vez y la carga sugerida, las series ya hechas.
+- **Al final del scroll, lejos del pulgar:** "Finalizar entrenamiento" (rara vez se usa y no se debe tocar sin querer).
+- **Lugar reservado para 10d (D-37):** cada tarjeta de ejercicio deja libre una **fila de acciones al pie** (hoy vacía) donde irá "Cambiar ejercicio", y al final de la lista queda libre el lugar de "Agregar un ejercicio". **No se dibuja nada ni se deja un botón sin acción.**
+- **Ejercicio actual:** el primero, en orden de rutina, que todavía tiene series sin completar. El alumno puede tocar **cualquier** tarjeta para registrar ahí (equipo ocupado) sin reordenar nada.
+
+### 5.4 Layout
+
+```
+┌──────────────────────────────────────────┐
+│ ←   Día 1 · Pecho y tríceps               │  GlassTopBar, gradiente Training
+├──────────────────────────────────────────┤
+│ ┌──────────────────────────────────────┐ │
+│ │ Descanso  01:12                      ›│ │  GlassCard Normal clickeable, solo con descanso corriendo (7.7)
+│ └──────────────────────────────────────┘ │
+│ Sin conexión. Todo se guarda en tu celular│  bodySmall (solo sin red, 0.5)
+│ ┌─ Active ─────────────────────────────┐ │
+│ │ 1. Press de banca plano con barra     │ │  titleSmall
+│ │ [En curso]            2 de 4 series   │ │  GlassStatusChip Info + texto
+│ │ 8-12 repeticiones · descanso 1 min 30 s│ │  bodyMedium
+│ │ Última vez: 60 kg × 10                │ │  bodyMedium (o "Todavía no lo hiciste")
+│ │ Carga sugerida: 60 kg                 │ │  bodySmall, solo si el coach la cargó
+│ │ Nota: Pausa de un segundo abajo       │ │  bodySmall, solo si hay nota
+│ │ Serie 1 · 60 kg × 10 · RIR 2          │ │  filas de lo registrado
+│ │ Serie 2 · 60 kg × 9 · Sin enviar      │ │
+│ │ (fila de acciones, vacía hasta 10d)   │ │
+│ └──────────────────────────────────────┘ │
+│ ┌─ Pending ────────────────────────────┐ │
+│ │ 2. Aperturas con mancuernas           │ │
+│ │ [Pendiente]           0 de 3 series   │ │  GlassStatusChip Neutral
+│ │ 12 repeticiones · descanso 1 min      │ │
+│ │ Última vez: 14 kg × 12                │ │
+│ └──────────────────────────────────────┘ │
+│ ┌─ Completed ──────────────────────────┐ │
+│ │ 3. Fondos en banco                    │ │
+│ │ [✓ Completo]          3 de 3 series   │ │  GlassStatusChip Positive + ic_check
+│ └──────────────────────────────────────┘ │
+│        ⋮                                  │
+│ [Finalizar entrenamiento]                 │  GlassTextButton (final del scroll)
+├──────────────────────────────────────────┤
+│ [       Registrar serie 3        ]       │  GlassPrimaryButton (pie, fijo)
+└──────────────────────────────────────────┘
+```
+
+Cuando no queda ninguna serie por hacer, el botón del pie pasa a **"Finalizar entrenamiento"** y el "Finalizar entrenamiento" del final del scroll desaparece (queda una sola vía).
+
+### 5.5 Componentes
+Reutilizados: `GlassScreen` (`Training`; `scrollable = false` + `LazyColumn`, con el botón del pie como `bottomBar`), `GlassTopBar`, `GlassCard` (`Active`, `Pending`, `Completed`: el sistema ya los pensó para esto), `GlassStatusChip`, `GlassPrimaryButton`, `GlassTextButton`, `GlassDialog`. Nuevos: ninguno.
+
+Cada serie registrada es una línea de texto: "Serie {k} · {peso} kg × {reps}" + " · RIR {r}" si lo cargó + marca de sincronización: " · Sin enviar" (pendiente más de 5 s) o " · No se pudo enviar" (con `ic_alert`, rechazo definitivo). Una serie sincronizada no lleva marca.
+
+### 5.6 Estados
+- **Cargando:** se lee de Room, es instantáneo. Si tarda, spinner "Abriendo tu entrenamiento…".
+- **Contenido:** como en el layout. Tarjeta `Active` en el actual, `Completed` en los completos (todas sus series hechas), `Pending` en el resto. Una tarjeta con series hechas pero incompletas es `Active` si es la actual y `Pending` si no, **siempre con las series registradas visibles**.
+- **Vacío:** no aplica; un día siempre tiene al menos un ejercicio (RF-02).
+- **Error:** si faltara la copia del día de la sesión (no debería pasar, ver 10), título "No pudimos abrir este entrenamiento" y `GlassTextButton` "Volver a Hoy".
+- **Sin conexión:** una línea `bodySmall` "Sin conexión. Todo se guarda en tu celular." arriba de la lista. No bloquea, no es banner de error.
+- **Pendiente de sincronizar:** marca por serie (arriba). La fila completa vive solo en Hoy.
+- **Descanso corriendo:** tarjeta chica clickeable arriba, ver 7.7.
+- **Series extra:** si un ejercicio ya cumplió su objetivo y el alumno toca la tarjeta, Registrar serie abre con "Serie 5 (extra)".
+- **Finalizar:** con series sin hacer, `GlassDialog` "¿Finalizar el entrenamiento?"; sin ninguna serie registrada, el cuerpo cambia (5.8). Con todo hecho, no pregunta.
+
+### 5.7 Interacciones
+- **Registrar la próxima serie:** "Registrar serie {k}" = 1 toque → Registrar serie. Tocar una tarjeta = 1 toque → Registrar serie de ese ejercicio.
+- **Finalizar:** 1 toque (y 1 más en el diálogo si faltan series) → Resumen.
+- Atrás o la flecha: vuelve a Hoy sin finalizar.
+- Sin gestos ocultos. Háptica y sonido: ninguno. Pantalla siempre encendida.
+- Una sesión finalizada no admite series nuevas (D-44): después de "Finalizar" no hay forma de sumar más.
+
+### 5.8 Textos
+- Título: "Día {n}" o "Día {n} · {nombre}".
+- Tarjeta: "{i}. {ejercicio}". Progreso: "{a} de {b} series" (con a = 1: "1 de {b} series").
+- Línea de parámetros: "{reps} repeticiones · descanso {descanso}" (`{reps}` es "8" o "8-12").
+- Última vez: "Última vez: {peso} kg × {reps}" (la primera serie de la última sesión en que hizo ese ejercicio; peso con coma decimal, "62,5"). Sin historial: "Todavía no lo hiciste". Carga sugerida: "Carga sugerida: {peso} kg" (solo si el coach la cargó). Nota: "Nota: {texto}".
+- Chips: "En curso", "Pendiente", "Completo".
+- Filas de series: "Serie {k} · {peso} kg × {reps}" + " · RIR {r}" + " · Sin enviar" / " · No se pudo enviar".
+- Botones: "Registrar serie {k}", "Finalizar entrenamiento".
+- Sin conexión: "Sin conexión. Todo se guarda en tu celular."
+- Diálogo de finalizar — título: "¿Finalizar el entrenamiento?". Cuerpo con series hechas: "Te faltan {n} series de las que planificó tu coach. Si finalizás ahora, no vas a poder sumar más series a este entrenamiento." Sin ninguna: "Todavía no registraste ninguna serie. Si finalizás ahora, no vas a poder sumar series a este entrenamiento." Botones: "Seguir entrenando" (`GlassTextButton` `Accent`, foco inicial) y "Finalizar" (`GlassTextButton` `Default`).
+- Error: "No pudimos abrir este entrenamiento". Botón: "Volver a Hoy".
+
+### 5.9 Accesibilidad
+- **Orden de TalkBack:** título (heading) → volver → (descanso, si corre) → (aviso sin conexión) → cada ejercicio en orden de rutina → "Finalizar entrenamiento" → botón del pie. Al abrir la pantalla el foco va al ejercicio actual.
+- Tarjeta (hijos fusionados, rol botón): "Press de banca plano con barra, ejercicio 1, en curso. 2 de 4 series. 8 a 12 repeticiones, descanso 1 minuto 30 segundos. Última vez: 60 kilos por 10. Carga sugerida 60 kilos. Con nota: Pausa de un segundo abajo. Serie 1, 60 kilos por 10, RIR 2. Serie 2, 60 kilos por 9, sin enviar. Botón." El estado lo aporta `GlassCard` (`stateDescription`: "En curso", "Completada", "Pendiente") más el chip.
+- Botón del pie: `contentDescription` "Registrar serie 3 de Press de banca plano con barra".
+- "No se pudo enviar" se lee con su ícono de aviso fusionado al texto.
+- **Fuente al 200 % a 320 dp:** estado y progreso se apilan (`FlowRow`); filas de series con varias líneas; el botón del pie queda fijo (no hay barra inferior en esta pantalla) y el contenido scrollea encima. Sin alturas fijas ni `maxLines`.
+- Contraste: `Training` es más oscuro que `Default`, así que `textSecondary` y lima lo cumplen (~5,5:1 y ~6,5:1, a mano); `textTertiary` no se usa fuera de tarjetas.
+
+### 5.10 Criterios de aceptación de UX
+1. Cada ejercicio muestra de un vistazo las series objetivo, el rango de repeticiones, el descanso y la **carga de la última vez** (o "Todavía no lo hiciste").
+2. El ejercicio actual se distingue por texto ("En curso") y por la tarjeta `Active`, no solo por color.
+3. Desde Sesión, registrar la próxima serie lleva 2 toques ("Registrar serie {k}" + "Guardar serie").
+4. Se puede registrar en cualquier ejercicio sin respetar el orden.
+5. "Finalizar entrenamiento" está lejos del pulgar y pide confirmación si faltan series.
+6. Una serie sin sincronizar o rechazada lo dice por texto en su fila.
+7. Atrás no finaliza ni pierde series; reabrir la app deja la sesión en curso.
+8. La pantalla deja una fila libre al pie de cada ejercicio y al final de la lista para 10d, sin elementos huérfanos.
+9. Con fuente 200 % a 320 dp, nada se corta ni se superpone; el botón del pie nunca queda tapado.
+
+---
+
+## 6. Pantalla D — Registrar serie
+
+### 6.1 Objetivo
+Cargar peso, repeticiones y, si el ejercicio lo pide, RIR de una serie, y guardarla al instante, sin red. RF-01 pasos 4 y 5. **Parte 10b.**
+
+### 6.2 Usuario y contexto
+De pie, con una mano, con el pulgar y la pantalla transpirada, acaba de terminar la serie. Tiene unos segundos y no quiere tipear. Tiene que poder guardar sin mirar demasiado.
+
+### 6.3 Jerarquía
+- **Primario:** "Guardar serie" (pie, 56 dp, a ancho completo) y los valores de peso y repeticiones (grandes, en la mitad inferior).
+- **Secundario:** RIR (solo si el ejercicio lo pide), la nota del coach, la última vez.
+- **Contexto arriba:** qué ejercicio y qué serie es.
+- **Valores precargados** (la clave de los 2 toques), por orden de prioridad:
+  - **Peso:** el de la serie anterior de este ejercicio en esta sesión → el de la serie del mismo número la última vez (si no, la última de esa sesión) → la carga sugerida del coach → **vacío**.
+  - **Repeticiones:** las de la serie anterior de este ejercicio en esta sesión → las de la misma serie la última vez → el mínimo del rango (nunca el máximo: no se registra de más sin querer).
+  - **RIR:** el de la serie anterior de esta sesión si existe; si no, sin elegir.
+- **El peso nunca arranca en 0 por defecto.** Vacío no es 0: 0 es válido (peso corporal) pero tiene que ser una decisión del alumno. Sin valor previo, el campo de peso **toma el foco con el teclado numérico abierto** y "Guardar serie" queda deshabilitado hasta cargarlo.
+
+### 6.4 Layout
+
+```
+┌──────────────────────────────────────────┐
+│ ✕   Press de banca plano con barra        │  GlassTopBar (cerrar, ic_close; hasta 2 líneas)
+├──────────────────────────────────────────┤
+│ Serie 3 de 4                              │  headlineSmall
+│ Objetivo: 8-12 repeticiones               │  bodyMedium
+│ Última vez: 60 kg × 10                    │  bodyMedium, textSecondary
+│ Nota: Pausa de un segundo abajo           │  bodySmall (si hay)
+│                                            │
+│ ┌──────────────────────────────────────┐ │  GlassCard Normal
+│ │ Peso (kg)                             │ │
+│ │ [            60          kg ]         │ │  GlassNumericField (NumeralLarge)
+│ │ [ − ]        60 kg        [ + ]       │ │  GlassStepper, paso 2,5
+│ │ Repeticiones                          │ │
+│ │ [             9              ]        │ │  GlassNumericField (Number)
+│ │ [ − ]         9           [ + ]       │ │  GlassStepper, paso 1
+│ │ RIR                                   │ │  solo si pideRir
+│ │ (0)(1)(2)(3)(4)(5)                    │ │  GlassSelectionChip, selección única
+│ └──────────────────────────────────────┘ │
+│ [         Guardar serie          ]       │  GlassPrimaryButton (pie, fijo, sobre el teclado)
+└──────────────────────────────────────────┘
+```
+
+### 6.5 Componentes
+Reutilizados: `GlassScreen` (`Training`), `GlassTopBar`, `GlassCard`, `GlassNumericField` (peso `KeyboardType.Decimal`, repeticiones `Number`, `onCard = true`), `GlassStepper` (`Box`; peso paso 2,5, 0 a 999,99; repeticiones paso 1, 1 a 100), `GlassSelectionChip` (`multiple = false`, `selectableGroup`), `GlassPrimaryButton`, `GlassErrorBanner`. Nuevos: ninguno.
+
+Es una **pantalla completa** y no una hoja: no hay un componente de hoja en el sistema, tiene su propio destino y su propio atrás, y el teclado numérico no pelea con un contenedor flotante. Para el pulgar, lo que se toca (steppers, RIR, "Guardar serie") está en la mitad inferior; arriba solo hay contexto de lectura.
+
+### 6.6 Estados
+- **Cargando:** no aplica; todo viene de Room.
+- **Contenido:** valores precargados (6.3).
+- **Sin valor previo:** peso vacío con foco y teclado; "Guardar serie" deshabilitado con la ayuda "Cargá el peso para guardar. Si entrenás con tu propio peso, poné 0."
+- **Error de validación** (solo al tipear; los steppers no dejan salir de rango): peso fuera de 0 a 999,99 o con más de 2 decimales → `errorMessage` del campo "Ingresá un peso de 0 a 999,99 kg, con hasta 2 decimales."; repeticiones fuera de 1 a 100 o vacías → "Ingresá entre 1 y 100 repeticiones." "Guardar serie" queda deshabilitado mientras haya error y el mensaje lo explica.
+- **RIR:** visible solo si `pideRir`. Es **no bloqueante**: se puede guardar sin elegirlo (queda `null`, "sin RIR"). Bloquear al alumno en el gimnasio por un dato opcional es peor que perderlo.
+- **Sin conexión / pendiente de sincronizar:** no cambian esta pantalla; al guardar se escribe en Room y en la outbox en una sola transacción y se sigue, haya o no red.
+- **Guardando:** no hay spinner (la escritura local tarda < 100 ms, RNF-02); el botón ignora un segundo toque mientras la transacción corre, para no duplicar la serie.
+- **Error al escribir en Room** (disco lleno, caso raro): `GlassErrorBanner` "No pudimos guardar la serie en tu celular. Probá de nuevo." Los valores no se pierden.
+- **Descartar:** la X o atrás con valores cambiados no pide confirmación (se perdieron unos toques, no un trabajo); vuelve sin guardar.
+
+### 6.7 Interacciones
+- **Caso típico, 2 toques:** abrir Registrar serie (desde Cronómetro o Sesión) + "Guardar serie". Con un cambio (un paso del stepper, o tocar el campo y tipear, o un RIR): **3 toques**.
+- **"Registrar una serie lleva ≤ 3 toques."** Con valores precargados y un cambio, siempre. Si cambian peso **y** RIR a la vez, son 4: es el único caso fuera del criterio; el RIR de la serie anterior se precarga justamente para que casi nunca ocurra (ver 11).
+- Steppers: 1 toque = 1 paso; mantener presionado repite (a los 500 ms, unas 8 por segundo) con háptica en cada paso, como en el sistema. Peso: de a 2,5 kg.
+- Campo: al tomar el foco selecciona todo el valor; el botón del pie queda **sobre el teclado** (`imePadding`). `ImeAction.Next` pasa del peso a las repeticiones y `Done` cierra el teclado.
+- **"Guardar serie":** escribe en Room + outbox en la misma transacción con un UUID v4 generado en el dispositivo, **háptica de confirmación**, y abre el Cronómetro (o vuelve a Sesión si no hay descanso o era la última serie).
+- Sonido: ninguno.
+
+### 6.8 Textos
+- Título: nombre del ejercicio. Cerrar: `contentDescription` "Cerrar sin guardar".
+- "Serie {k} de {n}" / "Serie {k} (extra)".
+- "Objetivo: {reps} repeticiones" (`{reps}` "8" o "8-12"). "Última vez: {peso} kg × {reps}" o "Todavía no lo hiciste". "Nota: {texto}".
+- Etiquetas: "Peso (kg)", "Repeticiones", "RIR". Ayuda del RIR: "Repeticiones que te quedaron antes de llegar al fallo."
+- Steppers: peso "Restar 2,5 kilos" / "Sumar 2,5 kilos"; repeticiones "Restar 1 repetición" / "Sumar 1 repetición".
+- Botón: "Guardar serie".
+- Ayuda con peso vacío: "Cargá el peso para guardar. Si entrenás con tu propio peso, poné 0."
+- Errores: "Ingresá un peso de 0 a 999,99 kg, con hasta 2 decimales." / "Ingresá entre 1 y 100 repeticiones." / "No pudimos guardar la serie en tu celular. Probá de nuevo."
+
+### 6.9 Accesibilidad
+- **Orden de TalkBack:** título (heading) → cerrar → serie → objetivo → última vez → nota → peso (campo, stepper) → repeticiones (campo, stepper) → RIR (grupo) → "Guardar serie". Con peso vacío, el foco inicial va al campo de peso.
+- Campos: "Peso en kilos" y "Repeticiones", con el valor; errores con `error()`. Steppers: "Restar 2,5 kilos / Sumar 2,5 kilos", valor "60 kilos"; "Restar 1 repetición / Sumar 1 repetición", valor "9 repeticiones"; acciones `increment` y `decrement` expuestas.
+- RIR: cada chip "RIR 2, seleccionado, 3 de 6" (selección única).
+- Botón: "Guardar serie {k} de {ejercicio}" cuando el nombre desambigua; deshabilitado explica el motivo con `stateDescription`.
+- Al guardar: anuncio Polite "Serie 3 guardada".
+- **Fuente al 200 % a 320 dp:** el contexto de arriba se apila y el contenido scrollea; cada bloque (etiqueta + campo + stepper) se apila; los seis chips de RIR pasan a dos filas (`FlowRow`: 6 x 48 + 5 x 8 = 328 dp no entra en 280 dp útiles); el botón del pie es fijo. El stepper `Box` (52 + valor + 52 dp) entra a 320 dp.
+- Contraste: etiquetas `textSecondary` sobre `GlassCard Normal` (7,2:1); el borde del campo, del sistema.
+
+### 6.10 Criterios de aceptación de UX
+1. **Registrar una serie lleva ≤ 3 toques** (precargado + un cambio) y 2 sin cambios.
+2. Del ícono a la primera serie guardada: 3 toques, sin red.
+3. El peso jamás se guarda en 0 por defecto; vacío exige cargarlo.
+4. El RIR aparece solo si el ejercicio lo pide y no bloquea el guardado.
+5. "Guardar serie" funciona sin red, no espera nada y no duplica la serie con un doble toque.
+6. Los controles que se tocan están en la mitad inferior; todo mide >= 48 dp y el botón >= 56 dp.
+7. Con fuente 200 % a 320 dp nada se corta; el botón sigue visible sobre el teclado.
+
+---
+
+## 7. Pantalla E — Cronómetro de descanso (visual y estados; el mecanismo es la 10c)
+
+### 7.1 Objetivo
+Decirle al alumno cuánto le queda de descanso y qué viene después, sin que tenga que pensar. RF-01 paso 5. Cubre solo lo visual y los estados; cómo corre con la pantalla bloqueada y cómo avisa en segundo plano se define en la 10c (D-06).
+
+### 7.2 Usuario y contexto
+Entre series, con 60 a 180 s, de pie, mirando de reojo a un metro de distancia, con ruido. El número tiene que leerse sin acercarse.
+
+### 7.3 Jerarquía
+- **Primario:** el tiempo restante, en el tamaño más grande del sistema (`NumeralDisplay`, 72 sp).
+- **Secundario:** qué sigue, "+30 s" y "Omitir descanso".
+- **Pie (pulgar):** "Registrar serie {k}", siempre disponible: el alumno que está listo antes no espera.
+- **Oculto:** nada.
+
+### 7.4 Layout
+
+```
+┌──────────────────────────────────────────┐
+│ Descanso                                  │  GlassTopBar (sin flecha; atrás del sistema, ver 7.7)
+├──────────────────────────────────────────┤
+│ Serie 2 registrada                        │  titleMedium
+│ Press de banca · 60 kg × 9 · RIR 2        │  bodyMedium, textSecondary
+│                                            │
+│                Descansá                   │  titleLarge
+│                 01:12                     │  GlassNumeralDisplay (72 sp)
+│  ▬▬▬▬▬▬▬▬▬▬▬▬░░░░░░░░                    │  GlassProgressBar
+│       Descanso total: 1 min 30 s          │  bodySmall
+│                                            │
+│ Siguiente: Serie 3 de 4                   │  bodyMedium
+│ Press de banca plano con barra            │
+│                                            │
+│ [   + 30 s   ]  [ Omitir descanso ]      │  GlassCompactButton x2 (fila de 48+)
+│ [       Registrar serie 3        ]       │  GlassPrimaryButton (pie)
+└──────────────────────────────────────────┘
+```
+
+### 7.5 Componentes
+Reutilizados: `GlassScreen` (`Training`), `GlassTopBar`, `GlassNumeralDisplay`, `GlassProgressBar`, `GlassCompactButton`, `GlassPrimaryButton`. Nuevos: ninguno. Los botones compactos tienen 36 dp visuales y 48 dp de área, con 8 dp entre áreas; en la fila se reparten el ancho (`weight(1f)`) para que el área real sea grande.
+
+### 7.6 Estados
+Es una máquina de estados; la pantalla no usa red.
+
+| Estado | Condición | Número | Texto de estado | Controles |
+|---|---|---|---|---|
+| **Corriendo** | queda más de 10 s | `textPrimary` | "Descansá" | "+30 s", "Omitir descanso", "Registrar serie {k}" |
+| **Por terminar** | quedan 10 s o menos | lima (`primary`) | "Ya casi" | igual que corriendo |
+| **Terminado** | llegó a 00:00 | "00:00", lima | "Listo, seguí con la serie {k}" | "+30 s" y "Registrar serie {k}" (desaparece "Omitir descanso") |
+| **Omitido** | tocó "Omitir descanso" | — | — | la pantalla se cierra y vuelve a Sesión |
+| **+30 s** | tocó "+30 s" en cualquier estado | suma 30 s al restante y al total de la barra; si estaba terminado, vuelve a "Corriendo" | — | — |
+
+- **No depende del color:** "Por terminar" y "Terminado" cambian además el texto de estado; la barra de progreso se acerca al final.
+- **Tope:** el restante no pasa de 10:00 (el máximo de descanso que carga el coach, 600 s); con 9:30 o más "+30 s" queda deshabilitado.
+- **Cuándo no hay cronómetro:** descanso de 0 s o última serie del día. Se vuelve a Sesión directo.
+- **Terminó mientras la app no estaba a la vista o se reabrió después:** al volver aparece en "Terminado", sin repetir el aviso (la 10c define cuándo avisó).
+- **Cargando, vacío, error, sin conexión, pendiente de sincronizar:** no aplican. El cronómetro no usa red y la serie ya quedó guardada. No muestra el indicador de sincronización.
+- **Aviso al terminar (la 10c define el mecanismo):** vibración y sonido cortos. En pantalla: el cambio a "Terminado" y, con la app a la vista, háptica de confirmación.
+
+### 7.7 Interacciones
+- **Se abre solo** al guardar una serie (no hay que tocar nada para que arranque, RF-01).
+- "+30 s": 1 toque. "Omitir descanso": 1 toque. "Registrar serie {k}": 1 toque; detiene el descanso y abre Registrar serie.
+- **Atrás del sistema:** vuelve a Sesión **sin detener** el descanso. Sesión muestra arriba una tarjeta chica "Descanso {mm:ss}" (1 toque la devuelve al Cronómetro). No se corta un descanso por un gesto accidental.
+- Cuenta atrás **fiel al reloj absoluto**, no a un contador en pantalla (lo garantiza la 10c).
+- Háptica: tic leve en "+30 s"; vibración y sonido de fin (10c). Sin sonido en el resto.
+- Pantalla siempre encendida mientras el descanso corre.
+
+### 7.8 Textos
+- Título de la barra: "Descanso".
+- Serie registrada: "Serie {k} registrada" y "{ejercicio} · {peso} kg × {reps}" (+ " · RIR {r}").
+- Estados: "Descansá", "Ya casi", "Listo, seguí con la serie {k}".
+- Total: "Descanso total: {descanso}" (formato de `rutinas.md` 6.8).
+- Siguiente: "Siguiente: Serie {k} de {n}" y el ejercicio. Si cambia de ejercicio: "Siguiente: {ejercicio}" y "Serie 1 de {n}".
+- Botones: "+30 s", "Omitir descanso", "Registrar serie {k}".
+- Tarjeta en Sesión: "Descanso" y "{mm:ss}".
+
+### 7.9 Accesibilidad
+- **Orden de TalkBack:** título (heading) → serie registrada → estado ("Descansá") → tiempo → siguiente → "+30 s" → "Omitir descanso" → "Registrar serie {k}".
+- El tiempo **no es `liveRegion`** (leería cada segundo). Se anuncia con `liveRegion` Polite solo "Quedan 10 segundos" y "Descanso terminado, seguí con la serie 3". Al tocar el número, TalkBack lee "Quedan 1 minuto 12 segundos".
+- `contentDescription`: tiempo "Tiempo de descanso restante: 1 minuto 12 segundos"; "+30 s" → "Sumar 30 segundos al descanso"; "Omitir descanso" tal cual; barra: `stateDescription` "Pasó el 20 % del descanso". La tarjeta de Sesión: "Descanso, quedan 1 minuto 12 segundos. Volver al cronómetro, botón."
+- **Fuente al 200 % a 320 dp:** el número se limita a 1,3x (sistema 3: `maxLines = 1`, sin cortar; "10:00" en 72 sp a 1,3x queda ~258 dp, entra en 280 dp: verificar en 320 dp). El resto se apila; los dos botones compactos pasan a una columna si no entran.
+- Contraste: número blanco sobre `Training` (> 7:1); lima sobre `Training` ~6,5:1 (a mano).
+
+### 7.10 Criterios de aceptación de UX
+1. Se abre solo después de guardar una serie y no requiere ningún toque para arrancar.
+2. El tiempo restante se lee a un brazo de distancia (72 sp, sin competir con otros textos grandes).
+3. Los estados (corriendo, por terminar, terminado, omitido) y "+30 s" se distinguen por texto y comportamiento, no solo por color.
+4. "Registrar serie {k}" está en la mitad inferior y salta el descanso restante en 1 toque.
+5. Atrás no corta el descanso.
+6. Sin descanso configurado (0 s) o con la última serie del día no aparece.
+7. TalkBack no anuncia cada segundo.
+
+---
+
+## 8. Pantalla F — Resumen
+
+### 8.1 Objetivo
+Cerrar el entrenamiento mostrando lo que se hizo: **volumen total** (suma de peso × repeticiones), **cantidad de series** y **duración**. RF-01 paso 6. **Parte 10b.**
+
+### 8.2 Usuario y contexto
+Recién terminó. De pie o camino al vestuario, con un momento tranquilo. Quiere ver el número y salir.
+
+### 8.3 Jerarquía
+- **Primario:** el volumen total (el número más grande), después series y duración.
+- **Pie (pulgar):** "Listo".
+- **Secundario:** la línea de sincronización de este entrenamiento.
+- **Oculto:** el detalle por ejercicio (no está en RF-01; vive en Progreso, parte 13).
+
+### 8.4 Layout
+
+```
+┌──────────────────────────────────────────┐
+│ Entrenamiento terminado                   │  GlassTopBar (sin volver)
+├──────────────────────────────────────────┤
+│ ¡Muy bien, Tomás!                         │  headlineLarge
+│ Día 1 · Pecho y tríceps                   │  bodyMedium, textSecondary
+│                                            │
+│ ┌──────────────────────────────────────┐ │  GlassCard Normal
+│ │ Volumen total                         │ │  labelSmall
+│ │ 4.320 kg                              │ │  NumeralLarge
+│ │                                       │ │
+│ │ Series                  Duración      │ │
+│ │ 12                      52 min        │ │  NumeralMedium
+│ └──────────────────────────────────────┘ │
+│ Guardado en tu celular. Se envía cuando   │  bodySmall (0.5)
+│ haya conexión.                            │
+│                                            │
+│ [              Listo                 ]   │  GlassPrimaryButton (pie)
+└──────────────────────────────────────────┘
+```
+
+### 8.5 Componentes
+Reutilizados: `GlassScreen` (`Default`), `GlassTopBar`, `GlassCard`, `GlassPrimaryButton`, `GlassErrorBanner`. Nuevos: ninguno. Las cifras usan los estilos `NumeralLarge` y `NumeralMedium` del sistema (tabulares).
+
+### 8.6 Estados
+- **Cargando:** no aplica; se calcula de Room.
+- **Contenido:** los tres valores. Volumen = suma de `peso × repeticiones` de **todas** las series registradas en el celular (también las pendientes o rechazadas), redondeado al kg. Una serie con peso 0 no suma. Duración = `finalizadoEn - iniciadoEn`; "Menos de 1 min" si no llega al minuto.
+- **Sin series** (finalizó sin registrar): "0 kg", "0" y la duración. No es un error.
+- **Sincronización de este entrenamiento:** sincronizado → "Guardado y enviado."; pendiente → "Guardado en tu celular. Se envía cuando haya conexión." (con conexión: "Guardado en tu celular. Enviando…" hasta que sale); con series rechazadas → `GlassErrorBanner` "{n} series no se pudieron enviar. Tu coach no las va a ver." (0.6).
+- **Sin conexión:** es lo esperado; se muestra el estado pendiente, sin banner de error.
+- **Vacío / error:** no aplican.
+
+### 8.7 Interacciones
+- "Listo": 1 toque → Hoy, que ya sugiere el día siguiente. Atrás del sistema hace lo mismo.
+- Entrar a Resumen escribe `finalizadoEn` y la operación de finalizar en la outbox (una sola transacción) y libera la pantalla encendida.
+- Háptica de confirmación una vez al abrir. Sin sonido. Sin compartir ni exportar (fuera de alcance).
+- El resumen no se vuelve a ver después de salir (no hay historial en esta parte).
+
+### 8.8 Textos
+- Título de la barra: "Entrenamiento terminado". Titular: "¡Muy bien, {nombre}!". Subtítulo: "Día {n}" o "Día {n} · {nombre}".
+- Etiquetas: "Volumen total", "Series", "Duración".
+- Volumen: "{n} kg" con punto de miles ("4.320 kg"). Series: "{n}". Duración: "{m} min", "{h} h {m} min" (desde 60 min), "Menos de 1 min".
+- Sincronización: "Guardado y enviado." / "Guardado en tu celular. Se envía cuando haya conexión." / "Guardado en tu celular. Enviando…" / "{n} series no se pudieron enviar. Tu coach no las va a ver." / "1 serie no se pudo enviar. Tu coach no la va a ver."
+- Botón: "Listo".
+
+### 8.9 Accesibilidad
+- **Orden de TalkBack:** título (heading) → titular → día → volumen total → series → duración → sincronización → "Listo".
+- Lecturas: "Volumen total: 4320 kilos", "Series: 12", "Duración: 52 minutos". Las tres métricas se leen como elementos propios (no una sola frase), para poder repetirlas.
+- La línea de sincronización se lee como texto; el banner de rechazo como en `GlassErrorBanner`.
+- **Fuente al 200 % a 320 dp:** Series y Duración se apilan en vertical; las cifras (`NumeralLarge` 32 sp, `NumeralMedium` 24 sp) crecen sin cortarse; el botón queda dentro del scroll con `fontScale >= 1.5`.
+- Contraste: `textPrimary` y `textSecondary` sobre `GlassCard Normal` (7,2:1).
+
+### 8.10 Criterios de aceptación de UX
+1. Muestra volumen total, series y duración, calculados desde Room, sin red.
+2. El volumen es la suma de peso × repeticiones de las series registradas; una sesión sin series muestra ceros y no falla.
+3. Dice por texto si el entrenamiento está enviado, pendiente o con series rechazadas.
+4. "Listo" está en el pie, mide >= 56 dp y lleva a Hoy en 1 toque; Hoy sugiere el día siguiente.
+5. Con fuente 200 % a 320 dp, ninguna cifra ni texto se corta.
+
+---
+
+## 9. Resumen de componentes
+
+| Componente | Pantallas | Estado |
+|---|---|---|
+| `GlassScreen` (`Default` / `Training`), `GlassTopBar` | todas | Reutilizado |
+| `GlassBottomNav` | Hoy, Entrenar | **Nuevo** (especificado en el sistema 5.14, no implementado; 2 destinos, + `ic_house`, `ic_dumbbell`) |
+| `GlassCard` (`Normal`, `Active`, `Completed`, `Pending`) | Hoy, Entrenar, Sesión, Registrar serie, Resumen, Login (aviso) | Reutilizado |
+| `GlassPrimaryButton` | Hoy, Sesión, Registrar serie, Cronómetro, Resumen | Reutilizado |
+| `GlassCompactButton` | Entrenar, Cronómetro | Reutilizado |
+| `GlassTextButton` | Hoy, Entrenar, Sesión, diálogos | Reutilizado |
+| `GlassStatusChip` | Entrenar, Sesión | Reutilizado |
+| `GlassNumericField`, `GlassStepper` | Registrar serie | Reutilizado |
+| `GlassSelectionChip` | Registrar serie (RIR) | Reutilizado |
+| `GlassNumeralDisplay`, `GlassProgressBar` | Cronómetro | Reutilizado |
+| `GlassErrorBanner` | Hoy, Resumen, Registrar serie | Reutilizado |
+| `GlassDialog` | Hoy (cierre de sesión, rechazos), Sesión (finalizar) | Reutilizado |
+| `Snackbar` (M3) | Hoy | Reutilizado |
+| `ic_house`, `ic_dumbbell` | Barra inferior | Assets nuevos |
+
+### 9.1 Textos que no se usan (regla 7)
+Ningún texto de esta spec usa "dieta", "tratamiento" ni "prescripción". Se usa "carga sugerida" y "Última vez".
+
+### 9.2 Diálogos
+Todos con `GlassDialog`: el foco entra al título; la salida segura ("Cancelar", "Seguir entrenando", "Entendido") es un `GlassTextButton` `Accent` y recibe el foco inicial; al cerrarse, el foco vuelve al elemento que lo abrió.
+
+---
+
+## 10. Lo que esta spec le exige a datos y dominio
+
+Para `android-data-sync` y `android-ui` (la spec no escribe código):
+1. **Rutina del alumno en Room.** `GET /api/alumno/rutina` se guarda completa y se reemplaza entera con cada descarga exitosa (los ids cambian por versión, D-38). **Se descarga apenas se inicia sesión**, antes de llegar a Hoy, para cumplir "sin red desde el ícono".
+2. **Copia del día en la sesión.** Al empezar, la sesión guarda **su propia copia** del día (ejercicios, parámetros, ids de ejercicio de rutina). Así puede continuar aunque el coach publique una versión nueva o se borre la caché de rutina al cerrar sesión (0.7).
+3. **La outbox tiene dueño.** Cada fila lleva el `alumnoId` de quien la generó. **Solo se envían las filas del alumno con sesión activa**, nunca con el token de otra cuenta: el backend crearía la sesión a nombre de quien envía (D-44). Los conteos, el indicador y "Continuar" filtran por el mismo dueño.
+4. **Conteos:** series pendientes (`n`), si hay operaciones pendientes sin series, y rechazos definitivos sin revisar. El estado "revisado" de un rechazo se guarda en Room.
+5. **Día sugerido:** función pura de dominio (3.3).
+6. **Limpieza al cerrar sesión (cierra D-34):** se borran alumnos, rutinas (incluida la caché de rutina del coach, D-47), catálogo y demás cachés. **No se borran** las filas de la outbox, ni las series y la sesión en curso del alumno, ni la copia del día de esa sesión.
+7. **Cronómetro:** el instante absoluto de fin se persiste (10c).
+
+---
+
+## 11. Pendientes, propuestas y decisiones a registrar
+
+**A confirmar con el usuario**
+1. **Conteo de toques (0.2):** hoy "escribir el número no suma toques" y el ícono de la app suma uno. Si el criterio se verifica distinto (por ejemplo sin contar el ícono, o contando cada dígito), cambia la cuenta de 3.10 y 6.10.
+2. **"Registrar una serie lleva ≤ 3 toques": con peso y RIR cambiados a la vez son 4.** Se acepta como excepción porque el RIR se precarga. Si no se acepta, hay que precargar siempre el RIR (con el riesgo de guardar uno que el alumno no pensó) o sacar el RIR del caso.
+3. **RIR no bloqueante** aunque el coach lo pida. Es una decisión de diseño, no de producto: si el coach necesita el dato siempre, se vuelve obligatorio y el caso con RIR pasa a 3 toques.
+4. **Un registro no se puede corregir.** El backend no permite editar ni borrar series (D-44, "fuera de esta parte") y los valores precargados facilitan guardar uno equivocado. Propuesta para una parte aparte: "deshacer" de 10 s sobre la última serie (la outbox retrasa el envío esos 10 s) o editar/borrar en el backend.
+5. **Entrenamiento abandonado:** si el alumno finaliza horas después de su última serie, `finalizadoEn - iniciadoEn` da una duración absurda. Propuesta: si pasaron más de 3 h desde la última serie, "Finalizar" cierra la sesión en la hora de esa serie.
+6. **Datos de otra persona en un celular compartido o vendido:** sin opción de descartar (decisión del usuario), los registros de una cuenta que no vuelve quedan en el celular. Para `security-reviewer`; una limpieza explícita desde el Login sería una parte aparte.
+7. **Mayúsculas en botones:** esta spec usa "Empezá", "Guardar serie" (como `rutinas.md`); `alumnos.md` y `strings.xml` usan minúscula en botones ("cerrar sesión"). Sigue abierta la pregunta 4 del sistema. Además "Continuar" (infinitivo, como se pidió) convive con "Empezá" (voseo), igual que "Guardar rutina" y "Armá la rutina" en `rutinas.md`.
+
+**Propuestas que cambian algo ya decidido o ya especificado**
+- `GlassBottomNav` oculta en Sesión, Registrar serie, Cronómetro y Resumen (la preentrega fija la barra en la app, pero no dice si en todas las pantallas).
+- "Cerrar sesión" del alumno, provisoriamente, en la barra superior de Hoy; cuando exista Perfil se mueve ahí. La pantalla de consentimiento ya tiene su propio "cerrar sesión".
+- "Empezá" abre directamente Registrar serie (no Sesión).
+
+**Para `docs/decisiones.md`**
+- Cierre de **D-34** con la decisión del usuario (0.7 y 10.6): los pendientes y la sesión en curso se conservan para el mismo alumno; el resto se borra; sin opción de descartar; la outbox tiene dueño.
+- Decisiones de la spec 10.0: Registrar serie como pantalla completa; "Empezá" abre Registrar serie; el peso nunca arranca en 0; RIR no bloqueante; cierre de sesión siempre con confirmación (el login necesita red); unidad de conteo "serie"; rechazo definitivo con "Entendido" y sin reintento.
+
+**Para `docs/ESTADO.md` al cerrar cada sub-parte:** 10a deja Hoy, Entrenar y `GlassBottomNav`; 10b, Sesión, Registrar serie y Resumen; 10c, Cronómetro con mecanismo, WorkManager y los avisos de cierre de sesión.
+
+**Nutrición:** no hay pantallas de Nutrición en esta parte, así que el disclaimer permanente de RNF-28 no aplica acá.
+
+---
+
+## 12. Criterios de aceptación globales
+
+1. **Registrar una serie lleva ≤ 3 toques.** Con valores precargados son 2; con un cambio, 3.
+2. **Del ícono a la primera serie en menos de 4 toques y sin red** (3, con la rutina ya descargada).
+3. **Áreas táctiles ≥ 48 dp y contraste WCAG AA** en todos los controles (botones del pie de 56 dp).
+4. **Una sola mano, controles al alcance del pulgar:** la acción primaria de Hoy, Sesión, Registrar serie, Cronómetro y Resumen está en el pie; lo secundario y lo irreversible, arriba o al final del scroll.
+5. **Textos en español rioplatense con voseo; prohibido "dieta", "tratamiento" y "prescripción".**
+6. **Nada bloquea esperando la red:** Hoy, Entrenar, Sesión, Registrar serie, Cronómetro y Resumen se pintan y funcionan desde Room; el único estado de espera (rutina nunca descargada) tiene tope de 10 s y "Reintentar".
+7. **Todos los estados cubiertos:** sin rutina (D-40), sin conexión, cargando, sesión en curso al reabrir ("Continuar"), indicador de sincronización (sincronizado, pendiente, error) y rechazo definitivo.
+8. **Cierre de sesión:** siempre con confirmación; con pendientes dice cuántos son y que se envían cuando el mismo alumno vuelva a entrar; no hay opción de descartar; los registros no se mezclan con otra cuenta y el Login avisa de forma neutra.
+9. **Nada depende solo del color:** estados de tarjeta, cronómetro y sincronización llevan texto o ícono.
+10. **Fuente al 200 % a 320 dp:** nada se corta ni se superpone; sin alturas fijas; el número del cronómetro se limita a 1,3x.
+11. **TalkBack:** cada pantalla tiene su orden de lectura y sus `contentDescription` definidos; el cronómetro no anuncia cada segundo.
+12. **Sin código muerto:** en 10a no hay botón de empezar; el lugar de 10d en Sesión queda libre, sin stubs.
