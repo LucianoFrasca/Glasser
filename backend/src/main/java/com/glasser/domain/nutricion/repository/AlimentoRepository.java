@@ -42,6 +42,19 @@ public interface AlimentoRepository extends JpaRepository<Alimento, UUID> {
 	@Query("select distinct a from Alimento a left join fetch a.porciones where a.id in :ids")
 	List<Alimento> findConPorcionesByIdIn(@Param("ids") Collection<UUID> ids);
 
+	/**
+	 * Los alimentos de la lista que el usuario puede ver (globales y MANUAL propios), con sus porciones. Un
+	 * MANUAL ajeno o un id inexistente simplemente no aparecen.
+	 */
+	@Query("""
+			select distinct a from Alimento a left join fetch a.porciones
+			where a.id in :ids
+			  and (a.fuente <> com.glasser.domain.nutricion.entity.FuenteAlimento.MANUAL
+			       or a.creadorId = :usuarioId)
+			""")
+	List<Alimento> findVisiblesConPorcionesByIdIn(@Param("ids") Collection<UUID> ids,
+			@Param("usuarioId") UUID usuarioId);
+
 	/** El alimento global con ese código y, si lo hay, el MANUAL propio. Nunca el de otro usuario. */
 	@Query("""
 			select distinct a from Alimento a left join fetch a.porciones
