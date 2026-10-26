@@ -26,10 +26,20 @@ interface ProgramadorSync {
      */
     fun sincronizarAhora()
 
+    /**
+     * Encola el trabajo único `sync-diferido` para que corra dentro de [espera], con red. Lo usa el
+     * worker cuando la fila de adelante está retenida para deshacer (D-77). Si ya había uno, lo
+     * reemplaza. Tiene un nombre distinto de `sync` porque casi siempre lo llama el worker que está
+     * corriendo como `sync`, y reemplazarse a sí mismo lo cancelaría. Cuando lo llama el propio trabajo
+     * diferido (otra fila quedó retenida detrás), el reemplazo lo cancela con su pasada ya terminada:
+     * el trabajo nuevo queda encolado igual y no se pierde nada.
+     */
+    fun sincronizarEn(espera: Duration)
+
     /** [sincronizarAhora] y además el trabajo periódico, si no estaba. Al iniciar sesión de alumno. */
     fun programar()
 
-    /** Cancela el trabajo único y el periódico. Al cerrar sesión: las filas quedan en la cola. */
+    /** Cancela el trabajo único, el diferido y el periódico. Al cerrar sesión: las filas quedan en la cola. */
     fun cancelar()
 }
 
@@ -52,6 +62,15 @@ class ProgramadorSyncWorkManager @Inject constructor(
         workManager.enqueueUniqueWork(TRABAJO_SYNC, ExistingWorkPolicy.REPLACE, pedido)
     }
 
+    override fun sincronizarEn(espera: Duration) {
+        val pedido = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setInitialDelay(espera)
+            .setConstraints(conRed)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_INICIAL)
+            .build()
+        workManager.enqueueUniqueWork(TRABAJO_SYNC_DIFERIDO, ExistingWorkPolicy.REPLACE, pedido)
+    }
+
     override fun programar() {
         sincronizarAhora()
         val periodico = PeriodicWorkRequestBuilder<SyncWorker>(INTERVALO_PERIODICO)
@@ -64,13 +83,15 @@ class ProgramadorSyncWorkManager @Inject constructor(
 
     override fun cancelar() {
         workManager.cancelUniqueWork(TRABAJO_SYNC)
+        workManager.cancelUniqueWork(TRABAJO_SYNC_DIFERIDO)
         workManager.cancelUniqueWork(TRABAJO_SYNC_PERIODICO)
     }
 
-    private companion object {
+    internal companion object {
         const val TRABAJO_SYNC = "sync"
+        const val TRABAJO_SYNC_DIFERIDO = "sync-diferido"
         const val TRABAJO_SYNC_PERIODICO = "sync-periodico"
-        val BACKOFF_INICIAL: Duration = Duration.ofSeconds(30)
-        val INTERVALO_PERIODICO: Duration = Duration.ofHours(1)
+        private val BACKOFF_INICIAL: Duration = Duration.ofSeconds(30)
+        private val INTERVALO_PERIODICO: Duration = Duration.ofHours(1)
     }
 }

@@ -1,0 +1,93 @@
+package com.glasser.android.feature.entrenamiento.data
+
+import com.glasser.android.core.sync.ConteoPorTipoYEstado
+import com.glasser.android.core.sync.EstadoOutbox
+import com.glasser.android.feature.entrenamiento.domain.ConteoEnCola
+import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
+import com.glasser.android.feature.entrenamiento.domain.OperacionEnCola
+import com.glasser.android.feature.entrenamiento.domain.SerieAnterior
+import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
+import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
+import com.glasser.android.feature.rutinas.data.EjercicioRutinaVigenteEntity
+import com.glasser.android.feature.rutinas.domain.EjercicioDeRutina
+import java.time.Instant
+
+/*
+ * Mappers entre las entidades de Room del entrenamiento y el dominio. Los DTOs de red los arma el
+ * repositorio al encolar (son el payload de la cola, D-78).
+ */
+
+fun EntrenamientoEntity.toDomain(): SesionDeEntrenamiento = SesionDeEntrenamiento(
+    id = id,
+    diaRutinaId = diaRutinaId,
+    versionRutina = versionRutina,
+    posicionDelDia = diaOrden,
+    nombreDelDia = diaNombre,
+    ejercicios = copiaDia.ejercicios.map { it.toDomain() },
+    iniciadoEn = Instant.ofEpochMilli(iniciadoEnMillis),
+    finalizadoEn = finalizadoEnMillis?.let(Instant::ofEpochMilli),
+)
+
+private fun EjercicioCopiado.toDomain(): EjercicioDeRutina = EjercicioDeRutina(
+    id = id,
+    ejercicioId = ejercicioId,
+    nombre = nombre,
+    grupoMuscular = grupoMuscular,
+    series = series,
+    repeticionesMin = repeticionesMin,
+    repeticionesMax = repeticionesMax,
+    descansoSegundos = descansoSegundos,
+    cargaSugeridaKg = cargaSugeridaKg,
+    pideRir = pideRir,
+    nota = nota,
+)
+
+/** Un ejercicio de la rutina guardada, copiado a la sesión que empieza. */
+fun EjercicioRutinaVigenteEntity.toCopia(): EjercicioCopiado = EjercicioCopiado(
+    id = id,
+    ejercicioId = ejercicioId,
+    nombre = nombre,
+    grupoMuscular = grupoMuscular,
+    series = series,
+    repeticionesMin = repeticionesMin,
+    repeticionesMax = repeticionesMax,
+    descansoSegundos = descansoSegundos,
+    cargaSugeridaKg = cargaSugeridaKg,
+    pideRir = pideRir,
+    nota = nota,
+)
+
+/** Sin fila en la cola es enviada; `PENDIENTE` es sin enviar y `ERROR`, rechazada (D-76). */
+fun SerieConEnvioFila.toDomain(): SerieRegistrada = SerieRegistrada(
+    id = serie.id,
+    entrenamientoId = serie.entrenamientoId,
+    ejercicioId = serie.ejercicioId,
+    ejercicioRutinaId = serie.ejercicioRutinaId,
+    orden = serie.orden,
+    pesoCentesimasKg = serie.pesoCentesimasKg,
+    repeticiones = serie.repeticiones,
+    rir = serie.rir,
+    realizadaEn = Instant.ofEpochMilli(serie.realizadaEnMillis),
+    envio = when (estadoEnvio) {
+        null -> EstadoEnvioSerie.ENVIADA
+        EstadoOutbox.ERROR -> EstadoEnvioSerie.RECHAZADA
+        else -> EstadoEnvioSerie.PENDIENTE
+    },
+)
+
+fun SerieAnteriorFila.toDomain(): SerieAnterior = SerieAnterior(
+    entrenamientoId = entrenamientoId,
+    ejercicioId = ejercicioId,
+    orden = orden,
+    pesoCentesimasKg = pesoCentesimasKg,
+    repeticiones = repeticiones,
+    rir = rir,
+    sesionIniciadaEn = Instant.ofEpochMilli(sesionIniciadaEnMillis),
+)
+
+/** Una serie es una fila `SERIE_REGISTRADA`; cualquier otro tipo cuenta como otra operación. */
+fun ConteoPorTipoYEstado.toDomain(): ConteoEnCola = ConteoEnCola(
+    operacion = if (tipoOperacion == OperacionDeEntrenamiento.TIPO_SERIE_REGISTRADA) OperacionEnCola.SERIE else OperacionEnCola.OTRA,
+    rechazada = estado == EstadoOutbox.ERROR,
+    cantidad = cantidad,
+)

@@ -7,6 +7,8 @@ import com.glasser.android.testutil.ID_OTRO_ALUMNO
 import com.glasser.android.testutil.cifradorDeColaDePrueba
 import com.glasser.android.testutil.claveDePrueba
 import java.security.GeneralSecurityException
+import java.security.InvalidKeyException
+import java.security.KeyStoreException
 import java.security.ProviderException
 import java.time.Instant
 import java.util.Base64
@@ -85,18 +87,26 @@ class CifradorDeColaTest {
     }
 
     @Test
-    fun `una fila sin prefijo se lee como texto plano legado`() {
-        val legada = fila(payload = """{"acepto":true}""")
+    fun `una fila sin prefijo no se lee, ni siquiera como texto plano`() {
+        val sinCifrar = fila(payload = """{"acepto":true}""")
 
-        assertEquals("""{"acepto":true}""", cifrador.descifrar(legada))
+        assertNull(cifrador.descifrar(sinCifrar))
     }
 
     @Test
-    fun `si el Keystore falla al descifrar devuelve null sin lanzar`() {
+    fun `una falla pasajera del Keystore al descifrar lanza ClaveDeColaNoDisponible en vez de descartar la fila`() {
         val cifrada = cifrador.cifrar(fila())
-        val keystoreRoto = CifradorDeCola(CifradorAesGcm { throw ProviderException("keystore") })
+        val fallas = listOf(
+            ProviderException("keystore"),
+            KeyStoreException("keystore"),
+            InvalidKeyException("clave"),
+        )
 
-        assertNull(keystoreRoto.descifrar(cifrada))
+        for (falla in fallas) {
+            val keystoreRoto = CifradorDeCola(CifradorAesGcm { throw falla })
+
+            assertThrows(falla.toString(), ClaveDeColaNoDisponible::class.java) { keystoreRoto.descifrar(cifrada) }
+        }
     }
 
     @Test

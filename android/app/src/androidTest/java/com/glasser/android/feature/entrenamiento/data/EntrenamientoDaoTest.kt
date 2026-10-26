@@ -1,0 +1,256 @@
+package com.glasser.android.feature.entrenamiento.data
+
+import android.database.sqlite.SQLiteConstraintException
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.cash.turbine.test
+import com.glasser.android.core.database.GlasserDatabase
+import com.glasser.android.core.sync.EstadoOutbox
+import com.glasser.android.core.sync.OutboxEntity
+import com.glasser.android.testutil.COPIA_DIA_DE_PRUEBA
+import com.glasser.android.testutil.entrenamientoDePrueba
+import com.glasser.android.testutil.serieDePrueba
+import java.time.Instant
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Sesiones y series contra una base Room real en memoria, con las claves foráneas activas. Corre con
+ * emulador: `connectedDebugAndroidTest`.
+ */
+@RunWith(AndroidJUnit4::class)
+class EntrenamientoDaoTest {
+
+    private lateinit var db: GlasserDatabase
+    private lateinit var dao: EntrenamientoDao
+
+    private val alumno = "alumno-1"
+    private val otroAlumno = "alumno-2"
+    private val finalizado = EstadoEntrenamiento.FINALIZADO
+
+    @Before
+    fun crear() {
+        db = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            GlasserDatabase::class.java,
+        ).build()
+        dao = db.entrenamientoDao()
+    }
+
+    @After
+    fun cerrar() {
+        db.close()
+    }
+
+    private fun filaDeLaCola(alumnoId: String, entidadId: String, estado: String = EstadoOutbox.PENDIENTE) =
+        OutboxEntity.nueva(
+            alumnoId, "PRUEBA", "PRUEBA", entidadId, "{}", Instant.EPOCH,
+            elegibleDesde = Instant.ofEpochMilli(11_000L),
+        ).copy(estado = estado)
+
+    @Test
+    fun guardaYLeeLaSesionConSuCopiaDelDia() = runTest {
+        val sesion = entrenamientoDePrueba("e-1", alumno, diaOrden = 2)
+
+        dao.insertarEntrenamiento(sesion)
+
+        val leida = dao.enCurso(alumno)
+        assertEquals(sesion, leida)
+        assertEquals(COPIA_DIA_DE_PRUEBA, leida?.copiaDia)
+    }
+
+    @Test
+    fun laSesionEnCursoEsSoloDelAlumnoYNoIncluyeLasFinalizadas() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("vieja", alumno, finalizado))
+        dao.insertarEntrenamiento(entrenamientoDePrueba("de-otro", otroAlumno))
+
+        dao.observarEnCurso(alumno).test {
+            assertNull(awaitItem())
+
+            dao.insertarEntrenamiento(entrenamientoDePrueba("actual", alumno, iniciadoEnMillis = 5_000L))
+            assertEquals("actual", awaitItem()?.id)
+
+            dao.finalizar("actual", alumno, finalizadoEnMillis = 6_000L)
+            assertNull(awaitItem())
+        }
+        assertNull(dao.enCurso(alumno))
+        assertEquals("de-otro", dao.enCurso(otroAlumno)?.id)
+    }
+
+    @Test
+    fun finalizarSoloPasaUnaVezYSoloParaSuDueno() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+
+        assertEquals(0, dao.finalizar("e-1", otroAlumno, finalizadoEnMillis = 5_000L))
+        assertEquals(1, dao.finalizar("e-1", alumno, finalizadoEnMillis = 6_000L))
+        assertEquals(0, dao.finalizar("e-1", alumno, finalizadoEnMillis = 7_000L))
+        assertEquals(0, dao.finalizar("inexistente", alumno, finalizadoEnMillis = 7_000L))
+
+        val sesion = db.openHelper.readableDatabase
+            .query("SELECT estado, finalizadoEn FROM entrenamiento WHERE id = 'e-1'")
+            .use { cursor ->
+                cursor.moveToFirst()
+                cursor.getString(0) to cursor.getLong(1)
+            }
+        assertEquals(finalizado to 6_000L, sesion)
+    }
+
+    @Test
+    fun entrenamientoYSeriePorIdSoloSonDelAlumno() = runTest {
+        val sesion = entrenamientoDePrueba("e-1", alumno, finalizado)
+        val serie = serieDePrueba("s-1", "e-1", alumno, orden = 1)
+        dao.insertarEntrenamiento(sesion)
+        dao.insertarSerie(serie)
+
+        assertEquals(sesion, dao.entrenamiento("e-1", alumno))
+        assertEquals(serie, dao.serie("s-1", alumno))
+        assertNull(dao.entrenamiento("e-1", otroAlumno))
+        assertNull(dao.serie("s-1", otroAlumno))
+        assertNull(dao.entrenamiento("inexistente", alumno))
+        assertNull(dao.serie("inexistente", alumno))
+    }
+
+    @Test
+    fun maximoOrdenYUltimaSerieSonDeLaSesionYDelAlumno() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+        assertNull(dao.maximoOrden("e-1", alumno))
+        assertNull(dao.ultimaSerieEn("e-1", alumno))
+
+        dao.insertarSerie(serieDePrueba("s-1", "e-1", alumno, orden = 1, realizadaEnMillis = 3_000L))
+        dao.insertarSerie(serieDePrueba("s-3", "e-1", alumno, orden = 3, realizadaEnMillis = 9_000L))
+        dao.insertarSerie(serieDePrueba("s-2", "e-1", alumno, orden = 2, realizadaEnMillis = 4_000L))
+
+        assertEquals(3, dao.maximoOrden("e-1", alumno))
+        assertEquals(9_000L, dao.ultimaSerieEn("e-1", alumno))
+        assertNull(dao.maximoOrden("e-1", otroAlumno))
+        assertNull(dao.ultimaSerieEn("e-1", otroAlumno))
+    }
+
+    @Test(expected = SQLiteConstraintException::class)
+    fun elOrdenEsUnicoDentroDeLaSesion() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+        dao.insertarSerie(serieDePrueba("s-1", "e-1", alumno, orden = 1))
+
+        dao.insertarSerie(serieDePrueba("s-2", "e-1", alumno, orden = 1))
+    }
+
+    @Test(expected = SQLiteConstraintException::class)
+    fun unaSerieSinSuSesionNoEntra() = runTest {
+        dao.insertarSerie(serieDePrueba("s-1", "inexistente", alumno, orden = 1))
+    }
+
+    @Test
+    fun lasSeriesTraenSuEstadoDeEnvioDesdeLaCola() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+        dao.insertarSerie(serieDePrueba("enviada", "e-1", alumno, orden = 1))
+        dao.insertarSerie(serieDePrueba("pendiente", "e-1", alumno, orden = 2))
+        dao.insertarSerie(serieDePrueba("rechazada", "e-1", alumno, orden = 3))
+        val cola = db.outboxDao()
+        // Retenida para deshacer: cuenta como pendiente.
+        cola.insertar(filaDeLaCola(alumno, "pendiente"))
+        cola.insertar(filaDeLaCola(alumno, "rechazada", EstadoOutbox.ERROR))
+        // Una fila de otro alumno con el mismo entidadId no cambia el estado.
+        cola.insertar(filaDeLaCola(otroAlumno, "enviada", EstadoOutbox.ERROR))
+
+        dao.observarSeriesConEnvio("e-1", alumno).test {
+            assertEquals(
+                listOf("enviada" to null, "pendiente" to EstadoOutbox.PENDIENTE, "rechazada" to EstadoOutbox.ERROR),
+                awaitItem().map { it.serie.id to it.estadoEnvio },
+            )
+
+            // Cuando la cola envía la fila, la serie pasa a sincronizada.
+            cola.borrar(cola.primeraPendiente(alumno)!!.seq)
+            assertEquals(
+                listOf("enviada" to null, "pendiente" to null, "rechazada" to EstadoOutbox.ERROR),
+                awaitItem().map { it.serie.id to it.estadoEnvio },
+            )
+        }
+        assertEquals(emptyList<SerieConEnvioFila>(), dao.observarSeriesConEnvio("e-1", otroAlumno).first())
+    }
+
+    @Test
+    fun conUnaFilaPendienteYOtraEnErrorLaSerieFiguraRechazada() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+        dao.insertarSerie(serieDePrueba("s-1", "e-1", alumno, orden = 1))
+        db.outboxDao().insertar(filaDeLaCola(alumno, "s-1", EstadoOutbox.PENDIENTE))
+        db.outboxDao().insertar(filaDeLaCola(alumno, "s-1", EstadoOutbox.ERROR))
+
+        assertEquals(EstadoOutbox.ERROR, dao.observarSeriesConEnvio("e-1", alumno).first().single().estadoEnvio)
+    }
+
+    @Test
+    fun borrarSerieSoloBorraLaDelAlumno() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+        dao.insertarSerie(serieDePrueba("s-1", "e-1", alumno, orden = 1))
+        dao.insertarSerie(serieDePrueba("s-2", "e-1", alumno, orden = 2))
+
+        assertEquals(0, dao.borrarSerie("s-1", otroAlumno))
+        assertEquals(1, dao.borrarSerie("s-1", alumno))
+        assertEquals(0, dao.borrarSerie("s-1", alumno))
+
+        assertEquals(listOf("s-2"), dao.observarSeriesConEnvio("e-1", alumno).first().map { it.serie.id })
+    }
+
+    @Test
+    fun elDiaDelUltimoFinalizadoEsElDeFinalizacionMasReciente() = runTest {
+        dao.observarDiaOrdenDelUltimoFinalizado(alumno).test {
+            assertNull(awaitItem())
+
+            dao.insertarEntrenamiento(
+                entrenamientoDePrueba("e-1", alumno, finalizado, diaOrden = 0, iniciadoEnMillis = 1_000L, finalizadoEnMillis = 2_000L),
+            )
+            assertEquals(0, awaitItem())
+
+            dao.insertarEntrenamiento(
+                entrenamientoDePrueba("e-2", alumno, finalizado, diaOrden = 1, iniciadoEnMillis = 3_000L, finalizadoEnMillis = 4_000L),
+            )
+            assertEquals(1, awaitItem())
+        }
+
+        // La sesión en curso y las de otro alumno no cuentan.
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-3", alumno, diaOrden = 2, iniciadoEnMillis = 5_000L))
+        dao.insertarEntrenamiento(
+            entrenamientoDePrueba("e-4", otroAlumno, finalizado, diaOrden = 3, iniciadoEnMillis = 6_000L, finalizadoEnMillis = 7_000L),
+        )
+        assertEquals(1, dao.observarDiaOrdenDelUltimoFinalizado(alumno).first())
+        assertEquals(3, dao.observarDiaOrdenDelUltimoFinalizado(otroAlumno).first())
+    }
+
+    @Test
+    fun laUltimaVezTraeLasSeriesDeLaUltimaSesionFinalizadaConCadaEjercicio() = runTest {
+        // Sesión vieja: press y sentadilla.
+        dao.insertarEntrenamiento(entrenamientoDePrueba("vieja", alumno, finalizado, iniciadoEnMillis = 1_000L))
+        dao.insertarSerie(serieDePrueba("v-1", "vieja", alumno, orden = 1, ejercicioId = "press", pesoCentesimasKg = 5_000))
+        dao.insertarSerie(
+            serieDePrueba("v-2", "vieja", alumno, orden = 2, ejercicioId = "sentadilla", pesoCentesimasKg = 8_000, rir = 2),
+        )
+        // Sesión nueva: solo press, dos series.
+        dao.insertarEntrenamiento(entrenamientoDePrueba("nueva", alumno, finalizado, iniciadoEnMillis = 10_000L))
+        dao.insertarSerie(serieDePrueba("n-2", "nueva", alumno, orden = 2, ejercicioId = "press", pesoCentesimasKg = 6_250))
+        dao.insertarSerie(serieDePrueba("n-1", "nueva", alumno, orden = 1, ejercicioId = "press", pesoCentesimasKg = 6_000))
+        // No cuentan: la sesión en curso, otro alumno y un ejercicio que no se pide.
+        dao.insertarEntrenamiento(entrenamientoDePrueba("en-curso", alumno, iniciadoEnMillis = 20_000L))
+        dao.insertarSerie(serieDePrueba("c-1", "en-curso", alumno, orden = 1, ejercicioId = "press"))
+        dao.insertarEntrenamiento(entrenamientoDePrueba("de-otro", otroAlumno, finalizado, iniciadoEnMillis = 30_000L))
+        dao.insertarSerie(serieDePrueba("o-1", "de-otro", otroAlumno, orden = 1, ejercicioId = "press"))
+        dao.insertarSerie(serieDePrueba("v-3", "vieja", alumno, orden = 3, ejercicioId = "remo"))
+
+        val filas = dao.observarUltimaVez(alumno, listOf("press", "sentadilla", "nunca-hecho")).first()
+
+        assertEquals(
+            listOf(
+                SerieAnteriorFila("nueva", "press", 1, 6_000, 10, null, 10_000L),
+                SerieAnteriorFila("nueva", "press", 2, 6_250, 10, null, 10_000L),
+                SerieAnteriorFila("vieja", "sentadilla", 2, 8_000, 10, 2, 1_000L),
+            ),
+            filas,
+        )
+    }
+}

@@ -1,5 +1,6 @@
 package com.glasser.android.core.sync
 
+import com.glasser.android.core.datastore.CifradorAesGcm
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeSesionActual
 import com.glasser.android.testutil.ID_ALUMNO
@@ -8,6 +9,7 @@ import com.glasser.android.testutil.cifradorDeColaDePrueba
 import com.glasser.android.testutil.claveDePrueba
 import com.glasser.android.testutil.errorHttp
 import java.io.IOException
+import java.security.ProviderException
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
@@ -33,16 +35,21 @@ class ProcesadorOutboxTest {
     private var ahora = creadoEn
     private val procesador = crearProcesador(dao, manejador)
 
-    private fun crearProcesador(dao: FakeOutboxDao, manejador: ManejadorDeOperacion) =
-        ProcesadorOutbox(dao, sesion, setOf(manejador), cifrador, Json, { ahora }, dispatcher)
+    private fun crearProcesador(
+        dao: FakeOutboxDao,
+        manejador: ManejadorDeOperacion,
+        cifrador: CifradorDeCola = this.cifrador,
+    ) = ProcesadorOutbox(dao, sesion, setOf(manejador), cifrador, Json, { ahora }, dispatcher)
 
-    /** Fila en texto plano legado: el procesador la lee tal cual (D-74). */
-    private fun encolar(entidadId: String, alumnoId: String = ID_ALUMNO, tipo: String = TIPO): OutboxEntity =
-        dao.agregar(nueva(entidadId, alumnoId, tipo))
+    /** Agrega [fila] como la escribe [ColaDeSalida]: con el payload cifrado (una fila sin cifrar no se lee, D-80). */
+    private fun agregar(fila: OutboxEntity, en: FakeOutboxDao = dao): OutboxEntity = en.agregar(cifrador.cifrar(fila))
 
-    /** Fila como la escribe [ColaDeSalida]: con el payload cifrado. */
-    private fun encolarCifrada(entidadId: String, payload: String = """{"id":"$entidadId"}"""): OutboxEntity =
-        dao.agregar(cifrador.cifrar(nueva(entidadId, payload = payload)))
+    private fun encolar(
+        entidadId: String,
+        alumnoId: String = ID_ALUMNO,
+        tipo: String = TIPO,
+        payload: String = """{"id":"$entidadId"}""",
+    ): OutboxEntity = agregar(nueva(entidadId, alumnoId, tipo, payload), dao)
 
     private fun nueva(
         entidadId: String,
@@ -64,7 +71,7 @@ class ProcesadorOutboxTest {
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.TERMINADO, resultado)
+        assertEquals(ResultadoProceso.Terminado, resultado)
         assertEquals(listOf("e-1"), manejador.enviadas.map { it.entidadId })
         assertTrue(dao.filas().isEmpty())
     }
@@ -88,7 +95,7 @@ class ProcesadorOutboxTest {
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.REINTENTAR, resultado)
+        assertEquals(ResultadoProceso.Reintentar, resultado)
         val guardada = dao.fila(fila.seq)
         assertEquals(EstadoOutbox.PENDIENTE, guardada.estado)
         assertEquals(0, guardada.intentos)
@@ -109,11 +116,11 @@ class ProcesadorOutboxTest {
             val dao = FakeOutboxDao()
             val manejador = ManejadorDePrueba().apply { alEnviar = { throw errorHttp(codigo, codigoApi) } }
             val procesador = crearProcesador(dao, manejador)
-            val fila = dao.agregar(nueva("e-1"))
+            val fila = agregar(nueva("e-1"), dao)
 
             val resultado = procesador.procesar()
 
-            assertEquals("HTTP $codigo", ResultadoProceso.REINTENTAR, resultado)
+            assertEquals("HTTP $codigo", ResultadoProceso.Reintentar, resultado)
             val guardada = dao.fila(fila.seq)
             assertEquals("HTTP $codigo", EstadoOutbox.PENDIENTE, guardada.estado)
             assertEquals("HTTP $codigo $codigoApi", guardada.ultimoError)
@@ -129,7 +136,7 @@ class ProcesadorOutboxTest {
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.REINTENTAR, resultado)
+        assertEquals(ResultadoProceso.Reintentar, resultado)
         assertEquals(listOf("padre"), manejador.enviadas.map { it.entidadId })
         assertEquals(EstadoOutbox.PENDIENTE, dao.fila(padre.seq).estado)
         assertEquals(0, dao.fila(hija.seq).intentos)
@@ -143,7 +150,7 @@ class ProcesadorOutboxTest {
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.REINTENTAR, resultado)
+        assertEquals(ResultadoProceso.Reintentar, resultado)
         assertEquals(EstadoOutbox.PENDIENTE, dao.fila(fila.seq).estado)
         assertEquals(0, dao.fila(fila.seq).intentos)
         assertEquals(1, manejador.enviadas.size)
@@ -156,12 +163,12 @@ class ProcesadorOutboxTest {
             val dao = FakeOutboxDao()
             val manejador = ManejadorDePrueba().apply { alEnviar = { if (it.entidadId == "rechazada") throw errorHttp(codigo, codigoApi) } }
             val procesador = crearProcesador(dao, manejador)
-            val rechazada = dao.agregar(nueva("rechazada"))
-            dao.agregar(nueva("siguiente"))
+            val rechazada = agregar(nueva("rechazada"), dao)
+            agregar(nueva("siguiente"), dao)
 
             val resultado = procesador.procesar()
 
-            assertEquals("HTTP $codigo", ResultadoProceso.TERMINADO, resultado)
+            assertEquals("HTTP $codigo", ResultadoProceso.Terminado, resultado)
             val guardada = dao.fila(rechazada.seq)
             assertEquals("HTTP $codigo", EstadoOutbox.ERROR, guardada.estado)
             assertEquals("HTTP $codigo $codigoApi", guardada.ultimoError)
@@ -191,7 +198,7 @@ class ProcesadorOutboxTest {
             for (codigo in listOf(400, 503)) {
                 val dao = FakeOutboxDao()
                 val manejador = ManejadorDePrueba().apply { alEnviar = { throw errorHttp(codigo, codigoApi) } }
-                val fila = dao.agregar(nueva("e-1"))
+                val fila = agregar(nueva("e-1"), dao)
 
                 crearProcesador(dao, manejador).procesar()
 
@@ -239,7 +246,7 @@ class ProcesadorOutboxTest {
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.TERMINADO, resultado)
+        assertEquals(ResultadoProceso.Terminado, resultado)
         assertTrue(manejador.enviadas.isEmpty())
         assertEquals(1, dao.filas().size)
     }
@@ -253,7 +260,7 @@ class ProcesadorOutboxTest {
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.TERMINADO, resultado)
+        assertEquals(ResultadoProceso.Terminado, resultado)
         assertEquals(listOf("e-1"), manejador.enviadas.map { it.entidadId })
         assertEquals(listOf("e-2"), dao.filas().map { it.entidadId })
     }
@@ -277,7 +284,7 @@ class ProcesadorOutboxTest {
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.TERMINADO, resultado)
+        assertEquals(ResultadoProceso.Terminado, resultado)
         assertEquals(EstadoOutbox.ERROR, dao.fila(fila.seq).estado)
         assertEquals(MOTIVO_JSON_INVALIDO, dao.fila(fila.seq).ultimoError)
     }
@@ -290,19 +297,19 @@ class ProcesadorOutboxTest {
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.TERMINADO, resultado)
+        assertEquals(ResultadoProceso.Terminado, resultado)
         assertTrue(dao.filas().isEmpty())
     }
 
     @Test
     fun `un reintento despues de una respuesta perdida reenvia la misma fila y no duplica`() = runTest(dispatcher) {
-        val fila = encolarCifrada("e-1")
+        val fila = encolar("e-1")
         // El servidor la guardó, pero la respuesta no llegó.
         manejador.alEnviar = { throw IOException("respuesta perdida") }
-        assertEquals(ResultadoProceso.REINTENTAR, procesador.procesar())
+        assertEquals(ResultadoProceso.Reintentar, procesador.procesar())
         manejador.alEnviar = {}
 
-        assertEquals(ResultadoProceso.TERMINADO, procesador.procesar())
+        assertEquals(ResultadoProceso.Terminado, procesador.procesar())
 
         // Las dos veces salió la misma fila, con el mismo id de entidad (la clave de idempotencia) y
         // el mismo payload; no se creó ninguna fila nueva.
@@ -317,7 +324,7 @@ class ProcesadorOutboxTest {
 
     @Test
     fun `el manejador recibe el payload en claro y la fila guardada sigue cifrada`() = runTest(dispatcher) {
-        val fila = encolarCifrada("e-1", payload = """{"pesoKg":82.5}""")
+        val fila = encolar("e-1", payload = """{"pesoKg":82.5}""")
         manejador.alEnviar = { throw IOException("sin red") }
 
         procesador.procesar()
@@ -331,11 +338,11 @@ class ProcesadorOutboxTest {
         runTest(dispatcher) {
             // Cifrada con otra clave: como si el Keystore hubiera perdido la de la cola.
             val ilegible = dao.agregar(cifradorDeColaDePrueba(claveDePrueba()).cifrar(nueva("ilegible")))
-            encolarCifrada("siguiente")
+            encolar("siguiente")
 
             val resultado = procesador.procesar()
 
-            assertEquals(ResultadoProceso.TERMINADO, resultado)
+            assertEquals(ResultadoProceso.Terminado, resultado)
             val guardada = dao.fila(ilegible.seq)
             assertEquals(EstadoOutbox.ERROR, guardada.estado)
             assertEquals(MOTIVO_PAYLOAD_ILEGIBLE, guardada.ultimoError)
@@ -357,6 +364,38 @@ class ProcesadorOutboxTest {
         assertEquals(MOTIVO_PAYLOAD_ILEGIBLE, dao.fila(copiada.seq).ultimoError)
     }
 
+    @Test
+    fun `una fila sin cifrar no se envia aunque el payload sea JSON valido`() = runTest(dispatcher) {
+        val sinCifrar = dao.agregar(nueva("inyectada"))
+
+        procesador.procesar()
+
+        assertTrue(manejador.enviadas.isEmpty())
+        assertEquals(EstadoOutbox.ERROR, dao.fila(sinCifrar.seq).estado)
+        assertEquals(MOTIVO_PAYLOAD_ILEGIBLE, dao.fila(sinCifrar.seq).ultimoError)
+    }
+
+    @Test
+    fun `si el Keystore falla de forma pasajera la cola espera sin descartar nada ni sumar intentos`() =
+        runTest(dispatcher) {
+            val primera = encolar("primera")
+            val segunda = encolar("segunda")
+            val keystoreRoto = CifradorDeCola(CifradorAesGcm { throw ProviderException("keystore") })
+            val conKeystoreRoto = crearProcesador(dao, manejador, keystoreRoto)
+
+            assertEquals(ResultadoProceso.Reintentar, conKeystoreRoto.procesar())
+
+            assertTrue(manejador.enviadas.isEmpty())
+            val guardada = dao.fila(primera.seq)
+            assertEquals(EstadoOutbox.PENDIENTE, guardada.estado)
+            assertEquals(0, guardada.intentos)
+            assertEquals(MOTIVO_CLAVE_NO_DISPONIBLE, guardada.ultimoError)
+            assertEquals(EstadoOutbox.PENDIENTE, dao.fila(segunda.seq).estado)
+            // Cuando el Keystore vuelve, las filas siguen intactas y se envían en orden.
+            assertEquals(ResultadoProceso.Terminado, procesador.procesar())
+            assertEquals(listOf("primera", "segunda"), manejador.enviadas.map { it.entidadId })
+        }
+
     // ---- tope de reintentos (D-75) ----
 
     @Test
@@ -367,14 +406,14 @@ class ProcesadorOutboxTest {
         ahora = creadoEn + ANTIGUEDAD_MINIMA_PARA_AGOTAR
 
         repeat(MAX_INTENTOS_5XX - 1) { intento ->
-            assertEquals("intento ${intento + 1}", ResultadoProceso.REINTENTAR, procesador.procesar())
+            assertEquals("intento ${intento + 1}", ResultadoProceso.Reintentar, procesador.procesar())
         }
         assertEquals(MAX_INTENTOS_5XX - 1, dao.fila(trabada.seq).intentos)
         assertTrue(manejador.enviadas.none { it.entidadId == "siguiente" })
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.TERMINADO, resultado)
+        assertEquals(ResultadoProceso.Terminado, resultado)
         val guardada = dao.fila(trabada.seq)
         assertEquals(EstadoOutbox.ERROR, guardada.estado)
         assertEquals(MOTIVO_REINTENTOS_AGOTADOS, guardada.ultimoError)
@@ -390,7 +429,7 @@ class ProcesadorOutboxTest {
         // Una caída de una hora durante un entrenamiento: cada serie dispara un envío.
         ahora = creadoEn + Duration.ofHours(1)
 
-        repeat(MAX_INTENTOS_5XX + 5) { assertEquals(ResultadoProceso.REINTENTAR, procesador.procesar()) }
+        repeat(MAX_INTENTOS_5XX + 5) { assertEquals(ResultadoProceso.Reintentar, procesador.procesar()) }
 
         val guardada = dao.fila(fila.seq)
         assertEquals(EstadoOutbox.PENDIENTE, guardada.estado)
@@ -398,7 +437,7 @@ class ProcesadorOutboxTest {
 
         // Al cumplir la antigüedad, el próximo 5xx la pasa a ERROR.
         ahora = creadoEn + ANTIGUEDAD_MINIMA_PARA_AGOTAR
-        assertEquals(ResultadoProceso.TERMINADO, procesador.procesar())
+        assertEquals(ResultadoProceso.Terminado, procesador.procesar())
         assertEquals(MOTIVO_REINTENTOS_AGOTADOS, dao.fila(fila.seq).ultimoError)
     }
 
@@ -416,15 +455,133 @@ class ProcesadorOutboxTest {
             val manejador = ManejadorDePrueba().apply { alEnviar = { throw error() } }
             val procesador = crearProcesador(dao, manejador)
             // Ya en el tope y vieja: si contara, pasaría a ERROR.
-            val fila = dao.agregar(nueva("e-1").copy(intentos = MAX_INTENTOS_5XX))
+            val fila = agregar(nueva("e-1").copy(intentos = MAX_INTENTOS_5XX), dao)
             ahora = creadoEn + ANTIGUEDAD_MINIMA_PARA_AGOTAR
 
-            repeat(3) { assertEquals(nombre, ResultadoProceso.REINTENTAR, procesador.procesar()) }
+            repeat(3) { assertEquals(nombre, ResultadoProceso.Reintentar, procesador.procesar()) }
 
             val guardada = dao.fila(fila.seq)
             assertEquals(nombre, EstadoOutbox.PENDIENTE, guardada.estado)
             assertEquals(nombre, MAX_INTENTOS_5XX, guardada.intentos)
         }
+    }
+
+    // ---- retención para deshacer (D-77) ----
+
+    /** Fila retenida hasta [elegibleDesde], como la de una serie recién registrada. */
+    private fun encolarRetenida(entidadId: String, elegibleDesde: Instant): OutboxEntity =
+        agregar(nueva(entidadId).copy(elegibleDesdeMillis = elegibleDesde.toEpochMilli()), dao)
+
+    @Test
+    fun `una fila retenida al frente no se envia, frena a las siguientes y devuelve Esperar con su instante`() =
+        runTest(dispatcher) {
+            val elegibleDesde = creadoEn + VENTANA_DESHACER + MARGEN_DESHACER
+            val retenida = encolarRetenida("serie", elegibleDesde)
+            val siguiente = encolar("finalizar")
+            ahora = creadoEn + Duration.ofSeconds(4)
+
+            val resultado = procesador.procesar()
+
+            assertEquals(ResultadoProceso.Esperar(elegibleDesde), resultado)
+            assertTrue(manejador.enviadas.isEmpty())
+            // Ninguna fila cambió: ni intentos, ni motivo, ni estado.
+            assertEquals(listOf(retenida, siguiente), dao.filas())
+        }
+
+    @Test
+    fun `una fila retenida se envia en cuanto llega su elegibleDesde`() = runTest(dispatcher) {
+        val elegibleDesde = creadoEn + Duration.ofSeconds(11)
+        encolarRetenida("serie", elegibleDesde)
+        ahora = elegibleDesde
+
+        val resultado = procesador.procesar()
+
+        assertEquals(ResultadoProceso.Terminado, resultado)
+        assertEquals(listOf("serie"), manejador.enviadas.map { it.entidadId })
+        assertTrue(dao.filas().isEmpty())
+    }
+
+    @Test
+    fun `al tomar una fila retenida para enviarla ya no se puede deshacer, aunque el reloj retroceda durante el envio`() =
+        runTest(dispatcher) {
+            val elegibleDesde = creadoEn + Duration.ofSeconds(11)
+            encolarRetenida("serie", elegibleDesde)
+            ahora = elegibleDesde
+            var borradasPorDeshacer = -1
+            manejador.alEnviar = { fila ->
+                assertEquals(null, dao.fila(fila.seq).elegibleDesdeMillis)
+                // El reloj vuelve a poco después del registro: sin la liberación, deshacer volvería a valer.
+                borradasPorDeshacer = dao.borrarRetenida(
+                    alumnoId = ID_ALUMNO,
+                    entidadId = "serie",
+                    ahoraMillis = (creadoEn + Duration.ofSeconds(2)).toEpochMilli(),
+                    margenMillis = MARGEN_DESHACER.toMillis(),
+                    retencionMaximaMillis = RETENCION_MAXIMA.toMillis(),
+                )
+            }
+
+            procesador.procesar()
+
+            assertEquals(0, borradasPorDeshacer)
+            assertEquals(listOf("serie"), manejador.enviadas.map { it.entidadId })
+        }
+
+    @Test
+    fun `una fila sin elegibleDesde nunca se retiene`() = runTest(dispatcher) {
+        val fila = encolar("inicio")
+        assertEquals(null, fila.elegibleDesdeMillis)
+
+        assertEquals(ResultadoProceso.Terminado, procesador.procesar())
+        assertEquals(listOf("inicio"), manejador.enviadas.map { it.entidadId })
+    }
+
+    @Test
+    fun `con el reloj retrocedido una fila retenida no traba la cola`() = runTest(dispatcher) {
+        encolarRetenida("serie", creadoEn + Duration.ofSeconds(11))
+        encolar("finalizar")
+        // La hora del teléfono volvió atrás: a la fila le falta más que la retención máxima.
+        ahora = creadoEn - RETENCION_MAXIMA
+
+        val resultado = procesador.procesar()
+
+        assertEquals(ResultadoProceso.Terminado, resultado)
+        assertEquals(listOf("serie", "finalizar"), manejador.enviadas.map { it.entidadId })
+    }
+
+    @Test
+    fun `una serie retenida y la finalizacion detras se envian en orden cuando la serie es elegible`() =
+        runTest(dispatcher) {
+            val elegibleDesde = creadoEn + Duration.ofSeconds(11)
+            encolar("inicio")
+            encolarRetenida("serie", elegibleDesde)
+            encolar("finalizar")
+            ahora = creadoEn + Duration.ofSeconds(2)
+
+            assertEquals(ResultadoProceso.Esperar(elegibleDesde), procesador.procesar())
+            // El inicio (sin retención) salió; la finalización, que no está retenida, espera a la serie.
+            assertEquals(listOf("inicio"), manejador.enviadas.map { it.entidadId })
+
+            ahora = elegibleDesde
+            assertEquals(ResultadoProceso.Terminado, procesador.procesar())
+
+            assertEquals(listOf("inicio", "serie", "finalizar"), manejador.enviadas.map { it.entidadId })
+            assertTrue(dao.filas().isEmpty())
+        }
+
+    @Test
+    fun `esperar varias veces una fila retenida no le suma intentos`() = runTest(dispatcher) {
+        val elegibleDesde = creadoEn + Duration.ofSeconds(11)
+        val retenida = encolarRetenida("serie", elegibleDesde)
+
+        repeat(MAX_INTENTOS_5XX + 1) { segundo ->
+            ahora = creadoEn + Duration.ofMillis(segundo * 100L)
+            assertEquals(ResultadoProceso.Esperar(elegibleDesde), procesador.procesar())
+        }
+
+        val guardada = dao.fila(retenida.seq)
+        assertEquals(0, guardada.intentos)
+        assertEquals(null, guardada.ultimoError)
+        assertEquals(EstadoOutbox.PENDIENTE, guardada.estado)
     }
 
     private class ManejadorDePrueba : ManejadorDeOperacion {

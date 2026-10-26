@@ -2,12 +2,15 @@ package com.glasser.android.feature.entrenamiento.data
 
 import com.glasser.android.BuildConfig
 import com.glasser.android.core.network.ClienteAutenticado
+import com.glasser.android.core.sync.ManejadorDeOperacion
+import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
 import com.glasser.android.feature.entrenamiento.domain.RutinaAlumnoRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -24,16 +27,38 @@ abstract class EntrenamientoDataModule {
     @Singleton
     abstract fun rutinaAlumnoRepository(impl: RutinaAlumnoRepositoryImpl): RutinaAlumnoRepository
 
+    @Binds
+    @Singleton
+    abstract fun entrenamientoRepository(impl: EntrenamientoRepositoryImpl): EntrenamientoRepository
+
+    @Binds
+    @IntoSet
+    abstract fun manejadorEntrenamientoIniciado(impl: ManejadorEntrenamientoIniciado): ManejadorDeOperacion
+
+    @Binds
+    @IntoSet
+    abstract fun manejadorSerieRegistrada(impl: ManejadorSerieRegistrada): ManejadorDeOperacion
+
+    @Binds
+    @IntoSet
+    abstract fun manejadorEntrenamientoFinalizado(impl: ManejadorEntrenamientoFinalizado): ManejadorDeOperacion
+
     companion object {
 
         @Provides
         @Singleton
         fun rutinaAlumnoApi(@ClienteAutenticado cliente: OkHttpClient, json: Json): RutinaAlumnoApi =
-            Retrofit.Builder()
-                .baseUrl(BuildConfig.API_BASE_URL)
-                .client(cliente)
-                .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
-                .build()
-                .create()
+            retrofit(cliente, json).create()
+
+        @Provides
+        @Singleton
+        fun entrenamientoApi(@ClienteAutenticado cliente: OkHttpClient, json: Json): EntrenamientoApi =
+            retrofit(cliente, json).create()
+
+        private fun retrofit(cliente: OkHttpClient, json: Json): Retrofit = Retrofit.Builder()
+            .baseUrl(BuildConfig.API_BASE_URL)
+            .client(cliente)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
     }
 }

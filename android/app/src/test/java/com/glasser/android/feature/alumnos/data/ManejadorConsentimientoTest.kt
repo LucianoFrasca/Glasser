@@ -2,6 +2,7 @@ package com.glasser.android.feature.alumnos.data
 
 import com.glasser.android.core.sync.ColaDeSalida
 import com.glasser.android.core.sync.EstadoOutbox
+import com.glasser.android.core.sync.MOTIVO_PAYLOAD_ILEGIBLE
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.core.sync.ProcesadorOutbox
 import com.glasser.android.core.sync.ResultadoProceso
@@ -63,21 +64,23 @@ class ManejadorConsentimientoTest {
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.TERMINADO, resultado)
+        assertEquals(ResultadoProceso.Terminado, resultado)
         assertTrue(api.consentimientosRecibidos.single().acepto)
         assertTrue(dao.filas().isEmpty())
     }
 
     @Test
-    fun `una fila legada en texto plano, como las que paso la migracion 3 a 4, tambien se envia`() =
+    fun `una fila en texto plano, como las que paso la migracion 3 a 4, no se envia y queda en ERROR`() =
         runTest(dispatcher) {
-            dao.agregar(filaDeConsentimiento())
+            val sinCifrar = dao.agregar(filaDeConsentimiento())
             api.alConsentimiento = { alumnoDto(estado = "ACTIVO") }
 
             procesador.procesar()
 
-            assertTrue(api.consentimientosRecibidos.single().acepto)
-            assertTrue(dao.filas().isEmpty())
+            assertTrue(api.consentimientosRecibidos.isEmpty())
+            val guardada = dao.fila(sinCifrar.seq)
+            assertEquals(EstadoOutbox.ERROR, guardada.estado)
+            assertEquals(MOTIVO_PAYLOAD_ILEGIBLE, guardada.ultimoError)
         }
 
     @Test
@@ -101,9 +104,9 @@ class ManejadorConsentimientoTest {
             throw errorHttp(409, "CONSENTIMIENTO_YA_ACEPTADO")
         }
 
-        assertEquals(ResultadoProceso.REINTENTAR, procesador.procesar())
+        assertEquals(ResultadoProceso.Reintentar, procesador.procesar())
         assertEquals(1, dao.filas().size)
-        assertEquals(ResultadoProceso.TERMINADO, procesador.procesar())
+        assertEquals(ResultadoProceso.Terminado, procesador.procesar())
 
         assertTrue(dao.filas().isEmpty())
         assertEquals(2, api.consentimientosRecibidos.size)

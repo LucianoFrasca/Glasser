@@ -9,6 +9,7 @@ import com.glasser.android.feature.rutinas.data.toEntidades
 import com.glasser.android.testutil.FakeAlumnoDao
 import com.glasser.android.testutil.FakeAuthApi
 import com.glasser.android.testutil.FakeConsentimientoLocalDao
+import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
 import com.glasser.android.testutil.FakeRutinaDao
@@ -60,7 +61,9 @@ class LimpiezaAlCerrarSesionTest {
         LimpiezaAlCerrarSesion(
             sesionLocal = sesionLocal,
             transaccion = TransaccionDirecta(),
-            datosLocales = DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao),
+            datosLocales = DatosLocalesDeUsuarioRoom(
+                TransaccionDirecta(), alumnoDao, rutinaDao, FakeEntrenamientoDao(outboxDao),
+            ),
             programador = programador,
             alcance = scope,
         )

@@ -15,6 +15,7 @@ import com.glasser.android.feature.alumnos.domain.ErrorDeAlumno
 import com.glasser.android.testutil.FakeAlumnoApi
 import com.glasser.android.testutil.FakeAlumnoDao
 import com.glasser.android.testutil.FakeConsentimientoLocalDao
+import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
 import com.glasser.android.testutil.FakeRutinaDao
@@ -31,6 +32,7 @@ import com.glasser.android.testutil.cifradorDeColaDePrueba
 import com.glasser.android.testutil.errorHttp
 import java.io.IOException
 import java.security.ProviderException
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -376,6 +378,8 @@ class AlumnoRepositoryImplTest {
                 programadoDentro += dentroDeLaTransaccion
             }
 
+            override fun sincronizarEn(espera: Duration) = error("no se usa")
+
             override fun programar() = error("no se usa")
 
             override fun cancelar() = error("no se usa")
@@ -484,7 +488,7 @@ class AlumnoRepositoryImplTest {
         val rutinaDao = FakeRutinaDao()
 
         // La misma limpieza que hacen el logout y el login (D-57), sobre los fakes de este test.
-        DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao).borrar()
+        DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao, FakeEntrenamientoDao(outboxDao)).borrar()
 
         assertEquals(1, consentimientoLocalDao.contenido().size)
         repositorio.consentimientoAceptado().test {

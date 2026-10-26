@@ -29,12 +29,18 @@ import java.util.UUID
  * - [ultimoError]: el último motivo, como código técnico (por ejemplo `HTTP 503`), nunca un texto del
  *   backend ni el payload (regla 9).
  * - [estado]: [EstadoOutbox.PENDIENTE] o [EstadoOutbox.ERROR]. Una fila enviada se borra.
+ * - [elegibleDesdeMillis]: desde cuándo se puede enviar, en epoch millis, o `null` si ya se puede. Una
+ *   serie recién registrada queda retenida unos segundos para poder deshacerla (D-77); las reglas
+ *   están en `Retencion.kt`. La consulta de la cola no la filtra por hora, para no romper el FIFO.
+ *
+ * El índice por [entidadId] lo usan el estado de envío de cada serie y la limpieza del logout.
  */
 @Entity(
     tableName = "outbox",
     indices = [
         Index(value = ["id"], unique = true),
         Index(value = ["alumnoId", "estado"]),
+        Index(value = ["entidadId"]),
     ],
 )
 data class OutboxEntity(
@@ -49,10 +55,14 @@ data class OutboxEntity(
     val intentos: Int,
     val ultimoError: String?,
     val estado: String,
+    @ColumnInfo(name = "elegibleDesde") val elegibleDesdeMillis: Long?,
 ) {
     companion object {
 
-        /** Fila nueva, pendiente y sin intentos, con un UUID v4 (`UUID.randomUUID()`, D-44). */
+        /**
+         * Fila nueva, pendiente y sin intentos, con un UUID v4 (`UUID.randomUUID()`, D-44). Sin
+         * [elegibleDesde] se puede enviar ya.
+         */
         fun nueva(
             alumnoId: String,
             tipoOperacion: String,
@@ -60,6 +70,7 @@ data class OutboxEntity(
             entidadId: String,
             payload: String,
             creadoEn: Instant,
+            elegibleDesde: Instant? = null,
         ): OutboxEntity = OutboxEntity(
             id = UUID.randomUUID().toString(),
             alumnoId = alumnoId,
@@ -71,6 +82,7 @@ data class OutboxEntity(
             intentos = 0,
             ultimoError = null,
             estado = EstadoOutbox.PENDIENTE,
+            elegibleDesdeMillis = elegibleDesde?.toEpochMilli(),
         )
     }
 }

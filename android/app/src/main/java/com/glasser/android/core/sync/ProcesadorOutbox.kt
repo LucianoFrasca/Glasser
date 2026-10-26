@@ -18,12 +18,18 @@ import kotlinx.serialization.json.Json
 import retrofit2.HttpException
 
 /** Qué tiene que hacer el worker después de una pasada por la cola. */
-enum class ResultadoProceso {
+sealed interface ResultadoProceso {
     /** No quedan filas pendientes para la sesión actual (o no hay sesión de alumno). */
-    TERMINADO,
+    data object Terminado : ResultadoProceso
 
     /** Una fila falló de forma reintentable y la cola se detuvo para respetar el orden. */
-    REINTENTAR,
+    data object Reintentar : ResultadoProceso
+
+    /**
+     * La fila de adelante está retenida para poder deshacerla (D-77) y se puede enviar desde [hasta]. No
+     * se envió nada ni se tocó ninguna fila: las siguientes esperan detrás de ella (FIFO).
+     */
+    data class Esperar(val hasta: Instant) : ResultadoProceso
 }
 
 /** Cómo terminó el envío de una fila. */
@@ -48,9 +54,13 @@ internal sealed interface ResultadoEnvio {
  *   fila de otra cuenta nunca sale con ese token. Antes de cada fila vuelve a leer la sesión y, si
  *   cambió (logout o login de otro), se detiene.
  * - Descifra el payload ([CifradorDeCola], D-74) y se lo pasa en claro al [ManejadorDeOperacion]. Si
- *   no se puede descifrar, la fila pasa a ERROR (`PAYLOAD_ILEGIBLE`) y la cola sigue.
+ *   no se puede descifrar nunca (dato alterado, otra clave), la fila pasa a ERROR (`PAYLOAD_ILEGIBLE`)
+ *   y la cola sigue. Si el Keystore falló de forma pasajera, la cola espera sin descartar nada (D-80).
  * - Una fila reintentable detiene la cola: la siguiente puede ser hija de esa (una serie de un
  *   entrenamiento) y no puede llegar antes que su padre.
+ * - Una fila retenida para deshacer ([estaRetenida], D-77) también la detiene, sin enviarse, sin
+ *   sumar intentos y sin tocar las siguientes: la pasada termina con [ResultadoProceso.Esperar] y el
+ *   worker programa la próxima para cuando sea elegible. La hora sale del [reloj] inyectado.
  * - Tope (D-75): una fila que recibe 5xx [MAX_INTENTOS_5XX] veces y tiene más de
  *   [ANTIGUEDAD_MINIMA_PARA_AGOTAR] pasa a ERROR (`REINTENTOS_AGOTADOS`), para que no trabe la cola
  *   para siempre.
@@ -83,23 +93,30 @@ class ProcesadorOutbox @Inject constructor(
     }
 
     private suspend fun procesarCola(): ResultadoProceso {
-        val alumnoId = sesion.alumnoId() ?: return ResultadoProceso.TERMINADO
+        val alumnoId = sesion.alumnoId() ?: return ResultadoProceso.Terminado
         while (true) {
-            if (sesion.alumnoId() != alumnoId) return ResultadoProceso.TERMINADO
-            val fila = dao.primeraPendiente(alumnoId) ?: return ResultadoProceso.TERMINADO
+            if (sesion.alumnoId() != alumnoId) return ResultadoProceso.Terminado
+            val fila = dao.primeraPendiente(alumnoId) ?: return ResultadoProceso.Terminado
+            val elegibleDesde = fila.elegibleDesdeMillis
+            if (elegibleDesde != null) {
+                if (fila.estaRetenida(reloj())) return ResultadoProceso.Esperar(Instant.ofEpochMilli(elegibleDesde))
+                // Desde acá la fila ya no se puede deshacer, aunque el reloj retroceda durante el envío
+                // (D-80). Si no queda nada que liberar, se deshizo justo antes: se vuelve a leer la cola.
+                if (dao.liberarRetencion(fila.seq) == 0) continue
+            }
             when (val resultado = enviar(fila)) {
                 ResultadoEnvio.Enviada -> dao.borrar(fila.seq)
                 is ResultadoEnvio.Rechazada -> dao.marcarError(fila.seq, resultado.motivo)
                 is ResultadoEnvio.Reintentable -> when {
                     !resultado.cuentaParaTope -> {
                         dao.registrarEspera(fila.seq, resultado.motivo)
-                        return ResultadoProceso.REINTENTAR
+                        return ResultadoProceso.Reintentar
                     }
                     // Sigue con la siguiente: la fila ya no traba la cola.
                     agotoLosReintentos(fila) -> dao.marcarError(fila.seq, MOTIVO_REINTENTOS_AGOTADOS)
                     else -> {
                         dao.registrarFallo(fila.seq, resultado.motivo)
-                        return ResultadoProceso.REINTENTAR
+                        return ResultadoProceso.Reintentar
                     }
                 }
             }
@@ -122,7 +139,12 @@ class ProcesadorOutbox @Inject constructor(
             ?: return ResultadoEnvio.Rechazada(MOTIVO_TIPO_DESCONOCIDO)
         // Otra clave (Keystore perdido), dato alterado o copiado de otra fila: reintentar no lo
         // arregla. Ni el valor ni la causa se guardan ni se loguean (regla 9).
-        val payload = cifrador.descifrar(fila) ?: return ResultadoEnvio.Rechazada(MOTIVO_PAYLOAD_ILEGIBLE)
+        val payload = try {
+            cifrador.descifrar(fila)
+        } catch (_: ClaveDeColaNoDisponible) {
+            // El Keystore falló ahora, no la fila: se espera sin descartar nada y sin sumar al tope (D-80).
+            return ResultadoEnvio.Reintentable(MOTIVO_CLAVE_NO_DISPONIBLE, cuentaParaTope = false)
+        } ?: return ResultadoEnvio.Rechazada(MOTIVO_PAYLOAD_ILEGIBLE)
         return try {
             manejador.enviar(fila.copy(payload = payload))
             ResultadoEnvio.Enviada
@@ -185,4 +207,5 @@ internal const val MOTIVO_TIPO_DESCONOCIDO = "TIPO_DESCONOCIDO"
 internal const val MOTIVO_JSON_INVALIDO = "JSON_INVALIDO"
 internal const val MOTIVO_ERROR_LOCAL = "ERROR_LOCAL"
 internal const val MOTIVO_PAYLOAD_ILEGIBLE = "PAYLOAD_ILEGIBLE"
+internal const val MOTIVO_CLAVE_NO_DISPONIBLE = "CLAVE_NO_DISPONIBLE"
 internal const val MOTIVO_REINTENTOS_AGOTADOS = "REINTENTOS_AGOTADOS"

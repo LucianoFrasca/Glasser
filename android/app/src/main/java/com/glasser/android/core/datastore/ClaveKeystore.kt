@@ -2,7 +2,9 @@ package com.glasser.android.core.datastore
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.io.IOException
 import java.security.KeyStore
+import java.security.KeyStoreException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -24,7 +26,13 @@ object ClaveKeystore {
 
     @Synchronized
     fun obtenerOCrear(alias: String): SecretKey {
-        val keyStore = KeyStore.getInstance(PROVEEDOR).apply { load(null) }
+        val keyStore = KeyStore.getInstance(PROVEEDOR)
+        try {
+            keyStore.load(null)
+        } catch (e: IOException) {
+            // `load` declara IOException, que ningún llamador atrapa: se unifica con el resto de las fallas del Keystore.
+            throw KeyStoreException(e)
+        }
         (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
 
         val spec = KeyGenParameterSpec.Builder(

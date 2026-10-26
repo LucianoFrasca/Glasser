@@ -1,7 +1,10 @@
 package com.glasser.android.core.sync
 
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import com.glasser.android.core.datastore.CifradorAesGcm
 import java.security.GeneralSecurityException
+import java.security.InvalidKeyException
+import java.security.KeyStoreException
 import java.security.ProviderException
 import java.util.Base64
 
@@ -13,9 +16,9 @@ import java.util.Base64
  * - Datos asociados: `id` y `alumnoId` de la fila. Un payload cifrado copiado a otra fila (o a la de
  *   otro alumno) no se descifra.
  * - Se guarda como `v1:` + base64 de `IV || texto cifrado || tag`. El prefijo permite cambiar el
- *   formato más adelante sin migrar las filas viejas.
- * - Una fila sin prefijo es texto plano legado: solo existe en builds de desarrollo anteriores a la
- *   10b (el consentimiento `{"acepto":true}` que pasó la migración 3→4), y se lee tal cual.
+ *   formato más adelante sin migrar las filas viejas. Una fila sin prefijo no se lee: si se aceptara
+ *   texto plano, quien pueda escribir la base podría inyectar operaciones que se envían con el token
+ *   del alumno (D-80).
  */
 class CifradorDeCola(private val cifrador: CifradorAesGcm) {
 
@@ -35,18 +38,29 @@ class CifradorDeCola(private val cifrador: CifradorAesGcm) {
     }
 
     /**
-     * El payload en claro de [fila], o `null` si no se puede leer: otra clave, otro `id` o
-     * `alumnoId`, dato alterado o base64 inválido. Nunca expone el motivo ni el valor.
+     * El payload en claro de [fila], o `null` si no se puede leer **nunca**: sin prefijo de formato, otra
+     * clave, otro `id` o `alumnoId`, dato alterado o base64 inválido. Nunca expone el motivo ni el valor.
+     *
+     * @throws ClaveDeColaNoDisponible si el Keystore falló de forma que puede ser pasajera: la fila
+     *   puede ser perfectamente legible más tarde, así que no se la debe descartar (D-80).
      */
     fun descifrar(fila: OutboxEntity): String? {
-        if (!fila.payload.startsWith(PREFIJO_V1)) return fila.payload
+        if (!fila.payload.startsWith(PREFIJO_V1)) return null
         return try {
             val cifrado = Base64.getDecoder().decode(fila.payload.substring(PREFIJO_V1.length))
             cifrador.descifrar(cifrado, datosAsociados(fila)).decodeToString()
-        } catch (_: Exception) {
-            // GeneralSecurityException, ProviderException del Keystore o IllegalArgumentException del
-            // base64: para la cola todos significan lo mismo, la fila no se puede enviar.
-            null
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            null // La clave se invalidó para siempre: lo cifrado con ella no se recupera.
+        } catch (e: InvalidKeyException) {
+            throw ClaveDeColaNoDisponible(e)
+        } catch (e: KeyStoreException) {
+            throw ClaveDeColaNoDisponible(e)
+        } catch (e: ProviderException) {
+            throw ClaveDeColaNoDisponible(e)
+        } catch (_: GeneralSecurityException) {
+            null // Etiqueta GCM inválida (dato alterado, otra clave u otros datos asociados) o dato incompleto.
+        } catch (_: IllegalArgumentException) {
+            null // Base64 inválido.
         }
     }
 
@@ -54,10 +68,16 @@ class CifradorDeCola(private val cifrador: CifradorAesGcm) {
         "${fila.id}$SEPARADOR${fila.alumnoId}".encodeToByteArray()
 
     companion object {
-        /** Prefijo del formato actual. Una fila sin él es texto plano legado. */
+        /** Prefijo del formato actual. */
         const val PREFIJO_V1 = "v1:"
 
         // Los dos son UUID, que no contienen `|`: la concatenación no es ambigua.
         private const val SEPARADOR = "|"
     }
 }
+
+/**
+ * El Keystore no pudo usar la clave de la cola ahora. No dice nada sobre el contenido de la fila: la
+ * cola espera y reintenta sin descartarla (D-80).
+ */
+class ClaveDeColaNoDisponible(causa: Throwable) : Exception(causa)

@@ -1,6 +1,7 @@
 package com.glasser.android.testutil
 
 import com.glasser.android.core.sync.ConteoPorEstado
+import com.glasser.android.core.sync.ConteoPorTipoYEstado
 import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.core.sync.OutboxDao
 import com.glasser.android.core.sync.OutboxEntity
@@ -10,7 +11,8 @@ import kotlinx.coroutines.flow.map
 
 /**
  * [OutboxDao] en memoria con las mismas reglas que el esquema: `seq` autoincremental (nunca se
- * reutiliza) e `id` único. Las consultas reales se prueban en `OutboxDaoTest`.
+ * reutiliza) e `id` único. Como la consulta real, [primeraPendiente] no filtra por `elegibleDesde`.
+ * Las consultas reales se prueban en `OutboxDaoTest`.
  */
 class FakeOutboxDao : OutboxDao {
 
@@ -18,6 +20,9 @@ class FakeOutboxDao : OutboxDao {
     private var ultimoSeq = 0L
 
     fun filas(): List<OutboxEntity> = tabla.value
+
+    /** Las filas como flujo, para los fakes que hacen join con la cola (`FakeEntrenamientoDao`). */
+    fun observarFilas(): Flow<List<OutboxEntity>> = tabla
 
     fun fila(seq: Long): OutboxEntity = tabla.value.single { it.seq == seq }
 
@@ -57,6 +62,36 @@ class FakeOutboxDao : OutboxDao {
             .groupingBy { it.estado }
             .eachCount()
             .map { (estado, cantidad) -> ConteoPorEstado(estado, cantidad) }
+    }
+
+    override fun observarConteoPorTipo(alumnoId: String): Flow<List<ConteoPorTipoYEstado>> = tabla.map { filas ->
+        filas.filter { it.alumnoId == alumnoId }
+            .groupingBy { it.tipoOperacion to it.estado }
+            .eachCount()
+            .map { (clave, cantidad) -> ConteoPorTipoYEstado(clave.first, clave.second, cantidad) }
+    }
+
+    override suspend fun borrarRetenida(
+        alumnoId: String,
+        entidadId: String,
+        ahoraMillis: Long,
+        margenMillis: Long,
+        retencionMaximaMillis: Long,
+    ): Int {
+        val borradas = tabla.value.filter {
+            val elegibleDesde = it.elegibleDesdeMillis
+            it.alumnoId == alumnoId && it.entidadId == entidadId && it.estado == EstadoOutbox.PENDIENTE &&
+                elegibleDesde != null && ahoraMillis < elegibleDesde - margenMillis &&
+                elegibleDesde - ahoraMillis <= retencionMaximaMillis
+        }
+        tabla.value = tabla.value - borradas.toSet()
+        return borradas.size
+    }
+
+    override suspend fun liberarRetencion(seq: Long): Int {
+        if (tabla.value.none { it.seq == seq }) return 0
+        actualizar(seq) { it.copy(elegibleDesdeMillis = null) }
+        return 1
     }
 
     private fun actualizar(seq: Long, cambio: (OutboxEntity) -> OutboxEntity) {

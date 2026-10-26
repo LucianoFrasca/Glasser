@@ -1,11 +1,13 @@
 package com.glasser.android.core.sync
 
 import java.security.GeneralSecurityException
+import java.time.Instant
 import javax.inject.Inject
 
 /**
  * Único punto de escritura de la cola de salida: cifra el payload ([CifradorDeCola], D-74) y escribe
- * la fila. Ningún repositorio llama a [OutboxDao.insertar] directo.
+ * la fila. Ningún repositorio llama a [OutboxDao.insertar] directo. También quita una fila retenida
+ * al deshacer su registro ([quitarRetenida]).
  *
  * Se llama dentro de la transacción de la escritura local (CLAUDE.md, regla 2) y, al terminarla, quien
  * llama programa el envío con [ProgramadorSync.sincronizarAhora] (D-55).
@@ -24,4 +26,19 @@ class ColaDeSalida @Inject constructor(
     suspend fun encolar(fila: OutboxEntity) {
         dao.insertar(cifrador.cifrar(fila))
     }
+
+    /**
+     * Deshacer (D-77): borra las filas pendientes del registro [entidadId] del alumno [alumnoId] si en
+     * [ahora] siguen retenidas y dentro de la ventana para deshacer, con las reglas de `Retencion.kt`.
+     * Devuelve `false` si no borró nada (ya pasó la ventana, ya se envió, está en ERROR o es de otro
+     * alumno). Se llama dentro de la transacción que borra el registro.
+     */
+    suspend fun quitarRetenida(alumnoId: String, entidadId: String, ahora: Instant): Boolean =
+        dao.borrarRetenida(
+            alumnoId = alumnoId,
+            entidadId = entidadId,
+            ahoraMillis = ahora.toEpochMilli(),
+            margenMillis = MARGEN_DESHACER.toMillis(),
+            retencionMaximaMillis = RETENCION_MAXIMA.toMillis(),
+        ) > 0
 }
