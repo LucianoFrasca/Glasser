@@ -99,6 +99,20 @@ class OutboxDaoTest {
     }
 
     @Test
+    fun registrarEsperaGuardaElMotivoSinSumarIntentos() = runTest {
+        dao.insertar(fila("a"))
+        val seq = dao.primeraPendiente(alumno)!!.seq
+        dao.registrarFallo(seq, "HTTP 503")
+
+        dao.registrarEspera(seq, "SIN_CONEXION")
+
+        val guardada = dao.primeraPendiente(alumno)!!
+        assertEquals(1, guardada.intentos)
+        assertEquals("SIN_CONEXION", guardada.ultimoError)
+        assertEquals(EstadoOutbox.PENDIENTE, guardada.estado)
+    }
+
+    @Test
     fun marcarErrorLaSacaDeLasPendientesSinBorrarla() = runTest {
         dao.insertar(fila("a"))
         dao.marcarError(dao.primeraPendiente(alumno)!!.seq, "HTTP 404 NO_ENCONTRADO")
@@ -128,10 +142,149 @@ class OutboxDaoTest {
         }
     }
 
+    @Test
+    fun guardaElegibleDesdeYPrimeraPendienteNoSalteaUnaFilaRetenida() = runTest {
+        dao.insertar(fila("retenida").copy(elegibleDesdeMillis = 11_000L))
+        dao.insertar(fila("siguiente"))
+
+        val primera = dao.primeraPendiente(alumno)!!
+
+        // FIFO: la retenida sigue primera aunque todavía no se pueda enviar.
+        assertEquals("retenida", primera.entidadId)
+        assertEquals(11_000L, primera.elegibleDesdeMillis)
+        dao.borrar(primera.seq)
+        assertNull(dao.primeraPendiente(alumno)!!.elegibleDesdeMillis)
+    }
+
+    @Test
+    fun observarConteoPorTipoAgrupaPorTipoYEstadoSoloDelAlumno() = runTest {
+        dao.insertar(fila("de-otro", alumnoId = otroAlumno))
+        dao.insertar(fila("a").copy(tipoOperacion = "TIPO_A"))
+        dao.insertar(fila("b").copy(tipoOperacion = "TIPO_A"))
+        dao.insertar(fila("c").copy(tipoOperacion = "TIPO_A", estado = EstadoOutbox.ERROR))
+        dao.insertar(fila("d").copy(tipoOperacion = "TIPO_B"))
+
+        dao.observarConteoPorTipo(alumno).test {
+            assertEquals(
+                setOf(
+                    ConteoPorTipoYEstado("TIPO_A", EstadoOutbox.PENDIENTE, 2),
+                    ConteoPorTipoYEstado("TIPO_A", EstadoOutbox.ERROR, 1),
+                    ConteoPorTipoYEstado("TIPO_B", EstadoOutbox.PENDIENTE, 1),
+                ),
+                awaitItem().toSet(),
+            )
+
+            dao.insertar(fila("e").copy(tipoOperacion = "TIPO_B"))
+            assertEquals(
+                ConteoPorTipoYEstado("TIPO_B", EstadoOutbox.PENDIENTE, 2),
+                awaitItem().single { it.tipoOperacion == "TIPO_B" },
+            )
+        }
+    }
+
+    /** Fila retenida hasta [ELEGIBLE_DESDE], del registro [entidadId]. */
+    private fun retenida(entidadId: String, alumnoId: String = alumno) =
+        fila(entidadId, alumnoId).copy(elegibleDesdeMillis = ELEGIBLE_DESDE)
+
+    private suspend fun deshacer(entidadId: String, ahoraMillis: Long, alumnoId: String = alumno): Int =
+        dao.borrarRetenida(
+            alumnoId = alumnoId,
+            entidadId = entidadId,
+            ahoraMillis = ahoraMillis,
+            margenMillis = MARGEN_DESHACER.toMillis(),
+            retencionMaximaMillis = RETENCION_MAXIMA.toMillis(),
+        )
+
+    private fun entidadesEnLaCola(): List<String> =
+        db.openHelper.readableDatabase.query("SELECT entidadId FROM outbox ORDER BY seq")
+            .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+
+    @Test
+    fun borrarRetenidaDentroDeLaVentanaBorraSoloEseRegistro() = runTest {
+        dao.insertar(retenida("serie-1"))
+        dao.insertar(retenida("serie-2"))
+
+        val creadoEn = ELEGIBLE_DESDE - VENTANA_DESHACER.toMillis() - MARGEN_DESHACER.toMillis()
+        assertEquals(1, deshacer("serie-1", ahoraMillis = creadoEn + 5_000L))
+
+        assertEquals(listOf("serie-2"), entidadesEnLaCola())
+    }
+
+    @Test
+    fun borrarRetenidaValeHastaUnMilisegundoAntesDelMargenYNoJustoEnElMargen() = runTest {
+        dao.insertar(retenida("serie-1"))
+        val finDeLaVentana = ELEGIBLE_DESDE - MARGEN_DESHACER.toMillis()
+
+        assertEquals(0, deshacer("serie-1", ahoraMillis = finDeLaVentana))
+        assertEquals(1, deshacer("serie-1", ahoraMillis = finDeLaVentana - 1))
+    }
+
+    @Test
+    fun borrarRetenidaFueraDeLaVentanaNoBorra() = runTest {
+        dao.insertar(retenida("serie-1"))
+
+        assertEquals(0, deshacer("serie-1", ahoraMillis = ELEGIBLE_DESDE - 500L))
+        assertEquals(0, deshacer("serie-1", ahoraMillis = ELEGIBLE_DESDE))
+        assertEquals(0, deshacer("serie-1", ahoraMillis = ELEGIBLE_DESDE + 60_000L))
+
+        assertEquals(listOf("serie-1"), entidadesEnLaCola())
+    }
+
+    @Test
+    fun borrarRetenidaNoBorraUnaFilaEnErrorNiSinRetencionNiDeOtroAlumno() = runTest {
+        dao.insertar(retenida("en-error").copy(estado = EstadoOutbox.ERROR))
+        dao.insertar(fila("sin-retencion"))
+        dao.insertar(retenida("de-otro", alumnoId = otroAlumno))
+        val dentroDeLaVentana = ELEGIBLE_DESDE - 5_000L
+
+        assertEquals(0, deshacer("en-error", dentroDeLaVentana))
+        assertEquals(0, deshacer("sin-retencion", dentroDeLaVentana))
+        assertEquals(0, deshacer("de-otro", dentroDeLaVentana))
+
+        assertEquals(listOf("en-error", "sin-retencion", "de-otro"), entidadesEnLaCola())
+    }
+
+    @Test
+    fun borrarRetenidaConElRelojRetrocedidoMasAllaDelTopeNoBorra() = runTest {
+        dao.insertar(retenida("serie-1"))
+        val tope = ELEGIBLE_DESDE - RETENCION_MAXIMA.toMillis()
+
+        assertEquals(0, deshacer("serie-1", ahoraMillis = tope - 1))
+        assertEquals(0, deshacer("serie-1", ahoraMillis = ELEGIBLE_DESDE - 86_400_000L))
+        assertEquals(1, deshacer("serie-1", ahoraMillis = tope))
+    }
+
+    @Test
+    fun liberarRetencionDejaLaFilaSinElegibleDesdeYYaNoSePuedeDeshacer() = runTest {
+        dao.insertar(retenida("serie-1"))
+        val seq = requireNotNull(dao.primeraPendiente(alumno)).seq
+        val dentroDeLaVentana = ELEGIBLE_DESDE - 5_000L
+
+        assertEquals(1, dao.liberarRetencion(seq))
+
+        assertNull(requireNotNull(dao.primeraPendiente(alumno)).elegibleDesdeMillis)
+        assertEquals(0, deshacer("serie-1", dentroDeLaVentana))
+        assertEquals(listOf("serie-1"), entidadesEnLaCola())
+    }
+
+    @Test
+    fun liberarRetencionDevuelveCeroSiLaFilaYaSeDeshizo() = runTest {
+        dao.insertar(retenida("serie-1"))
+        val seq = requireNotNull(dao.primeraPendiente(alumno)).seq
+        assertEquals(1, deshacer("serie-1", ELEGIBLE_DESDE - 5_000L))
+
+        assertEquals(0, dao.liberarRetencion(seq))
+    }
+
     @Test(expected = SQLiteConstraintException::class)
     fun elIdDeLaFilaEsUnico() = runTest {
         val repetida = fila("a")
         dao.insertar(repetida)
         dao.insertar(repetida.copy(seq = 0))
+    }
+
+    private companion object {
+        /** Desde cuándo se pueden enviar las filas retenidas de estos tests, en epoch millis. */
+        const val ELEGIBLE_DESDE = 1_000_000L
     }
 }

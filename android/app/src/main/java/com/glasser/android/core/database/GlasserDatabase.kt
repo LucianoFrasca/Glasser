@@ -2,12 +2,17 @@ package com.glasser.android.core.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 import com.glasser.android.core.sync.OutboxDao
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.feature.alumnos.data.AlumnoDao
 import com.glasser.android.feature.alumnos.data.AlumnoEntity
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalDao
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalEntity
+import com.glasser.android.feature.entrenamiento.data.CopiaDiaConverter
+import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
+import com.glasser.android.feature.entrenamiento.data.EntrenamientoEntity
+import com.glasser.android.feature.entrenamiento.data.SerieEntity
 import com.glasser.android.feature.rutinas.data.DiaRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.EjercicioDao
 import com.glasser.android.feature.rutinas.data.EjercicioEntity
@@ -24,7 +29,8 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
  * sincronizar (D-27). Historial: v1 alumnos y outbox del consentimiento; v2 catálogo de ejercicios
  * (D-46); v3 rutina vigente por alumno (D-47); v4 cola de salida genérica `outbox`, que reemplaza a la
  * del consentimiento (D-55, D-56), rutina vigente también para el propio alumno (D-58) y marca local
- * del consentimiento aceptado (D-63).
+ * del consentimiento aceptado (D-63); v5 sesiones y series del entrenamiento (D-76) y retención de
+ * filas de la cola para deshacer, con `outbox.elegibleDesde` (D-77).
  */
 @Database(
     entities = [
@@ -36,10 +42,13 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
         RutinaVigenteEntity::class,
         DiaRutinaVigenteEntity::class,
         EjercicioRutinaVigenteEntity::class,
+        EntrenamientoEntity::class,
+        SerieEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
+@TypeConverters(CopiaDiaConverter::class)
 abstract class GlasserDatabase : RoomDatabase() {
 
     abstract fun alumnoDao(): AlumnoDao
@@ -51,6 +60,8 @@ abstract class GlasserDatabase : RoomDatabase() {
     abstract fun ejercicioDao(): EjercicioDao
 
     abstract fun rutinaDao(): RutinaDao
+
+    abstract fun entrenamientoDao(): EntrenamientoDao
 
     companion object {
         const val NOMBRE = "glasser.db"

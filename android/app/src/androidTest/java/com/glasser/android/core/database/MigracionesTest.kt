@@ -1,9 +1,11 @@
 package com.glasser.android.core.database
 
 import android.content.ContentValues
+import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -311,6 +314,112 @@ class MigracionesTest {
         }
     }
 
+    /** Inserta en `outbox` con el esquema v4 (sin `elegibleDesde`). */
+    private fun insertarEnLaColaV4(
+        db: SupportSQLiteDatabase,
+        id: String,
+        payload: String,
+        intentos: Int,
+        ultimoError: String?,
+        estado: String,
+    ) {
+        db.insert(
+            "outbox",
+            SQLiteDatabase.CONFLICT_ABORT,
+            ContentValues().apply {
+                put("id", id)
+                put("alumnoId", "a")
+                put("tipoOperacion", "CONSENTIMIENTO_ACEPTADO")
+                put("entidad", "ALUMNO")
+                put("entidadId", "a")
+                put("payload", payload)
+                put("creadoEn", 1_000L)
+                put("intentos", intentos)
+                if (ultimoError == null) putNull("ultimoError") else put("ultimoError", ultimoError)
+                put("estado", estado)
+            },
+        )
+    }
+
+    @Test
+    fun de4a5ConservaLaColaConElegibleDesdeNuloYCreaLasTablasDelEntrenamiento() = runTest {
+        helper.createDatabase(nombreBase, 4).use { db ->
+            insertarEnLaColaV4(db, "o-1", payload = "v1:cifrado-1", intentos = 0, ultimoError = null, estado = "PENDIENTE")
+            insertarEnLaColaV4(db, "o-2", payload = "v1:cifrado-2", intentos = 3, ultimoError = "HTTP 400", estado = "ERROR")
+        }
+
+        helper.runMigrationsAndValidate(nombreBase, 5, true, Migraciones.DE_4_A_5).use { db ->
+            db.query(
+                "SELECT seq, id, payload, intentos, ultimoError, estado, elegibleDesde FROM outbox ORDER BY seq",
+            ).use { cursor ->
+                assertEquals(2, cursor.count)
+                cursor.moveToNext()
+                assertEquals(1L, cursor.getLong(0))
+                assertEquals("o-1", cursor.getString(1))
+                assertEquals("v1:cifrado-1", cursor.getString(2))
+                assertEquals(0, cursor.getInt(3))
+                assertTrue(cursor.isNull(4))
+                assertEquals("PENDIENTE", cursor.getString(5))
+                assertTrue(cursor.isNull(6))
+                cursor.moveToNext()
+                assertEquals(2L, cursor.getLong(0))
+                assertEquals("o-2", cursor.getString(1))
+                assertEquals("v1:cifrado-2", cursor.getString(2))
+                assertEquals(3, cursor.getInt(3))
+                assertEquals("HTTP 400", cursor.getString(4))
+                assertEquals("ERROR", cursor.getString(5))
+                assertTrue(cursor.isNull(6))
+            }
+            db.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('index_outbox_entidadId', " +
+                    "'index_entrenamiento_alumnoId_estado', 'index_serie_entrenamientoId_orden', 'index_serie_alumnoId')",
+            ).use { cursor -> assertEquals(4, cursor.count) }
+            db.query("SELECT COUNT(*) FROM entrenamiento").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(0, cursor.getInt(0))
+            }
+            // La serie referencia a la sesión: sin su sesión no entra.
+            db.execSQL("PRAGMA foreign_keys = ON")
+            val serieSinSesion = ContentValues().apply {
+                put("id", "s-1")
+                put("entrenamientoId", "inexistente")
+                put("alumnoId", "a")
+                put("ejercicioId", "e-press")
+                putNull("ejercicioRutinaId")
+                put("orden", 1)
+                put("pesoCentesimasKg", 6_050)
+                put("repeticiones", 10)
+                putNull("rir")
+                put("realizadaEn", 2_000L)
+            }
+            assertThrows(SQLiteConstraintException::class.java) {
+                db.insert("serie", SQLiteDatabase.CONFLICT_ABORT, serieSinSesion)
+            }
+        }
+    }
+
+    @Test
+    fun de4a5LaColaMigradaSeLeeConRoomComoElegibleYa() = runTest {
+        helper.createDatabase(nombreBase, 4).use { db ->
+            insertarEnLaColaV4(db, "o-1", payload = "v1:cifrado-1", intentos = 2, ultimoError = "HTTP 503", estado = "PENDIENTE")
+        }
+
+        val db = Room.databaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            GlasserDatabase::class.java,
+            nombreBase,
+        ).addMigrations(*Migraciones.TODAS).build()
+        try {
+            val fila = db.outboxDao().primeraPendiente("a")!!
+            assertEquals("o-1", fila.id)
+            assertEquals("v1:cifrado-1", fila.payload)
+            assertEquals(2, fila.intentos)
+            assertNull(fila.elegibleDesdeMillis)
+        } finally {
+            db.close()
+        }
+    }
+
     @Test
     fun laBaseAbreConTodasLasMigracionesRegistradas() = runTest {
         helper.createDatabase(nombreBase, 1).close()
@@ -322,11 +431,13 @@ class MigracionesTest {
         ).addMigrations(*Migraciones.TODAS).build()
         try {
             assertEquals(emptyList<Any>(), db.ejercicioDao().observarGrupos().first())
-            assertNull(db.alumnoDao().observarPorId("inexistente").first())
+            assertNull(db.alumnoDao().observarPorId("inexistente", "coach-1").first())
             assertEquals(false, db.consentimientoLocalDao().observarAceptado("inexistente").first())
             assertNull(db.rutinaDao().observar("inexistente", "coach-1").first())
             assertNull(db.rutinaDao().observarPropia("inexistente").first())
             assertNull(db.outboxDao().primeraPendiente("inexistente"))
+            assertNull(db.entrenamientoDao().enCurso("inexistente"))
+            assertEquals(emptyList<Any>(), db.entrenamientoDao().observarSeriesConEnvio("inexistente", "inexistente").first())
         } finally {
             db.close()
         }

@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.glasser.android.core.sync.OutboxDao
 import com.glasser.android.feature.alumnos.data.AlumnoDao
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalDao
+import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
 import com.glasser.android.feature.rutinas.data.EjercicioDao
 import com.glasser.android.feature.rutinas.data.RutinaDao
 import dagger.Binds
@@ -48,5 +49,8 @@ abstract class DatabaseModule {
 
         @Provides
         fun rutinaDao(db: GlasserDatabase): RutinaDao = db.rutinaDao()
+
+        @Provides
+        fun entrenamientoDao(db: GlasserDatabase): EntrenamientoDao = db.entrenamientoDao()
     }
 }

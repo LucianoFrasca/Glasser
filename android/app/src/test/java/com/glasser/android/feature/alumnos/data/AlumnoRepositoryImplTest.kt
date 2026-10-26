@@ -3,7 +3,10 @@ package com.glasser.android.feature.alumnos.data
 import app.cash.turbine.test
 import com.glasser.android.core.database.DatosLocalesDeUsuarioRoom
 import com.glasser.android.core.database.TransactionRunner
+import com.glasser.android.core.datastore.CifradorAesGcm
 import com.glasser.android.core.datastore.SesionActual
+import com.glasser.android.core.sync.CifradorDeCola
+import com.glasser.android.core.sync.ColaDeSalida
 import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.core.sync.OutboxDao
 import com.glasser.android.core.sync.OutboxEntity
@@ -12,6 +15,7 @@ import com.glasser.android.feature.alumnos.domain.ErrorDeAlumno
 import com.glasser.android.testutil.FakeAlumnoApi
 import com.glasser.android.testutil.FakeAlumnoDao
 import com.glasser.android.testutil.FakeConsentimientoLocalDao
+import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
 import com.glasser.android.testutil.FakeRutinaDao
@@ -24,8 +28,11 @@ import com.glasser.android.testutil.TransaccionDirecta
 import com.glasser.android.testutil.TransaccionRegistrada
 import com.glasser.android.testutil.alumnoDto
 import com.glasser.android.testutil.altaAlumnoResponseDto
+import com.glasser.android.testutil.cifradorDeColaDePrueba
 import com.glasser.android.testutil.errorHttp
 import java.io.IOException
+import java.security.ProviderException
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,18 +56,20 @@ class AlumnoRepositoryImplTest {
     private val programador = FakeProgramadorSync()
     private val sesion = FakeSesionActual(coachId = ID_COACH)
     private val instanteFijo = Instant.parse("2026-02-20T12:00:00Z")
+    private val cifrador = cifradorDeColaDePrueba()
 
     private fun crearRepositorio(
         transaccion: TransactionRunner = TransaccionDirecta(),
         programador: ProgramadorSync = this.programador,
         consentimientoLocalDao: ConsentimientoLocalDao = this.consentimientoLocalDao,
         outboxDao: OutboxDao = this.outboxDao,
+        cifrador: CifradorDeCola = this.cifrador,
     ) = AlumnoRepositoryImpl(
         api = api,
         transaccion = transaccion,
         alumnoDao = alumnoDao,
         consentimientoLocalDao = consentimientoLocalDao,
-        outboxDao = outboxDao,
+        cola = ColaDeSalida(outboxDao, cifrador),
         programador = programador,
         sesion = sesion,
         json = Json,
@@ -233,7 +242,7 @@ class AlumnoRepositoryImplTest {
             transaccion = transaccion,
             alumnoDao = dao,
             consentimientoLocalDao = consentimientoLocalDao,
-            outboxDao = outboxDao,
+            cola = ColaDeSalida(outboxDao, cifrador),
             programador = programador,
             sesion = sesionQueRegistra,
             json = Json,
@@ -262,6 +271,23 @@ class AlumnoRepositoryImplTest {
     }
 
     @Test
+    fun `alumno emite el del coach de la sesion y null si es de otro coach o no hay sesion`() = runTest(dispatcher) {
+        alumnoDao.guardar(alumnoDto(id = "a", nombre = "Ana").toEntity(ID_COACH))
+        alumnoDao.guardar(alumnoDto(id = "x", nombre = "Otro").toEntity(ID_OTRO_COACH))
+
+        repositorio.alumno("a").test {
+            assertEquals("Ana", awaitItem()?.nombre)
+
+            sesion.establecer(coachId = null)
+            assertNull(awaitItem())
+        }
+        sesion.establecer(coachId = ID_COACH)
+        repositorio.alumno("x").test {
+            assertNull(awaitItem())
+        }
+    }
+
+    @Test
     fun `aceptarConsentimiento escribe la marca local y la fila de la cola, programa el envio y no llama a la red`() =
         runTest(dispatcher) {
             // El alumno no tiene fila propia en `alumno` (es la copia del coach): la marca no depende de ella.
@@ -275,8 +301,10 @@ class AlumnoRepositoryImplTest {
             assertEquals("CONSENTIMIENTO_ACEPTADO", fila.tipoOperacion)
             assertEquals("ALUMNO", fila.entidad)
             assertEquals(ID_ALUMNO, fila.entidadId)
-            // Payload mínimo: solo el cuerpo del request, sin datos del alumno.
-            assertEquals("""{"acepto":true}""", fila.payload)
+            // Payload mínimo (solo el cuerpo del request, sin datos del alumno) y cifrado (D-74).
+            assertTrue(fila.payload.startsWith(CifradorDeCola.PREFIJO_V1))
+            assertFalse(fila.payload.contains("acepto"))
+            assertEquals("""{"acepto":true}""", cifrador.descifrar(fila))
             assertEquals(instanteFijo.toEpochMilli(), fila.creadoEnMillis)
             assertEquals(EstadoOutbox.PENDIENTE, fila.estado)
             assertEquals(0, fila.intentos)
@@ -350,6 +378,8 @@ class AlumnoRepositoryImplTest {
                 programadoDentro += dentroDeLaTransaccion
             }
 
+            override fun sincronizarEn(espera: Duration) = error("no se usa")
+
             override fun programar() = error("no se usa")
 
             override fun cancelar() = error("no se usa")
@@ -360,6 +390,21 @@ class AlumnoRepositoryImplTest {
         assertEquals(listOf(false), programadoDentro)
         assertEquals(1, outboxDao.filas().size)
     }
+
+    @Test
+    fun `aceptarConsentimiento con el Keystore roto falla con Inesperado y no escribe nada en claro`() =
+        runTest(dispatcher) {
+            sesion.establecer(alumnoId = ID_ALUMNO)
+            val keystoreRoto = CifradorDeCola(CifradorAesGcm { throw ProviderException("keystore") })
+
+            val resultado = crearRepositorio(cifrador = keystoreRoto).aceptarConsentimiento()
+
+            assertTrue(resultado.exceptionOrNull() is ErrorDeAlumno.Inesperado)
+            assertTrue(outboxDao.filas().isEmpty())
+            // La cola se escribe primero: la marca local tampoco quedó, ni siquiera sin rollback real.
+            assertTrue(consentimientoLocalDao.contenido().isEmpty())
+            assertTrue(programador.llamadas.isEmpty())
+        }
 
     @Test
     fun `aceptarConsentimiento sin sesion de alumno falla con Inesperado y no encola nada`() = runTest(dispatcher) {
@@ -443,7 +488,7 @@ class AlumnoRepositoryImplTest {
         val rutinaDao = FakeRutinaDao()
 
         // La misma limpieza que hacen el logout y el login (D-57), sobre los fakes de este test.
-        DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao).borrar()
+        DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao, FakeEntrenamientoDao(outboxDao)).borrar()
 
         assertEquals(1, consentimientoLocalDao.contenido().size)
         repositorio.consentimientoAceptado().test {

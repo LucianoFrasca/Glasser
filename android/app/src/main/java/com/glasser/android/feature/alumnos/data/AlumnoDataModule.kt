@@ -9,7 +9,6 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
-import java.time.Instant
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -42,9 +41,5 @@ abstract class AlumnoDataModule {
                 .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
                 .build()
                 .create()
-
-        /** Reloj real. Se inyecta como función para que los tests pasen un instante fijo. */
-        @Provides
-        fun reloj(): () -> Instant = Instant::now
     }
 }

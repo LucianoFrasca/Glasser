@@ -127,6 +127,45 @@ object Migraciones {
         }
     }
 
+    /**
+     * v4 -> v5:
+     * 1. `outbox.elegibleDesde` (D-77), nullable y sin default: `NULL` significa "elegible ya", así que
+     *    las filas existentes (pendientes, en error y cifradas, D-74) quedan como estaban. Se agrega con
+     *    `ALTER TABLE`, sin recrear la tabla, para no tocar `seq` ni el orden de la cola.
+     * 2. Índice por `outbox.entidadId`, que usan el estado de envío por serie y la limpieza del logout.
+     * 3. Tablas `entrenamiento` y `serie` (D-76), vacías. `serie` referencia a `entrenamiento` sin
+     *    cascada, como el resto de la base.
+     */
+    val DE_4_A_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `outbox` ADD COLUMN `elegibleDesde` INTEGER")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_outbox_entidadId` ON `outbox` (`entidadId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `entrenamiento` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, " +
+                    "`diaRutinaId` TEXT NOT NULL, `versionRutina` INTEGER NOT NULL, `diaOrden` INTEGER NOT NULL, " +
+                    "`diaNombre` TEXT NOT NULL, `copiaDia` TEXT NOT NULL, `estado` TEXT NOT NULL, " +
+                    "`iniciadoEn` INTEGER NOT NULL, `finalizadoEn` INTEGER, PRIMARY KEY(`id`))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_entrenamiento_alumnoId_estado` " +
+                    "ON `entrenamiento` (`alumnoId`, `estado`)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `serie` (`id` TEXT NOT NULL, `entrenamientoId` TEXT NOT NULL, " +
+                    "`alumnoId` TEXT NOT NULL, `ejercicioId` TEXT NOT NULL, `ejercicioRutinaId` TEXT, " +
+                    "`orden` INTEGER NOT NULL, `pesoCentesimasKg` INTEGER NOT NULL, `repeticiones` INTEGER NOT NULL, " +
+                    "`rir` INTEGER, `realizadaEn` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                    "FOREIGN KEY(`entrenamientoId`) REFERENCES `entrenamiento`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_serie_entrenamientoId_orden` " +
+                    "ON `serie` (`entrenamientoId`, `orden`)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_serie_alumnoId` ON `serie` (`alumnoId`)")
+        }
+    }
+
     /** Todas las migraciones, en orden, para registrarlas en el builder de la base. */
-    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4)
+    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5)
 }

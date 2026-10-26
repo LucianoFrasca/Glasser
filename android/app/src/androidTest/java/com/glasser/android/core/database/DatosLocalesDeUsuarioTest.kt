@@ -8,11 +8,14 @@ import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.feature.alumnos.data.AlumnoEntity
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalEntity
+import com.glasser.android.feature.entrenamiento.data.EstadoEntrenamiento
 import com.glasser.android.feature.rutinas.data.DiaRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.EjercicioEntity
 import com.glasser.android.feature.rutinas.data.EjercicioRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.GrupoMuscularEntity
 import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
+import com.glasser.android.testutil.entrenamientoDePrueba
+import com.glasser.android.testutil.serieDePrueba
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -26,8 +29,9 @@ import org.junit.runner.RunWith
 
 /**
  * La limpieza del logout (D-57) contra una base Room real, con las claves foráneas activas: borra los
- * datos de usuario y conserva la cola de salida, la marca local del consentimiento (D-63) y el
- * catálogo. Corre con emulador.
+ * datos de usuario, conserva la cola de salida, la marca local del consentimiento (D-63) y el catálogo,
+ * y limpia en parte los entrenamientos (D-76). Además verifica que toda tabla de la base esté
+ * clasificada (D-75). Corre con emulador.
  */
 @RunWith(AndroidJUnit4::class)
 class DatosLocalesDeUsuarioTest {
@@ -47,8 +51,12 @@ class DatosLocalesDeUsuarioTest {
         db.close()
     }
 
-    @Test
-    fun borraAlumnosYRutinasYConservaLaColaElConsentimientoLocalYElCatalogo() = runTest {
+    /**
+     * Una fila en cada tabla de [TABLAS_QUE_BORRA_EL_LOGOUT] y de [TABLAS_QUE_SE_CONSERVAN], y en cada
+     * tabla de [TABLAS_QUE_SE_LIMPIAN_EN_PARTE] una fila que el logout borra (de una sesión finalizada y
+     * enviada) y una que conserva (de la sesión en curso).
+     */
+    private suspend fun poblarTodasLasTablas() {
         db.alumnoDao().guardar(
             AlumnoEntity("a", "coach-1", "Ana", "ana@ejemplo.com", "ACTIVO", "Hernia L4-L5", 1_000L, 1_000L),
         )
@@ -71,16 +79,178 @@ class DatosLocalesDeUsuarioTest {
         db.outboxDao().insertar(
             OutboxEntity.nueva("a", "CONSENTIMIENTO_ACEPTADO", "ALUMNO", "a", """{"acepto":true}""", Instant.EPOCH),
         )
-
         db.consentimientoLocalDao().insertarSiNoExiste(ConsentimientoLocalEntity("a", 1_000L))
+        val entrenamientoDao = db.entrenamientoDao()
+        entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("enviada", "a", EstadoEntrenamiento.FINALIZADO))
+        entrenamientoDao.insertarSerie(serieDePrueba("s-enviada", "enviada", "a", orden = 1))
+        entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("en-curso", "a", iniciadoEnMillis = 9_000L))
+        entrenamientoDao.insertarSerie(serieDePrueba("s-en-curso", "en-curso", "a", orden = 1))
+    }
 
-        DatosLocalesDeUsuarioRoom(RoomTransactionRunner(db), db.alumnoDao(), rutinaDao).borrar()
+    private suspend fun borrarDatosDeUsuario() {
+        DatosLocalesDeUsuarioRoom(RoomTransactionRunner(db), db.alumnoDao(), db.rutinaDao(), db.entrenamientoDao())
+            .borrar()
+    }
 
-        assertNull(db.alumnoDao().observarPorId("a").first())
+    private fun contarFilas(tabla: String): Int =
+        db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM `$tabla`").use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
+
+    @Test
+    fun borraAlumnosYRutinasYConservaLaColaElConsentimientoLocalYElCatalogo() = runTest {
+        poblarTodasLasTablas()
+
+        borrarDatosDeUsuario()
+
+        assertNull(db.alumnoDao().observarPorId("a", "coach-1").first())
         // La marca del consentimiento sobrevive, como la cola (D-63).
         assertTrue(db.consentimientoLocalDao().observarAceptado("a").first())
-        assertNull(rutinaDao.observarPropia("a").first())
+        assertNull(db.rutinaDao().observarPropia("a").first())
         assertEquals(1, db.ejercicioDao().observarGrupos().first().size)
         assertEquals(listOf(ConteoPorEstado(EstadoOutbox.PENDIENTE, 1)), db.outboxDao().observarConteo("a").first())
+    }
+
+    @Test
+    fun cadaTablaQuedaVaciaOSeConservaSegunSuClasificacion() = runTest {
+        poblarTodasLasTablas()
+        for (tabla in TABLAS_QUE_BORRA_EL_LOGOUT + TABLAS_QUE_SE_CONSERVAN) {
+            assertTrue("El test no llena la tabla $tabla: sumale una fila en poblarTodasLasTablas()", contarFilas(tabla) > 0)
+        }
+        val antesDeLaLimpiezaParcial = TABLAS_QUE_SE_LIMPIAN_EN_PARTE.associateWith { contarFilas(it) }
+        for ((tabla, filas) in antesDeLaLimpiezaParcial) {
+            assertTrue(
+                "El test tiene que llenar $tabla con al menos una fila que el logout borra y una que conserva",
+                filas >= 2,
+            )
+        }
+
+        borrarDatosDeUsuario()
+
+        for (tabla in TABLAS_QUE_BORRA_EL_LOGOUT) {
+            assertEquals(
+                "La tabla $tabla está en TABLAS_QUE_BORRA_EL_LOGOUT pero DatosLocalesDeUsuarioRoom.borrar() no la vacía",
+                0,
+                contarFilas(tabla),
+            )
+        }
+        for (tabla in TABLAS_QUE_SE_CONSERVAN) {
+            assertTrue("El logout borró $tabla, que se tiene que conservar (D-57, D-63)", contarFilas(tabla) > 0)
+        }
+        for ((tabla, filas) in antesDeLaLimpiezaParcial) {
+            val despues = contarFilas(tabla)
+            assertTrue("El logout no borró nada de $tabla, que se limpia en parte (D-76)", despues < filas)
+            assertTrue("El logout vació $tabla, que se limpia en parte (D-76)", despues > 0)
+        }
+    }
+
+    @Test
+    fun borraLasSesionesFinalizadasYEnviadasYConservaLaEnCursoYLasQueTienenFilasEnLaCola() = runTest {
+        val entrenamientoDao = db.entrenamientoDao()
+        val outboxDao = db.outboxDao()
+        val finalizado = EstadoEntrenamiento.FINALIZADO
+        for (alumno in listOf("a", "b")) {
+            // Finalizada y enviada entera: se borra con sus series.
+            entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("$alumno-enviada", alumno, finalizado))
+            entrenamientoDao.insertarSerie(serieDePrueba("$alumno-enviada-s1", "$alumno-enviada", alumno, orden = 1))
+            entrenamientoDao.insertarSerie(serieDePrueba("$alumno-enviada-s2", "$alumno-enviada", alumno, orden = 2))
+            // Finalizada, enviada y sin series: se borra.
+            entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("$alumno-vacia", alumno, finalizado))
+            // Finalizada con una serie PENDIENTE en la cola: se conserva con todas sus series.
+            entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("$alumno-serie-pendiente", alumno, finalizado))
+            entrenamientoDao.insertarSerie(serieDePrueba("$alumno-sp-s1", "$alumno-serie-pendiente", alumno, orden = 1))
+            entrenamientoDao.insertarSerie(serieDePrueba("$alumno-sp-s2", "$alumno-serie-pendiente", alumno, orden = 2))
+            outboxDao.insertar(filaDeLaCola(alumno, "$alumno-sp-s2", EstadoOutbox.PENDIENTE))
+            // Finalizada con la fila de la sesión en ERROR: se conserva.
+            entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("$alumno-sesion-error", alumno, finalizado))
+            entrenamientoDao.insertarSerie(serieDePrueba("$alumno-se-s1", "$alumno-sesion-error", alumno, orden = 1))
+            outboxDao.insertar(filaDeLaCola(alumno, "$alumno-sesion-error", EstadoOutbox.ERROR))
+            // Finalizada con una serie en ERROR: se conserva con todas sus series.
+            entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("$alumno-serie-error", alumno, finalizado))
+            entrenamientoDao.insertarSerie(serieDePrueba("$alumno-sr-s1", "$alumno-serie-error", alumno, orden = 1))
+            entrenamientoDao.insertarSerie(serieDePrueba("$alumno-sr-s2", "$alumno-serie-error", alumno, orden = 2))
+            outboxDao.insertar(filaDeLaCola(alumno, "$alumno-sr-s1", EstadoOutbox.ERROR))
+            // En curso, con todo lo registrado ya enviado: se conserva.
+            entrenamientoDao.insertarEntrenamiento(
+                entrenamientoDePrueba("$alumno-en-curso", alumno, iniciadoEnMillis = 9_000L),
+            )
+            entrenamientoDao.insertarSerie(serieDePrueba("$alumno-ec-s1", "$alumno-en-curso", alumno, orden = 1))
+        }
+
+        borrarDatosDeUsuario()
+
+        for (alumno in listOf("a", "b")) {
+            assertEquals(
+                setOf("$alumno-serie-pendiente", "$alumno-sesion-error", "$alumno-serie-error", "$alumno-en-curso"),
+                idsDe("entrenamiento", alumno),
+            )
+            assertEquals(
+                setOf("$alumno-sp-s1", "$alumno-sp-s2", "$alumno-se-s1", "$alumno-sr-s1", "$alumno-sr-s2", "$alumno-ec-s1"),
+                idsDe("serie", alumno),
+            )
+        }
+        // La cola no se toca.
+        assertEquals(6, contarFilas("outbox"))
+    }
+
+    private fun filaDeLaCola(alumnoId: String, entidadId: String, estado: String) =
+        OutboxEntity.nueva(alumnoId, "PRUEBA", "PRUEBA", entidadId, "{}", Instant.EPOCH).copy(estado = estado)
+
+    private fun idsDe(tabla: String, alumnoId: String): Set<String> =
+        db.openHelper.readableDatabase.query("SELECT id FROM `$tabla` WHERE alumnoId = ?", arrayOf(alumnoId))
+            .use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+
+    @Test
+    fun todaTablaDeLaBaseEstaClasificadaParaElLogout() {
+        val tablas = db.openHelper.readableDatabase
+            .query("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+
+        val sinClasificar = tablas.filterNot {
+            it in TABLAS_QUE_BORRA_EL_LOGOUT || it in TABLAS_QUE_SE_CONSERVAN || it in TABLAS_QUE_SE_LIMPIAN_EN_PARTE ||
+                esInterna(it)
+        }
+
+        assertTrue(
+            "Tablas sin clasificar para el logout: $sinClasificar. Cada tabla va en una de las tres listas de " +
+                "este test, con filas en poblarTodasLasTablas(). TABLAS_QUE_BORRA_EL_LOGOUT: guarda datos de " +
+                "usuario; vaciala en DatosLocalesDeUsuarioRoom.borrar(). TABLAS_QUE_SE_CONSERVAN: sobrevive entera " +
+                "al cierre de sesión; registrá el motivo en docs/decisiones.md (D-57). TABLAS_QUE_SE_LIMPIAN_EN_PARTE: " +
+                "el logout borra solo algunas filas; cargá una que se borra y una que se conserva, y registrá la " +
+                "regla en docs/decisiones.md (D-76).",
+            sinClasificar.isEmpty(),
+        )
+    }
+
+    private companion object {
+        /** Las que vacía [DatosLocalesDeUsuarioRoom] (D-57). */
+        val TABLAS_QUE_BORRA_EL_LOGOUT = setOf(
+            "alumno",
+            "rutina_vigente",
+            "dia_rutina_vigente",
+            "ejercicio_rutina_vigente",
+        )
+
+        /** Las que sobreviven al logout: la cola (D-57), la marca del consentimiento (D-63) y el catálogo público. */
+        val TABLAS_QUE_SE_CONSERVAN = setOf(
+            "outbox",
+            "consentimiento_local",
+            "grupo_muscular",
+            "ejercicio",
+        )
+
+        /**
+         * Las que [DatosLocalesDeUsuarioRoom] limpia en parte (D-76): borra las sesiones finalizadas y ya
+         * enviadas, y conserva la que está en curso y las que tienen filas en la cola, con sus series.
+         */
+        val TABLAS_QUE_SE_LIMPIAN_EN_PARTE = setOf(
+            "entrenamiento",
+            "serie",
+        )
+
+        /** Internas de SQLite (`sqlite_sequence`, `sqlite_stat1`, ...), de Android y de Room. */
+        fun esInterna(tabla: String): Boolean =
+            tabla.startsWith("sqlite_") || tabla == "android_metadata" || tabla == "room_master_table"
     }
 }

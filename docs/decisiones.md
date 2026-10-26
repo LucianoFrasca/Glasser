@@ -39,6 +39,281 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 
 ## Cerradas
 
+**D-76 — Modelo local del entrenamiento: sesión, series y limpieza parcial al cerrar sesión (Room v5, parte 10b)**
+- Estado: CERRADA (2026-10-24). Decisión del usuario sobre la limpieza: al cerrar sesión se borran las sesiones
+  finalizadas y ya enviadas, y se conservan la que está en curso y las que tienen filas en la cola.
+- Tablas (Room v5, migración `DE_4_A_5`, que solo agrega tablas y no toca datos):
+  - `entrenamiento`: `id` (UUID v4 del dispositivo, D-44), `alumnoId`, `diaRutinaId`, `versionRutina`, `diaOrden`
+    (posición del día en la rutina, desde 0, para el día sugerido), `diaNombre`, `copiaDia`, `estado` `EN_CURSO` |
+    `FINALIZADO`, `iniciadoEn` y `finalizadoEn` (null mientras está en curso) en epoch millis. Índice
+    `(alumnoId, estado)`.
+  - `serie`: `id` (UUID v4), `entrenamientoId` con clave foránea a `entrenamiento` sin cascada (hijos antes que
+    padres, como D-38), `alumnoId`, `ejercicioId` del catálogo, `ejercicioRutinaId` (null para un ejercicio fuera del
+    plan), `orden`, `pesoCentesimasKg`, `repeticiones`, `rir` y `realizadaEn`. Índice único `(entrenamientoId, orden)`
+    (el mismo `UNIQUE` del backend, D-44) e índice por `alumnoId`.
+  - Una sola sesión en curso por alumno: la garantiza el repositorio dentro de su transacción, porque Room no soporta
+    índices parciales.
+- `copiaDia` en JSON y no en una tabla hija: es la foto del día al empezar (ejercicios con id de rutina, id de
+  catálogo, nombre, grupo muscular, series, rango de repeticiones, descanso, carga sugerida, RIR y nota), sin clave
+  foránea a `ejercicio_rutina_vigente`, que se reemplaza entera en cada descarga y se borra en el logout. Siempre se
+  escribe y se lee entera junto con su sesión y nunca se consulta por partes, así que una tabla hija solo sumaría
+  inserts, borrados en orden y otra tabla para clasificar en el logout. Se guarda con un `TypeConverter`
+  (`CopiaDiaConverter`, kotlinx.serialization con `ignoreUnknownKeys` para leer una copia de una versión más nueva).
+- Peso en centésimas de kg como `Int` (0 a 99.999, o sea 0 a 999,99 kg, el rango del backend): sin errores de punto
+  flotante al sumar, comparar o mostrar "La última vez". La conversión a kg es del mapper.
+- RIR nullable y no bloqueante: `null` es "no lo anotó", no 0 (el backend acepta null o de 0 a 5, D-44).
+- Aislamiento (regla 3): todas las consultas del `EntrenamientoDao` filtran por el `alumnoId` que el repositorio toma
+  de la sesión, nunca por uno que mande la pantalla. El estado de envío de cada serie sale de un join con `outbox`
+  por `entidadId` y `alumnoId`: sin fila es sincronizada, `PENDIENTE` (también mientras está retenida, D-77) es sin
+  enviar y `ERROR` es rechazada; si hubiera las dos, gana `ERROR`. "La última vez" trae, por cada ejercicio pedido,
+  las series de la última sesión finalizada que lo incluye, para no leer todo el historial local.
+- Limpieza del logout (`DatosLocalesDeUsuarioRoom`, en la misma transacción que el resto): primero borra las series
+  y después las sesiones FINALIZADAS que no tienen ninguna fila en la cola, ni por el `entidadId` de la sesión ni por
+  el de alguna de sus series, en cualquier estado (incluido ERROR). Se conservan la sesión EN_CURSO y las que tienen
+  filas en la cola, con todas sus series. La regla es la misma para todas las cuentas del dispositivo, y el login,
+  que llama al mismo borrado, no toca la sesión en curso del alumno que vuelve. Precisa D-57: se suma una tercera
+  clasificación de tablas, `TABLAS_QUE_SE_LIMPIAN_EN_PARTE` (`entrenamiento`, `serie`), en el test de D-75, que
+  exige cargar en cada una una fila que se borra y una que se conserva.
+- Consecuencia aceptada: "Te toca" y "La última vez" arrancan de cero después de un logout, hasta que exista la
+  descarga del historial (parte 13).
+- Riesgo aceptado (el de D-57, más ancho): después del logout quedan en Room, **sin cifrar**, la sesión en curso y las
+  sesiones con filas en la cola, con todas sus series (peso, repeticiones, RIR, fechas y la copia del día). D-74 cifra
+  solo el `payload` de la cola; acá además queda la serie como dato propio, y también las series ya enviadas de una
+  sesión que conserva alguna fila. Se acota igual que D-57: la base está fuera del backup (D-23) y otra cuenta no las
+  ve porque todo filtra por `alumnoId`. **No hay un límite de tiempo garantizado** (corregido por la revisión de
+  seguridad del PR 1): una sesión en curso se conserva siempre, y no hay cierre automático (D-79); una sesión con
+  alguna fila en ERROR se conserva con todas sus series hasta que exista la acción de descartar. En esos casos los
+  datos del alumno anterior siguen en el archivo de la base de ese dispositivo hasta que ese mismo alumno vuelva a
+  entrar y los cierre o descarte, y se ven con un volcado forense o un dispositivo rooteado. Tampoco hay una purga
+  por antigüedad (`arquitectura.md` habla de 90 días): queda para la parte 13, junto con el historial. No son datos
+  de salud (esos viven en las restricciones del alumno, RNF-14), pero sí datos personales de entrenamiento, y la
+  `copiaDia` incluye la nota del coach por ejercicio, que es texto libre y podría tener contenido sensible (D-39).
+
+**D-77 — Columna `outbox.elegibleDesde`: retención para deshacer una serie (Room v5, parte 10b)**
+- Estado: CERRADA (2026-10-24). Decisión del usuario: "deshacer" una serie durante 10 s, aceptando que tarde más en
+  llegar al backend (con el margen de abajo, hasta 11 s).
+- Columna: `elegibleDesde INTEGER` nullable y sin default, en epoch millis. `NULL` es "elegible ya", así que la
+  migración `DE_4_A_5` la agrega con `ALTER TABLE` sin recrear la tabla y las filas existentes (pendientes, en error y
+  cifradas) quedan como estaban. La migración suma además el índice `index_outbox_entidadId`, que usan el estado de
+  envío por serie y la limpieza del logout (D-76). `OutboxEntity.nueva(..., elegibleDesde)` la recibe; por defecto es
+  `null`.
+- Reglas (`core/sync/Retencion.kt`):
+  - Ventana de deshacer `VENTANA_DESHACER` = 10 s y margen `MARGEN_DESHACER` = 1 s: una serie entra con
+    `elegibleDesde = creadoEn + 11 s`. Se puede deshacer mientras falte más que el margen, y la cola no la envía antes
+    de `elegibleDesde`. El margen separa los dos plazos para que un deshacer en el último instante no se cruce con un
+    envío.
+  - Tope contra relojes retrocedidos `RETENCION_MAXIMA` = 1 min: si a una fila le falta más que eso para ser
+    elegible, el reloj del teléfono retrocedió (por ejemplo, una hora cambiada a mano) y la fila se trata como
+    elegible y ya no se puede deshacer. Un reloj corrido no puede trabar la cola.
+  - `OutboxEntity.estaRetenida(ahora)`, función pura: retenida si `0 < elegibleDesde - ahora <= RETENCION_MAXIMA`.
+- FIFO: `primeraPendiente` no filtra por hora. Filtrar en el SQL saltearía la fila retenida y enviaría las siguientes
+  antes que ella (por ejemplo, la finalización de la sesión antes que su última serie). Quien procesa la cola decide
+  con `estaRetenida` si espera.
+- Deshacer atómico: `OutboxDao.borrarRetenida(alumnoId, entidadId, ahora, margen, retencionMaxima)` es un solo
+  `DELETE ... WHERE alumnoId AND entidadId AND estado = 'PENDIENTE' AND elegibleDesde IS NOT NULL AND ahora <
+  elegibleDesde - margen AND elegibleDesde - ahora <= retencionMaxima` y devuelve cuántas filas borró. No hay ventana
+  entre preguntar si se puede deshacer y borrar en la que la cola tome la fila: si devuelve 0, ya no se puede. Una
+  fila en ERROR, de otro alumno, sin retención o fuera de la ventana no se borra.
+- Conteo por tipo: `OutboxDao.observarConteoPorTipo(alumnoId)` agrupa por `(tipoOperacion, estado)`, para contar
+  series aparte de las operaciones de la sesión y del consentimiento (spec de entrenamiento, 0.5).
+- Envío (corrida B2):
+  - `ProcesadorOutbox` toma la cabeza FIFO (`primeraPendiente`) y, si `estaRetenida(reloj())`, termina la pasada con
+    `ResultadoProceso.Esperar(hasta = elegibleDesde)` sin enviarla, sin sumar intentos, sin tocar `ultimoError` y sin
+    mirar las filas siguientes: la retenida las frena. `ResultadoProceso` pasó de enum a `sealed` (`Terminado`,
+    `Reintentar`, `Esperar`). La hora es la del reloj inyectado (`RelojModule`).
+  - `SyncWorker`, ante `Esperar`, llama a `ProgramadorSync.sincronizarEn(hasta - ahora)` (cero si ya pasó) y devuelve
+    `success`: esperar no es un fallo y no consume el tope de 10 ejecuciones. `accionTrasProcesar` recibe la hora y
+    devuelve `ProgramarEn(espera)`.
+  - `sincronizarEn(espera)` encola el trabajo único `sync-diferido` con `initialDelay`, `NetworkType.CONNECTED`, el
+    mismo backoff y `ExistingWorkPolicy.REPLACE`. Tiene nombre propio porque lo llama el worker que corre como `sync`:
+    si se reemplazara a sí mismo, WorkManager lo cancelaría. Si lo llama el propio `sync-diferido` (otra serie quedó
+    retenida detrás), el reemplazo cancela un trabajo cuya pasada ya terminó y el nuevo queda encolado igual.
+    `cancelar()` (logout) cancela `sync`, `sync-diferido` y `sync-periodico`.
+  - Muerte del proceso: todo el estado vive en Room (la fila con su `elegibleDesde`) y WorkManager persiste el trabajo
+    diferido. Si el sistema mata la app antes, al volver a abrirla `MainActivity` llama a `sincronizarAhora()`, el
+    worker ve la cabeza retenida o ya elegible y la envía o vuelve a programar; el periódico de 1 h también la retoma.
+    No hay nada en memoria que se pierda.
+  - Reloj: si el teléfono adelanta la hora, la fila se envía antes (no hay daño: ya no se puede deshacer). Si la
+    atrasa más de `RETENCION_MAXIMA`, la fila cuenta como elegible y se envía; un atraso menor la retiene a lo sumo
+    1 minuto más. La cola nunca queda trabada por la hora.
+  - Los reintentos y el tope de 5xx de D-75 no cambian.
+- Deshacer en el repositorio (`EntrenamientoRepository.deshacerSerie`): una transacción que vuelve a leer la sesión,
+  busca la serie del alumno y exige que su sesión siga EN_CURSO, corre `ColaDeSalida.quitarRetenida` (que llama a
+  `borrarRetenida` con el margen y la retención máxima) y, solo si borró la fila, borra la serie. Si no borró nada
+  (pasó la ventana, ya se envió, está en ERROR, es de otro alumno o la sesión ya terminó), falla con `NoSePuedeDeshacer`
+  y no toca nada. Deshacer no encola filas, así que no programa el envío. Como el orden es "máximo + 1", la serie
+  siguiente reutiliza el orden de la deshecha, que nunca llegó al backend.
+
+**D-78 — Entrenamiento en la cola de salida: rutas, payloads y contrato (parte 10b)**
+- Estado: CERRADA (2026-10-24).
+- API (`EntrenamientoApi`, cliente `@ClienteAutenticado`), contra `EntrenamientoAlumnoController` de la parte 9 (D-44):
+  `POST api/alumno/entrenamientos`, `POST api/alumno/entrenamientos/{entrenamientoId}/series` y
+  `POST api/alumno/entrenamientos/{entrenamientoId}/finalizar`. El alumnoId nunca viaja: sale del JWT.
+- Los métodos devuelven `Unit` aunque los 2xx traen el recurso: Retrofit descarta el cuerpo. Si se parseara, una
+  respuesta exitosa que no se pudiera leer (un campo nuevo con otro tipo, por ejemplo) caería en `SerializationException`
+  y la cola dejaría la fila en ERROR aunque el backend la guardó. La cola solo necesita saber que fue 2xx.
+- Tres tipos de operación, cada uno con su `ManejadorDeOperacion` (`@IntoSet` en `EntrenamientoDataModule`):
+  - `ENTRENAMIENTO_INICIADO`: entidad `ENTRENAMIENTO`, `entidadId` = id de la sesión, payload `{id, diaRutinaId,
+    iniciadoEn}` (el cuerpo del request; la versión la deriva el servidor del día).
+  - `SERIE_REGISTRADA`: entidad `SERIE`, `entidadId` = id de la serie, payload `{entrenamientoId, serie: {id,
+    ejercicioId, ejercicioRutinaId, orden, pesoKg, repeticiones, rir, realizadaEn}}`. Lleva el `entrenamientoId`
+    porque va en la ruta y la cola no puede leerlo de la tabla `serie`: el payload no depende de otras tablas (D-55).
+    Se encola retenida para deshacer (D-77).
+  - `ENTRENAMIENTO_FINALIZADO`: entidad `ENTRENAMIENTO`, `entidadId` = id de la sesión (va en la ruta), payload
+    `{finalizadoEn}`.
+  - El FIFO ordena todo: la fila de la sesión siempre está antes que las de sus series y que su cierre.
+- `yaAplicada` queda en `false` en los tres: las creaciones son idempotentes por el id del dispositivo y un reintento
+  después de una respuesta perdida recibe `200`; `finalizar` también responde `200` si ya estaba finalizada. Ningún 4xx
+  significa "ya estaba aplicada": un `409 ORDEN_REPETIDO`, `ENTRENAMIENTO_FINALIZADO` o `LIMITE_DE_ENTRENAMIENTOS` es un
+  rechazo y la fila pasa a ERROR (D-55). El `409 CONFLICTO_CONCURRENCIA` se sigue reintentando.
+- Formato: fechas como texto ISO-8601 (`Instant.toString()`), con la hora del dispositivo truncada a milisegundos, la
+  misma que queda en Room. Los `null` (`rir`, `ejercicioRutinaId`) se mandan explícitos: los DTO no tienen valores por
+  defecto. `pesoKg` se escribe desde las centésimas como número decimal exacto con 2 decimales
+  (`CentesimasComoKgSerializer`, `BigDecimal.valueOf(centésimas, 2)` como literal JSON sin comillas), nunca a través de
+  `Double`: un test recorre los 100.000 valores de 0 a 999,99 y verifica que el JSON es exactamente
+  `BigDecimal(c).movePointLeft(2)`, con 3 enteros y 2 decimales como máximo (el `@Digits(3, 2)` del backend).
+- Riesgo conocido, no se resuelve en esta parte: el backend rechaza con `400` una fecha más de 5 minutos en el futuro
+  (D-44). Si el reloj del celular está adelantado más que eso, la fila (una serie, el inicio o el cierre) queda en
+  ERROR; el alumno lo ve como la marca por serie y el conteo de rechazadas (D-79), y si es el inicio, sus series
+  también terminan en ERROR por el `404`. No se corrige la hora en el cliente porque no hay una fuente confiable sin
+  red; se puede revisar cuando exista la acción sobre las filas en ERROR.
+
+**D-79 — Día sugerido, "La última vez", sesión abandonada y estado de envío (parte 10b)**
+- Estado: CERRADA (2026-10-24). Decisiones del usuario: RIR no bloqueante; cerrar la sesión abandonada en la hora de
+  su última serie si pasaron más de 3 h; el rechazo definitivo solo como conteo y marca por serie.
+- Reglas como funciones puras de dominio (`ReglasDeEntrenamiento.kt`, Kotlin sin Android, la hora entra por
+  parámetro):
+  - `diaSugerido(rutina, posicionDelUltimoFinalizado)`: Día 1 sin historial; si no, la posición siguiente a la del
+    último entrenamiento finalizado en la rutina vigente, y Día 1 si esa posición no existe (era el último día o la
+    versión vigente tiene menos días). Se usa la posición aunque el último entrenamiento sea de otra versión (spec
+    3.3). `null` sin rutina. La sesión en curso, si existe, la antepone la pantalla.
+  - `ultimaVezPorEjercicio(series)`: por ejercicio del catálogo, las series de la última sesión finalizada que lo
+    incluye (por inicio y, si empatan, por id, igual que la consulta de D-76), ordenadas. `UltimaVez.primera` es la del
+    texto "Última vez" y `serieNumero(k)`, la del mismo número para precargar (spec 6.3). Un ejercicio que nunca hizo
+    no aparece. La sesión en curso no cuenta.
+  - `instanteDeCierre(iniciadoEn, ultimaSerieEn, ahora)`: la referencia es la última serie, o el inicio sin series. Si
+    pasaron más de 3 h (`UMBRAL_SESION_ABANDONADA`; justo 3 h todavía no) se cierra en la referencia; si no, en
+    `ahora`. Nunca antes de la referencia ni del inicio, aunque el reloj haya vuelto atrás, porque el backend rechaza un
+    cierre anterior al inicio.
+  - `validarSerie`: peso de 0 a 99.999 centésimas, repeticiones de 1 a 100 y RIR de 0 a 5 o `null`. El RIR no es
+    obligatorio aunque el ejercicio lo pida (`pideRir` es solo una indicación, D-44).
+  - `estadoDeEnvio(conteos)`: desde `observarConteoPorTipo` (D-77), series sin enviar (`SERIE_REGISTRADA`
+    `PENDIENTE`, también las retenidas), si hay otras operaciones sin enviar (iniciar, finalizar o el consentimiento:
+    "Hay datos sin enviar", spec 0.5) y series rechazadas (`SERIE_REGISTRADA` en ERROR).
+- Sesión abandonada: no hay autocierre al abrir la app. Solo se cierra cuando el alumno toca "Finalizar", y ahí se
+  aplica `instanteDeCierre`. Mientras tanto la sesión sigue en curso y bloquea empezar otra.
+- `EntrenamientoRepository` (sin ningún parámetro `alumnoId`, siempre el de la sesión): `iniciar(diaRutinaId)` copia el
+  día de la rutina propia guardada en Room (`RutinaDao.propia`, `coachId` nulo) con su versión y su posición, y exige
+  que no haya otra en curso dentro de la misma transacción (D-76); `registrarSerie(entrenamientoId, serie)` toma el
+  `ejercicioId` de la copia del día (los ejercicios extra de D-37 quedan para la 10d), usa `orden = máximo + 1` y
+  falla con más de 200; `deshacerSerie(serieId)` (D-77); `finalizar(entrenamientoId)`, idempotente: sobre una sesión
+  ya finalizada no encola nada. Cada escritura escribe la fila de la cola y el registro en una transacción que vuelve a
+  leer la sesión, captura la falla del Keystore (`NoSePudoGuardar`, nada en claro) y, si encoló, programa el envío al
+  terminar. Errores tipados en `ErrorDeEntrenamiento`, sin textos.
+- Estado de envío por serie (`SerieRegistrada.envio`): `ENVIADA` (sin fila en la cola), `PENDIENTE` (incluida la
+  ventana de deshacer) o `RECHAZADA` (fila en ERROR), sin textos de UI. El rechazo definitivo queda solo como esa marca
+  y el conteo agregado: sin reintentar, descartar ni estado "revisado" (precisa la spec 0.6 y su punto 10.4, que pedía
+  guardar "revisado" en Room).
+- Peso en el dominio como centésimas `Int`, igual que en Room (D-76): la pantalla lo formatea con coma decimal.
+
+**D-80 — Correcciones de la revisión de seguridad del PR 1 de la parte 10b**
+- Estado: CERRADA (2026-10-26). Decisión del usuario: corregir todos los hallazgos; para el MEDIO, solo corregir el
+  texto de D-76 (opción a), sin cambiar la limpieza ni la copia de la nota.
+- Una fila sin el prefijo `v1:` ya no se lee (precisa D-74). Aceptar texto plano permitía que quien escribe la base
+  inyectara una operación, por ejemplo una serie falsa, que se enviaría con el token del alumno. La app no está
+  publicada: lo único que dejaba de leerse son consentimientos de builds de desarrollo anteriores a la 10b, que
+  pasan a ERROR (`PAYLOAD_ILEGIBLE`).
+- Falla al descifrar, permanente o pasajera (precisa D-74). Permanente (etiqueta GCM inválida, otra clave, otro
+  `id` o `alumnoId`, base64 inválido, clave invalidada para siempre): ERROR `PAYLOAD_ILEGIBLE`, como antes.
+  Pasajera (`ProviderException`, `KeyStoreException` u otra `InvalidKeyException`): `CifradorDeCola` lanza
+  `ClaveDeColaNoDisponible` y el procesador deja la fila PENDIENTE (`CLAVE_NO_DISPONIBLE`), sin sumar intentos
+  y deteniendo la cola (FIFO). Antes, un fallo del Keystore en una sola pasada mandaba a ERROR toda la cola del
+  alumno, sin forma de reintentarla, aunque la sesión (otra clave) siguiera leyéndose.
+- Deshacer contra el envío (precisa D-77). La condición de `borrarRetenida` dependía solo del reloj: si este
+  retrocedía durante el envío, deshacer borraba la serie del celular aunque el backend ya la tuviera, y la
+  siguiente serie reutilizaba su `orden` y recibía 409 `ORDEN_REPETIDO`. Ahora, antes de enviar una fila con
+  `elegibleDesde`, el procesador la toma con `OutboxDao.liberarRetencion` (`elegibleDesde = NULL`), y
+  `borrarRetenida` exige `elegibleDesde IS NOT NULL`. Si `liberarRetencion` devuelve 0, la fila se deshizo justo
+  antes y no se envía.
+- `ClaveKeystore.obtenerOCrear` convierte el `IOException` de `KeyStore.load` en `KeyStoreException`
+  (`GeneralSecurityException`), que los llamadores sí atrapan, tanto la cola como la sesión. Es teórico con
+  AndroidKeyStore, pero una excepción no atrapada cerraría la app.
+- Carrera entre el logout y el trabajo diferido (D-77). Si la sesión cambió durante la pasada (logout o login de
+  otra cuenta), `SyncWorker` no programa `sync-diferido`. No había filtración (el procesador vuelve a leer la
+  sesión y envía solo filas de la cuenta actual), pero el trabajo programado no tenía que sobrevivir al logout.
+- Fuera de alcance, documentado: la purga por antigüedad (90 días) de las sesiones locales queda para la parte 13;
+  el texto de D-76 ahora dice que lo conservado no tiene un límite de tiempo garantizado.
+
+**D-74 — Cifrado de la columna `payload` de la cola de salida (parte 10b)**
+- Estado: CERRADA (2026-10-23). Decisión del usuario: cifrarla al empezar la 10b, como pidió la revisión de seguridad
+  de la 10a.
+- Problema: desde la 10b el payload lleva series (peso, repeticiones, RIR) y puede quedar en el dispositivo después
+  del logout (D-57). La base está fuera del backup (D-23), pero en claro la lee cualquiera con acceso al archivo
+  (dispositivo rooteado, volcado forense).
+- Clave: AES-256-GCM con `CifradorAesGcm` y una clave propia del Android Keystore, alias `glasser_outbox`.
+  `ClaveKeystore.obtenerOCrear(alias)` recibe el alias y la sesión sigue con `glasser_sesion` (D-21): una clave por
+  uso, no exportable. El cifrador de la cola lo arma `SyncModule`; el de la sesión, `DataStoreModule`.
+- Datos asociados (AAD): `id` y `alumnoId` de la fila, separados por `|` (los dos son UUID, así que no hay
+  ambigüedad). Un payload cifrado copiado a otra fila, o a la de otro alumno, no se descifra. `tipoOperacion` y
+  `entidadId` no entran: quien puede escribir la base ya puede borrar o alterar la cola, y cambiarlos solo enviaría
+  datos del mismo alumno con su propio token.
+- Formato: `v1:` + base64 de `IV (12 bytes) || texto cifrado || tag (16 bytes)`. El prefijo versiona el formato.
+- Escritura: un único punto, `ColaDeSalida.encolar(fila)` (`core/sync`), que cifra y llama a `OutboxDao.insertar`
+  dentro de la transacción de la escritura local. `AlumnoRepositoryImpl.aceptarConsentimiento` ya pasa por ahí y
+  escribe la cola antes que la marca local. Lectura: `ProcesadorOutbox` descifra con `CifradorDeCola.descifrar` y
+  le pasa al `ManejadorDeOperacion` la fila con el payload en claro; los manejadores no cambian.
+- Legado: una fila sin prefijo se leía como texto plano (solo existían en builds de desarrollo anteriores a la 10b: el
+  consentimiento `{"acepto":true}` que pasó la migración 3→4). **Precisado por D-80:** ya no se lee, porque dejaba
+  inyectar operaciones en claro. Esas filas, si quedaran, pasan a ERROR.
+- Falla del Keystore:
+  - Al cifrar: `GeneralSecurityException` (un `ProviderException` se unifica, como en la sesión). Nunca se guarda en
+    claro: la transacción se revierte entera y el repositorio devuelve error (`Inesperado` en el consentimiento); el
+    alumno ve el error y puede volver a intentar.
+  - Al descifrar: una falla permanente (otra clave, otro `id` o `alumnoId`, dato alterado, base64 inválido, sin
+    prefijo) deja la fila en ERROR con `PAYLOAD_ILEGIBLE`, sin reintento, sin guardar ni loguear el valor ni la
+    causa, y la cola sigue con la siguiente. La fila no se borra. **Precisado por D-80:** una falla pasajera del
+    Keystore ya no descarta la fila: la cola espera y reintenta.
+- Riesgo aceptado:
+  - Si la clave se pierde (Keystore borrado o invalidado), las filas pendientes ya no se pueden enviar y pasan a
+    ERROR al procesarse: esos registros no llegan al backend. Es el mismo modo de falla que la sesión. (Una falla
+    transitoria del Keystore ya se distingue de una clave perdida: D-80.)
+  - Protege los datos en reposo, no frente a un atacante que controla la app en ejecución (con root puede usar la
+    clave del Keystore a través de la app).
+  - Quedan en claro los metadatos de la fila (`alumnoId`, `tipoOperacion`, `entidad`, `entidadId`, fechas,
+    `intentos`, `ultimoError`), que no tienen datos de salud.
+
+**D-75 — Tope de reintentos por 5xx, `codigoApi` validado y tablas clasificadas para el logout (parte 10b)**
+- Estado: CERRADA (2026-10-23). Pedidos de la revisión de seguridad de la 10a.
+- Tope de reintentos. Problema: una fila que el backend responde siempre con 5xx (por ejemplo, un bug que dispara
+  ese payload) trababa la cola para siempre, porque una fila reintentable la detiene (D-55).
+  - Una fila pasa a ERROR con `REINTENTOS_AGOTADOS` cuando un 5xx la lleva a `MAX_INTENTOS_5XX` (20) intentos o más
+    **y** tiene al menos 24 horas desde `creadoEn` (`ANTIGUEDAD_MINIMA_PARA_AGOTAR`). La cola sigue con la siguiente.
+  - Por qué 20: con el backoff del worker (10 ejecuciones en unas 4 horas, D-55) y el periódico de 1 hora, son del
+    orden de medio día de fallos seguidos si nadie abre la app.
+  - Por qué la antigüedad: cada registro dispara un envío (`REPLACE`), así que con el backend caído una hora durante
+    un entrenamiento se llega a 20 en minutos. Sin la antigüedad, la sesión pasaría a ERROR y, detrás, todas sus
+    series (el backend no encuentra la sesión). Con ella, una caída de menos de un día no deja nada en ERROR.
+  - Solo cuentan los 5xx (y cualquier otro código no exitoso que no sea 4xx). No cuentan sin conexión
+    (`IOException`), 408, 429, 401 ni 409 `CONFLICTO_CONCURRENCIA`: no son culpa de la fila.
+  - Cambia el significado de `intentos` (precisa D-55): cuenta los 5xx más el envío que pasa la fila a ERROR. Las
+    esperas que no cuentan guardan el motivo en `ultimoError` sin sumar (`OutboxDao.registrarEspera`). El esquema no
+    cambia.
+  - Efecto aceptado: si la fila agotada es un padre (un entrenamiento), sus hijas reciben 4xx y también pasan a
+    ERROR. Quedan visibles en el aviso de errores (D-61) y conservan el payload para la acción de reintentar o
+    descartar, que todavía no existe.
+- `ultimoError`: el `codigo` del `ApiError` se usa solo si cumple `^[A-Z0-9_]{1,64}$`; si no, se guarda `HTTP <código>`.
+  El mismo código validado es el que reciben `yaAplicada` y la regla del 409 de concurrencia. El mensaje del backend
+  y el payload nunca se guardan (regla 9).
+- Test de tablas: `DatosLocalesDeUsuarioTest` (instrumentado) lee las tablas de `sqlite_master` y falla si alguna no
+  está en `TABLAS_QUE_BORRA_EL_LOGOUT` (las que vacía `DatosLocalesDeUsuarioRoom`), ni en `TABLAS_QUE_SE_CONSERVAN`
+  (`outbox`, `consentimiento_local`, `grupo_muscular`, `ejercicio`), ni es interna (`sqlite_*`, `android_metadata`,
+  `room_master_table`). El mensaje dice qué hacer. Otro test llena cada tabla de las dos listas y verifica que el
+  logout vacíe las primeras y conserve las segundas, así la lista no puede quedar desactualizada respecto del código.
+- Sumado (mismo criterio que D-65): `AlumnoRepository.alumno(id)` filtra por el `coachId` de la sesión
+  (`AlumnoDao.observarPorId(id, coachId)`); un alumno de otro coach, o sin sesión de coach, emite `null`.
+- El reloj inyectado (`() -> Instant`) pasó de `AlumnoDataModule` a `core/common/RelojModule`, porque ahora también lo
+  usa `ProcesadorOutbox`.
+
 **D-54 — WorkManager 2.12.0 con Hilt (`hilt-work` 1.4.0)**
 - Estado: CERRADA (2026-10-23).
 - Versiones (estables más nuevas en Google Maven al 2026-10-23): `androidx.work:work-runtime` 2.12.0, y

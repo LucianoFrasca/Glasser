@@ -6,6 +6,7 @@ import com.glasser.android.core.network.clienteAutenticado
 import com.glasser.android.feature.auth.data.LimpiezaAlCerrarSesion
 import com.glasser.android.feature.auth.data.SesionRepositoryImpl
 import com.glasser.android.testutil.FakeAlumnoDao
+import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
 import com.glasser.android.testutil.FakeRutinaDao
@@ -230,7 +231,10 @@ class AutenticacionHttpTest {
             .addConverterFactory(JSON.asConverterFactory("application/json".toMediaType()))
             .build()
             .create<MeApi>()
-        val datosLocales = DatosLocalesDeUsuarioRoom(TransaccionDirecta(), FakeAlumnoDao(), FakeRutinaDao())
+        val outboxDao = FakeOutboxDao()
+        val datosLocales = DatosLocalesDeUsuarioRoom(
+            TransaccionDirecta(), FakeAlumnoDao(), FakeRutinaDao(), FakeEntrenamientoDao(outboxDao),
+        )
         val programador = FakeProgramadorSync()
         val repositorio = SesionRepositoryImpl(
             authApi = authApi,
@@ -239,7 +243,7 @@ class AutenticacionHttpTest {
             clienteAutenticado = cliente,
             datosLocales = datosLocales,
             limpieza = LimpiezaAlCerrarSesion(sesionLocal, TransaccionDirecta(), datosLocales, programador, scope),
-            outboxDao = FakeOutboxDao(),
+            outboxDao = outboxDao,
             programador = programador,
         )
         val fallo = CountDownLatch(1)

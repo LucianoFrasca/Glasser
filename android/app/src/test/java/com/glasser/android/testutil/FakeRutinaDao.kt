@@ -41,15 +41,20 @@ class FakeRutinaDao : RutinaDao {
         )
     }.distinctUntilChanged()
 
-    override fun observarPropia(alumnoId: String): Flow<RutinaVigenteFila?> = tablas.map { t ->
-        val rutina = t.rutinas.singleOrNull { it.alumnoId == alumnoId && it.coachId == null } ?: return@map null
-        RutinaVigenteFila(
+    override fun observarPropia(alumnoId: String): Flow<RutinaVigenteFila?> =
+        tablas.map { propiaEn(it, alumnoId) }.distinctUntilChanged()
+
+    override suspend fun propia(alumnoId: String): RutinaVigenteFila? = propiaEn(tablas.value, alumnoId)
+
+    private fun propiaEn(t: Tablas, alumnoId: String): RutinaVigenteFila? {
+        val rutina = t.rutinas.singleOrNull { it.alumnoId == alumnoId && it.coachId == null } ?: return null
+        return RutinaVigenteFila(
             rutina = rutina,
             dias = t.dias.filter { it.alumnoId == alumnoId }.reversed().map { dia ->
                 DiaConEjerciciosFila(dia, t.ejercicios.filter { it.diaId == dia.id }.reversed())
             },
         )
-    }.distinctUntilChanged()
+    }
 
     override suspend fun insertarRutina(rutina: RutinaVigenteEntity) {
         val t = tablas.value

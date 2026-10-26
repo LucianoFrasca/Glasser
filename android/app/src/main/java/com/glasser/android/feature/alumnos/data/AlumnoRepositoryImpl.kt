@@ -3,7 +3,7 @@ package com.glasser.android.feature.alumnos.data
 import com.glasser.android.core.common.IoDispatcher
 import com.glasser.android.core.database.TransactionRunner
 import com.glasser.android.core.datastore.SesionActual
-import com.glasser.android.core.sync.OutboxDao
+import com.glasser.android.core.sync.ColaDeSalida
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.core.sync.ProgramadorSync
 import com.glasser.android.feature.alumnos.domain.Alumno
@@ -11,6 +11,7 @@ import com.glasser.android.feature.alumnos.domain.AltaAlumnoResult
 import com.glasser.android.feature.alumnos.domain.AlumnoRepository
 import com.glasser.android.feature.alumnos.domain.ErrorDeAlumno
 import java.io.IOException
+import java.security.GeneralSecurityException
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,7 +45,7 @@ class AlumnoRepositoryImpl @Inject constructor(
     private val transaccion: TransactionRunner,
     private val alumnoDao: AlumnoDao,
     private val consentimientoLocalDao: ConsentimientoLocalDao,
-    private val outboxDao: OutboxDao,
+    private val cola: ColaDeSalida,
     private val programador: ProgramadorSync,
     private val sesion: SesionActual,
     private val json: Json,
@@ -58,8 +59,12 @@ class AlumnoRepositoryImpl @Inject constructor(
         else alumnoDao.observarPorCoach(coachId).map { filas -> filas.map { it.toDomain() } }
     }
 
-    override fun alumno(id: String): Flow<Alumno?> =
-        alumnoDao.observarPorId(id).map { it?.toDomain() }
+    /** Solo si es del coach de la sesión (D-65): un id de otro coach emite `null`, como si no existiera. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun alumno(id: String): Flow<Alumno?> = sesion.coachId.flatMapLatest { coachId ->
+        if (coachId == null) flowOf(null)
+        else alumnoDao.observarPorId(id, coachId).map { it?.toDomain() }
+    }
 
     override suspend fun sincronizar(): Result<Unit> = withContext(io) {
         val coachId = coachIdActual() ?: return@withContext fallo(ErrorDeAlumno.Inesperado())
@@ -120,23 +125,30 @@ class AlumnoRepositoryImpl @Inject constructor(
         val alumnoId = sesion.alumnoId()
             ?: return@withContext fallo(ErrorDeAlumno.Inesperado())
         val ahora = reloj()
-        // Regla 2: la escritura local no depende de la red. La marca local y la fila de la cola van en
-        // la misma transacción; el payload es solo el cuerpo del request, sin datos del alumno. Si el
-        // alumno ya había aceptado, la marca conserva la fecha de la primera vez.
-        transaccion {
-            consentimientoLocalDao.insertarSiNoExiste(
-                ConsentimientoLocalEntity(alumnoId = alumnoId, aceptadoEnMillis = ahora.toEpochMilli()),
-            )
-            outboxDao.insertar(
-                OutboxEntity.nueva(
-                    alumnoId = alumnoId,
-                    tipoOperacion = ManejadorConsentimiento.TIPO_CONSENTIMIENTO_ACEPTADO,
-                    entidad = ManejadorConsentimiento.ENTIDAD_ALUMNO,
-                    entidadId = alumnoId,
-                    payload = json.encodeToString(ConsentimientoRequestDto(acepto = true)),
-                    creadoEn = ahora,
-                ),
-            )
+        // Regla 2: la escritura local no depende de la red. La fila de la cola y la marca local van en
+        // la misma transacción; el payload es solo el cuerpo del request, sin datos del alumno, y se
+        // guarda cifrado (D-74). Si el alumno ya había aceptado, la marca conserva la fecha de la
+        // primera vez.
+        try {
+            transaccion {
+                // Primero la cola: si el Keystore no puede cifrar, no se escribe nada.
+                cola.encolar(
+                    OutboxEntity.nueva(
+                        alumnoId = alumnoId,
+                        tipoOperacion = ManejadorConsentimiento.TIPO_CONSENTIMIENTO_ACEPTADO,
+                        entidad = ManejadorConsentimiento.ENTIDAD_ALUMNO,
+                        entidadId = alumnoId,
+                        payload = json.encodeToString(ConsentimientoRequestDto(acepto = true)),
+                        creadoEn = ahora,
+                    ),
+                )
+                consentimientoLocalDao.insertarSiNoExiste(
+                    ConsentimientoLocalEntity(alumnoId = alumnoId, aceptadoEnMillis = ahora.toEpochMilli()),
+                )
+            }
+        } catch (_: GeneralSecurityException) {
+            // Sin cifrado no se guarda en claro: la transacción se revirtió y la pantalla avisa (D-74).
+            return@withContext fallo(ErrorDeAlumno.Inesperado())
         }
         // Al terminar la transacción, nunca dentro: si se revirtiera, no habría nada que enviar.
         programador.sincronizarAhora()

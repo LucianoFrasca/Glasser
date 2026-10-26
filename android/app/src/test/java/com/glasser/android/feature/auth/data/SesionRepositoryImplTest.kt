@@ -18,6 +18,7 @@ import com.glasser.android.feature.rutinas.data.toEntidades
 import com.glasser.android.testutil.FakeAlumnoDao
 import com.glasser.android.testutil.FakeAuthApi
 import com.glasser.android.testutil.FakeMeApi
+import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
 import com.glasser.android.testutil.FakeRutinaDao
@@ -77,7 +78,8 @@ class SesionRepositoryImplTest {
     private val repositorio by lazy { crearRepositorio(sesionLocal) }
 
     private fun crearRepositorio(sesionLocal: SessionDataStore): SesionRepositoryImpl {
-        val datosLocales = DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao)
+        val datosLocales =
+            DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao, FakeEntrenamientoDao(outboxDao))
         return SesionRepositoryImpl(
             authApi = authApi,
             meApi = meApi,

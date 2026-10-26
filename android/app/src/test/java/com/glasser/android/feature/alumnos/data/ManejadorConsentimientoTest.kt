@@ -1,6 +1,8 @@
 package com.glasser.android.feature.alumnos.data
 
+import com.glasser.android.core.sync.ColaDeSalida
 import com.glasser.android.core.sync.EstadoOutbox
+import com.glasser.android.core.sync.MOTIVO_PAYLOAD_ILEGIBLE
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.core.sync.ProcesadorOutbox
 import com.glasser.android.core.sync.ResultadoProceso
@@ -9,6 +11,7 @@ import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeSesionActual
 import com.glasser.android.testutil.ID_ALUMNO
 import com.glasser.android.testutil.alumnoDto
+import com.glasser.android.testutil.cifradorDeColaDePrueba
 import com.glasser.android.testutil.errorHttp
 import java.io.IOException
 import java.time.Instant
@@ -27,25 +30,32 @@ class ManejadorConsentimientoTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val api = FakeAlumnoApi()
     private val dao = FakeOutboxDao()
+    private val cifrador = cifradorDeColaDePrueba()
+    private val creadoEn = Instant.parse("2026-10-23T10:00:00Z")
     private val procesador = ProcesadorOutbox(
         dao = dao,
         sesion = FakeSesionActual(alumnoId = ID_ALUMNO),
         manejadores = setOf(ManejadorConsentimiento(api, Json)),
+        cifrador = cifrador,
         json = Json,
+        reloj = { creadoEn },
         io = dispatcher,
     )
 
-    /** Igual a la fila que escribe `aceptarConsentimiento` y a las que pasa la migración 3→4. */
-    private fun encolarConsentimiento(): OutboxEntity = dao.agregar(
-        OutboxEntity.nueva(
-            alumnoId = ID_ALUMNO,
-            tipoOperacion = "CONSENTIMIENTO_ACEPTADO",
-            entidad = "ALUMNO",
-            entidadId = ID_ALUMNO,
-            payload = """{"acepto":true}""",
-            creadoEn = Instant.parse("2026-10-23T10:00:00Z"),
-        ),
+    private fun filaDeConsentimiento(): OutboxEntity = OutboxEntity.nueva(
+        alumnoId = ID_ALUMNO,
+        tipoOperacion = "CONSENTIMIENTO_ACEPTADO",
+        entidad = "ALUMNO",
+        entidadId = ID_ALUMNO,
+        payload = """{"acepto":true}""",
+        creadoEn = creadoEn,
     )
+
+    /** Igual a la fila que escribe `aceptarConsentimiento`: pasa por [ColaDeSalida] y queda cifrada. */
+    private suspend fun encolarConsentimiento(): OutboxEntity {
+        ColaDeSalida(dao, cifrador).encolar(filaDeConsentimiento())
+        return dao.filas().last()
+    }
 
     @Test
     fun `envia acepto true y con 2xx borra la fila`() = runTest(dispatcher) {
@@ -54,10 +64,24 @@ class ManejadorConsentimientoTest {
 
         val resultado = procesador.procesar()
 
-        assertEquals(ResultadoProceso.TERMINADO, resultado)
+        assertEquals(ResultadoProceso.Terminado, resultado)
         assertTrue(api.consentimientosRecibidos.single().acepto)
         assertTrue(dao.filas().isEmpty())
     }
+
+    @Test
+    fun `una fila en texto plano, como las que paso la migracion 3 a 4, no se envia y queda en ERROR`() =
+        runTest(dispatcher) {
+            val sinCifrar = dao.agregar(filaDeConsentimiento())
+            api.alConsentimiento = { alumnoDto(estado = "ACTIVO") }
+
+            procesador.procesar()
+
+            assertTrue(api.consentimientosRecibidos.isEmpty())
+            val guardada = dao.fila(sinCifrar.seq)
+            assertEquals(EstadoOutbox.ERROR, guardada.estado)
+            assertEquals(MOTIVO_PAYLOAD_ILEGIBLE, guardada.ultimoError)
+        }
 
     @Test
     fun `409 CONSENTIMIENTO_YA_ACEPTADO se da por enviado`() = runTest(dispatcher) {
@@ -80,9 +104,9 @@ class ManejadorConsentimientoTest {
             throw errorHttp(409, "CONSENTIMIENTO_YA_ACEPTADO")
         }
 
-        assertEquals(ResultadoProceso.REINTENTAR, procesador.procesar())
+        assertEquals(ResultadoProceso.Reintentar, procesador.procesar())
         assertEquals(1, dao.filas().size)
-        assertEquals(ResultadoProceso.TERMINADO, procesador.procesar())
+        assertEquals(ResultadoProceso.Terminado, procesador.procesar())
 
         assertTrue(dao.filas().isEmpty())
         assertEquals(2, api.consentimientosRecibidos.size)

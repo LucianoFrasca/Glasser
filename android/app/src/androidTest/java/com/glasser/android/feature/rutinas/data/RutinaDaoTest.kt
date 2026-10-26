@@ -105,6 +105,20 @@ class RutinaDaoTest {
     }
 
     @Test
+    fun propiaLeeUnaVezLaRutinaDelPropioAlumnoConSusEjercicios() = runTest {
+        insertar(alumno, coachId = null, prefijo = "p")
+        insertar("alumno-2", coach, "c")
+
+        val propia = dao.propia(alumno)
+
+        assertEquals(1, propia?.rutina?.version)
+        val ejerciciosPorDia = propia?.dias?.associate { it.dia.id to it.ejercicios.map { e -> e.id }.toSet() }
+        assertEquals(mapOf("p-d1" to setOf("p-e1", "p-e2"), "p-d2" to setOf("p-e3")), ejerciciosPorDia)
+        // La que cacheó un coach no es la propia del alumno.
+        assertNull(dao.propia("alumno-2"))
+    }
+
+    @Test
     fun borrarTodoVaciaLasTresTablasDeTodosLosAlumnos() = runTest {
         insertar(alumno, coachId = null, prefijo = "p")
         insertar("alumno-2", coach, "c")

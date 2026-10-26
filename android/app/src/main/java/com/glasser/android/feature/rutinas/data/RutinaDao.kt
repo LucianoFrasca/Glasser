@@ -29,6 +29,11 @@ interface RutinaDao {
     @Query("SELECT * FROM rutina_vigente WHERE alumnoId = :alumnoId AND coachId IS NULL")
     fun observarPropia(alumnoId: String): Flow<RutinaVigenteFila?>
 
+    /** Lo mismo que [observarPropia], leído una vez (para copiar el día dentro de la transacción que inicia una sesión). */
+    @Transaction
+    @Query("SELECT * FROM rutina_vigente WHERE alumnoId = :alumnoId AND coachId IS NULL")
+    suspend fun propia(alumnoId: String): RutinaVigenteFila?
+
     @Insert
     suspend fun insertarRutina(rutina: RutinaVigenteEntity)
 
