@@ -13,6 +13,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.glasser.android.BuildConfig
 import com.glasser.android.core.designsystem.components.GlassScreen
 import com.glasser.android.core.designsystem.gallery.DesignSystemGallery
@@ -27,6 +28,10 @@ import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.ui.LoginScreen
 import com.glasser.android.feature.entrenamiento.ui.EntrenarScreen
 import com.glasser.android.feature.entrenamiento.ui.HoyScreen
+import com.glasser.android.feature.entrenamiento.ui.RegistrarSerieScreen
+import com.glasser.android.feature.entrenamiento.ui.ResumenScreen
+import com.glasser.android.feature.entrenamiento.ui.SesionScreen
+import com.glasser.android.feature.entrenamiento.ui.SesionViewModel
 import com.glasser.android.feature.rutinas.ui.ConstructorRutinaViewModel
 import com.glasser.android.feature.rutinas.ui.DiaRutinaScreen
 import com.glasser.android.feature.rutinas.ui.ParametrosEjercicioScreen
@@ -221,17 +226,64 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
         // Hoy y Entrenar (parte 10a): las dos pestañas de la barra inferior del alumno. Entrenar se apila
         // sobre Hoy, así que atrás vuelve a Hoy y desde Hoy se sale de la app. El ViewModel del grafo
         // comparte la rutina y su descarga entre las dos pantallas.
+        // Sesión, Registrar serie y Resumen (parte 10b) van en el mismo grafo pero fuera de la barra inferior. La
+        // sesión siempre queda directamente sobre Hoy (atrás vuelve a Hoy, no a Entrenar) y Registrar serie
+        // sobre la sesión. Al finalizar, el resumen ocupa el lugar de la sesión y "Listo" vuelve a Hoy.
         navigation<AlumnoGraph>(startDestination = AlumnoHoy) {
             composable<AlumnoHoy> { entry ->
                 HoyScreen(
                     onIrAEntrenar = { navController.navigate(AlumnoEntrenar) { launchSingleTop = true } },
+                    onSesionIniciada = navController::abrirSesionConRegistro,
+                    onContinuar = navController::abrirSesion,
                     viewModel = hiltViewModel(navController.alumnoGraphEntry(entry)),
                 )
             }
             composable<AlumnoEntrenar> { entry ->
                 EntrenarScreen(
                     onIrAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    onSesionIniciada = navController::abrirSesionConRegistro,
+                    onContinuar = navController::abrirSesion,
                     viewModel = hiltViewModel(navController.alumnoGraphEntry(entry)),
+                )
+            }
+            composable<AlumnoSesion> { entry ->
+                SesionScreen(
+                    onVolver = { navController.popBackStack() },
+                    onVolverAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    onRegistrarSerie = { ejercicioRutinaId ->
+                        navController.navigate(
+                            AlumnoRegistrarSerie(entry.toRoute<AlumnoSesion>().entrenamientoId, ejercicioRutinaId),
+                        )
+                    },
+                    // El resumen reemplaza a la sesión en la pila: atrás desde el resumen vuelve a Hoy.
+                    onFinalizada = {
+                        navController.navigate(AlumnoResumen(entry.toRoute<AlumnoSesion>().entrenamientoId)) {
+                            popUpTo<AlumnoSesion> { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            composable<AlumnoRegistrarSerie> { entry ->
+                // La sesión siempre está debajo: es la dueña de "Deshacer" y se entera de lo que se guarda.
+                val sesionViewModel: SesionViewModel = hiltViewModel(
+                    remember(entry) { navController.getBackStackEntry<AlumnoSesion>() },
+                )
+                RegistrarSerieScreen(
+                    onCerrar = { navController.popBackStack() },
+                    onGuardada = { serieId ->
+                        sesionViewModel.onSerieGuardada(serieId)
+                        navController.popBackStack()
+                    },
+                    onVolverAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            composable<AlumnoResumen> { entry ->
+                ResumenScreen(
+                    onListo = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    viewModel = hiltViewModel(entry),
                 )
             }
         }
@@ -253,3 +305,17 @@ private fun NavHostController.rutinaGraphEntry(entry: NavBackStackEntry): NavBac
 @Composable
 private fun NavHostController.alumnoGraphEntry(entry: NavBackStackEntry): NavBackStackEntry =
     remember(entry) { getBackStackEntry(AlumnoGraph) }
+
+/** Abre la sesión [entrenamientoId] directamente sobre Hoy, sacando Entrenar de la pila si venía de ahí. */
+private fun NavHostController.abrirSesion(entrenamientoId: String) {
+    navigate(AlumnoSesion(entrenamientoId)) {
+        popUpTo(AlumnoHoy) { inclusive = false }
+        launchSingleTop = true
+    }
+}
+
+/** "Empezá": la sesión recién creada y, encima, Registrar serie del primer ejercicio. Atrás vuelve a la sesión. */
+private fun NavHostController.abrirSesionConRegistro(entrenamientoId: String, ejercicioRutinaId: String) {
+    abrirSesion(entrenamientoId)
+    navigate(AlumnoRegistrarSerie(entrenamientoId, ejercicioRutinaId))
+}

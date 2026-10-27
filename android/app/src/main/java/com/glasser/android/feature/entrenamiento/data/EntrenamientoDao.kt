@@ -32,6 +32,10 @@ interface EntrenamientoDao {
     @Query("SELECT * FROM entrenamiento WHERE id = :id AND alumnoId = :alumnoId")
     suspend fun entrenamiento(id: String, alumnoId: String): EntrenamientoEntity?
 
+    /** Lo mismo que [entrenamiento], como flujo: emite de nuevo ante cualquier cambio de la tabla. */
+    @Query("SELECT * FROM entrenamiento WHERE id = :id AND alumnoId = :alumnoId")
+    fun observarPorId(id: String, alumnoId: String): Flow<EntrenamientoEntity?>
+
     /** La serie [id] del alumno [alumnoId], o `null` si no existe o es de otro alumno. */
     @Query("SELECT * FROM serie WHERE id = :id AND alumnoId = :alumnoId")
     suspend fun serie(id: String, alumnoId: String): SerieEntity?

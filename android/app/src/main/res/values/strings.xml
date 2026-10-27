@@ -232,20 +232,174 @@
 
     <string name="entrenamiento_sync_ok">Todo sincronizado</string>
     <string name="entrenamiento_sync_sin_conexion">Sin conexión. Todo se guarda en tu celular.</string>
-    <string name="entrenamiento_sync_pendientes">Hay datos sin enviar.</string>
-    <string name="entrenamiento_sync_sin_conexion_pendientes">Sin conexión. Hay datos sin enviar.</string>
+    <plurals name="entrenamiento_sync_pendientes">
+        <item quantity="one">%d registro sin enviar</item>
+        <item quantity="other">%d registros sin enviar</item>
+    </plurals>
+    <plurals name="entrenamiento_sync_sin_conexion_pendientes">
+        <item quantity="one">Sin conexión. %d registro sin enviar.</item>
+        <item quantity="other">Sin conexión. %d registros sin enviar.</item>
+    </plurals>
+    <string name="entrenamiento_sync_otras_pendientes">Hay datos sin enviar.</string>
+    <string name="entrenamiento_sync_sin_conexion_otras_pendientes">Sin conexión. Hay datos sin enviar.</string>
     <plurals name="entrenamiento_sync_error">
-        <item quantity="one">%d registro no se pudo enviar. Quedó guardado en tu celular, pero tu coach no lo va a ver.</item>
-        <item quantity="other">%d registros no se pudieron enviar. Quedaron guardados en tu celular, pero tu coach no los va a ver.</item>
+        <item quantity="one">%d serie no se pudo enviar. Quedó guardada en tu celular, pero tu coach no la va a ver.</item>
+        <item quantity="other">%d series no se pudieron enviar. Quedaron guardadas en tu celular, pero tu coach no las va a ver.</item>
     </plurals>
 
     <string name="entrenamiento_logout_titulo">¿Cerrar sesión?</string>
     <string name="entrenamiento_logout_siempre">Vas a tener que volver a ingresar con tu email y tu contraseña.</string>
     <string name="entrenamiento_logout_sin_conexion">Estás sin conexión. Para volver a entrar vas a necesitar conexión y, hasta entonces, no vas a poder entrenar.</string>
-    <string name="entrenamiento_logout_pendientes">Tenés datos sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían.</string>
+    <string name="entrenamiento_logout_en_curso">Tenés un entrenamiento sin terminar. Lo vas a poder continuar cuando vuelvas a entrar.</string>
+    <plurals name="entrenamiento_logout_series_pendientes">
+        <item quantity="one">Tenés %d registro sin enviar. No se pierde: queda guardado en este celular y se envía cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no lo ve ni se le envía.</item>
+        <item quantity="other">Tenés %d registros sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían.</item>
+    </plurals>
+    <string name="entrenamiento_logout_otras_pendientes">Tenés datos de tu entrenamiento sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían.</string>
     <string name="entrenamiento_logout_error">No pudimos cerrar tu sesión. Probá de nuevo.</string>
     <string name="entrenamiento_logout_cancelar">Cancelar</string>
     <string name="entrenamiento_logout_confirmar">Cerrar sesión</string>
+
+    <!-- Empezar y continuar (docs/diseno/entrenamiento.md §3, §4) -->
+    <string name="entrenamiento_empezar">Empezá</string>
+    <string name="entrenamiento_continuar">Continuar</string>
+    <string name="entrenamiento_empezar_cd">Empezá el %1$s</string>
+    <string name="entrenamiento_continuar_cd">Continuar el %1$s</string>
+    <string name="entrenamiento_empezar_error">No pudimos empezar el entrenamiento. Probá de nuevo.</string>
+    <string name="entrenamiento_en_curso_etiqueta">Entrenamiento en curso</string>
+    <plurals name="entrenamiento_hoy_progreso">
+        <item quantity="one">Hiciste %1$d de %2$d serie</item>
+        <item quantity="other">Hiciste %1$d de %2$d series</item>
+    </plurals>
+    <string name="entrenamiento_hoy_sin_series">Todavía no registraste ninguna serie</string>
+    <string name="entrenamiento_hoy_empezaste">Empezaste a las %1$s</string>
+    <string name="entrenamiento_hoy_en_curso_cd">%1$s. %2$s. %3$s.</string>
+    <string name="entrenamiento_chip_en_curso">En curso</string>
+    <string name="entrenamiento_chip_pendiente">Pendiente</string>
+    <string name="entrenamiento_chip_completo">Completo</string>
+    <string name="entrenamiento_entrenar_aviso_en_curso">Terminá o finalizá tu entrenamiento en curso para empezar otro.</string>
+    <string name="entrenamiento_entrenar_no_disponible">No disponible: tenés un entrenamiento en curso</string>
+
+    <!-- Sesión (docs/diseno/entrenamiento.md §5) -->
+    <string name="entrenamiento_volver_cd">Volver</string>
+    <string name="entrenamiento_sesion_titulo_generico">Entrenamiento</string>
+    <string name="entrenamiento_sesion_cargando">Abriendo tu entrenamiento…</string>
+    <string name="entrenamiento_sesion_error_titulo">No pudimos abrir este entrenamiento</string>
+    <string name="entrenamiento_sesion_volver_hoy">Volver a Hoy</string>
+    <string name="entrenamiento_sesion_ejercicio_titulo">%1$d. %2$s</string>
+    <plurals name="entrenamiento_sesion_progreso">
+        <item quantity="one">%1$d de %2$d serie</item>
+        <item quantity="other">%1$d de %2$d series</item>
+    </plurals>
+    <plurals name="entrenamiento_sesion_parametros">
+        <item quantity="one">%1$s repetición · %2$s</item>
+        <item quantity="other">%1$s repeticiones · %2$s</item>
+    </plurals>
+    <string name="entrenamiento_ultima_vez">Última vez: %1$s kg × %2$d</string>
+    <string name="entrenamiento_ultima_vez_ninguna">Todavía no lo hiciste</string>
+    <string name="entrenamiento_carga_sugerida">Carga sugerida: %1$s kg</string>
+    <string name="entrenamiento_nota">Nota: %1$s</string>
+    <string name="entrenamiento_serie_fila">Serie %1$d · %2$s kg × %3$d</string>
+    <string name="entrenamiento_serie_fila_rir">%1$s · RIR %2$d</string>
+    <string name="entrenamiento_serie_fila_marca">%1$s · %2$s</string>
+    <string name="entrenamiento_serie_sin_enviar">Sin enviar</string>
+    <string name="entrenamiento_serie_no_se_pudo_enviar">No se pudo enviar</string>
+    <string name="entrenamiento_sesion_registrar_serie">Registrar serie %1$d</string>
+    <string name="entrenamiento_sesion_registrar_serie_cd">Registrar serie %1$d de %2$s</string>
+    <string name="entrenamiento_sesion_finalizar">Finalizar entrenamiento</string>
+    <string name="entrenamiento_sesion_finalizar_error">No pudimos finalizar el entrenamiento. Probá de nuevo.</string>
+    <string name="entrenamiento_serie_guardada">Serie guardada</string>
+    <string name="entrenamiento_deshacer">Deshacer</string>
+    <string name="entrenamiento_deshacer_cd">Deshacer serie %1$d de %2$s</string>
+    <string name="entrenamiento_deshacer_no_se_puede">Ya no se puede deshacer esta serie.</string>
+    <string name="entrenamiento_serie_deshecha">Serie %1$d deshecha</string>
+    <string name="entrenamiento_finalizar_titulo">¿Finalizar el entrenamiento?</string>
+    <plurals name="entrenamiento_finalizar_cuerpo_faltan">
+        <item quantity="one">Te falta %1$d serie de las que planificó tu coach. Si finalizás ahora, no vas a poder sumar más series a este entrenamiento.</item>
+        <item quantity="other">Te faltan %1$d series de las que planificó tu coach. Si finalizás ahora, no vas a poder sumar más series a este entrenamiento.</item>
+    </plurals>
+    <string name="entrenamiento_finalizar_cuerpo_ninguna">Todavía no registraste ninguna serie. Si finalizás ahora, no vas a poder sumar series a este entrenamiento.</string>
+    <string name="entrenamiento_finalizar_seguir">Seguir entrenando</string>
+    <string name="entrenamiento_finalizar_confirmar">Finalizar</string>
+
+    <!-- Lo que lee TalkBack de una tarjeta de ejercicio de la sesión -->
+    <plurals name="entrenamiento_kilos_hablado">
+        <item quantity="one">%1$s kilo</item>
+        <item quantity="other">%1$s kilos</item>
+    </plurals>
+    <string name="entrenamiento_sesion_tarjeta_cd_cabecera">%1$s, ejercicio %2$d</string>
+    <string name="entrenamiento_sesion_tarjeta_cd_parametros">%1$s, %2$s</string>
+    <string name="entrenamiento_ultima_vez_hablada">Última vez: %1$s por %2$d</string>
+    <string name="entrenamiento_carga_sugerida_hablada">Carga sugerida %1$s</string>
+    <string name="entrenamiento_nota_hablada">Con nota: %1$s</string>
+    <string name="entrenamiento_serie_hablada">Serie %1$d, %2$s por %3$d</string>
+    <string name="entrenamiento_serie_hablada_rir">%1$s, RIR %2$d</string>
+    <string name="entrenamiento_serie_hablada_marca">%1$s, %2$s</string>
+    <string name="entrenamiento_serie_hablada_sin_enviar">sin enviar</string>
+    <string name="entrenamiento_serie_hablada_no_se_pudo_enviar">no se pudo enviar</string>
+
+    <!-- Registrar serie (docs/diseno/entrenamiento.md §6) -->
+    <string name="entrenamiento_registrar_cerrar_cd">Cerrar sin guardar</string>
+    <string name="entrenamiento_registrar_serie_titulo">Serie %1$d de %2$d</string>
+    <string name="entrenamiento_registrar_serie_extra">Serie %1$d (extra)</string>
+    <plurals name="entrenamiento_registrar_objetivo">
+        <item quantity="one">Objetivo: %1$s repetición</item>
+        <item quantity="other">Objetivo: %1$s repeticiones</item>
+    </plurals>
+    <string name="entrenamiento_unidad_kg">kg</string>
+    <string name="entrenamiento_registrar_peso">Peso (kg)</string>
+    <string name="entrenamiento_registrar_peso_cd">Peso en kilos</string>
+    <string name="entrenamiento_registrar_repeticiones">Repeticiones</string>
+    <string name="entrenamiento_registrar_rir">RIR</string>
+    <string name="entrenamiento_registrar_rir_ayuda">Repeticiones que te quedaron antes de llegar al fallo.</string>
+    <string name="entrenamiento_registrar_rir_cd">RIR %1$d</string>
+    <string name="entrenamiento_registrar_peso_menos">Restar 2,5 kilos</string>
+    <string name="entrenamiento_registrar_peso_mas">Sumar 2,5 kilos</string>
+    <string name="entrenamiento_registrar_repeticiones_menos">Restar 1 repetición</string>
+    <string name="entrenamiento_registrar_repeticiones_mas">Sumar 1 repetición</string>
+    <string name="entrenamiento_registrar_peso_vacio">Sin peso</string>
+    <string name="entrenamiento_registrar_repeticiones_vacias">Sin repeticiones</string>
+    <string name="entrenamiento_registrar_peso_sin_valor">—</string>
+    <string name="entrenamiento_registrar_peso_ayuda">Cargá el peso para guardar. Si entrenás con tu propio peso, poné 0.</string>
+    <string name="entrenamiento_registrar_peso_error">Ingresá un peso de 0 a 999,99 kg, con hasta 2 decimales.</string>
+    <string name="entrenamiento_registrar_repeticiones_error">Ingresá entre 1 y 100 repeticiones.</string>
+    <string name="entrenamiento_registrar_guardar">Guardar serie</string>
+    <string name="entrenamiento_registrar_guardar_cd">Guardar serie %1$d de %2$s</string>
+    <string name="entrenamiento_registrar_error_guardar">No pudimos guardar la serie en tu celular. Probá de nuevo.</string>
+
+    <!-- Resumen (docs/diseno/entrenamiento.md §8) -->
+    <string name="entrenamiento_resumen_titulo">Entrenamiento terminado</string>
+    <string name="entrenamiento_resumen_titular">¡Muy bien, %1$s!</string>
+    <string name="entrenamiento_resumen_titular_sin_nombre">¡Muy bien!</string>
+    <string name="entrenamiento_resumen_volumen_etiqueta">Volumen total</string>
+    <string name="entrenamiento_resumen_series_etiqueta">Series</string>
+    <string name="entrenamiento_resumen_duracion_etiqueta">Duración</string>
+    <string name="entrenamiento_resumen_volumen_valor">%1$s kg</string>
+    <string name="entrenamiento_resumen_duracion_minutos">%1$d min</string>
+    <string name="entrenamiento_resumen_duracion_horas">%1$d h %2$d min</string>
+    <string name="entrenamiento_resumen_duracion_menos_de_un_minuto">Menos de 1 min</string>
+    <string name="entrenamiento_resumen_envio_ok">Guardado y enviado.</string>
+    <string name="entrenamiento_resumen_envio_sin_conexion">Guardado en tu celular. Se envía cuando haya conexión.</string>
+    <string name="entrenamiento_resumen_envio_enviando">Guardado en tu celular. Enviando…</string>
+    <plurals name="entrenamiento_resumen_error">
+        <item quantity="one">%d serie no se pudo enviar. Tu coach no la va a ver.</item>
+        <item quantity="other">%d series no se pudieron enviar. Tu coach no las va a ver.</item>
+    </plurals>
+    <string name="entrenamiento_resumen_listo">Listo</string>
+
+    <!-- Lo que lee TalkBack del resumen -->
+    <plurals name="entrenamiento_resumen_volumen_hablado">
+        <item quantity="one">Volumen total: %d kilo</item>
+        <item quantity="other">Volumen total: %d kilos</item>
+    </plurals>
+    <string name="entrenamiento_resumen_series_hablado">Series: %1$d</string>
+    <string name="entrenamiento_resumen_duracion_hablado">Duración: %1$s</string>
+    <string name="entrenamiento_resumen_menos_de_un_minuto_hablado">menos de 1 minuto</string>
+    <plurals name="entrenamiento_resumen_horas_hablado">
+        <item quantity="one">%d hora</item>
+        <item quantity="other">%d horas</item>
+    </plurals>
+    <string name="entrenamiento_resumen_horas_y_minutos_hablado">%1$s y %2$s</string>
 
     <!-- Rutinas: constructor del coach (docs/diseno/rutinas.md) -->
     <string name="rutinas_volver_cd">Volver</string>
@@ -279,15 +433,15 @@
         <item quantity="one">Vas a perder el ejercicio que cargaste en este día.</item>
         <item quantity="other">Vas a perder los %d ejercicios que cargaste en este día.</item>
     </plurals>
-    <string name="rutinas_dia_quitar_cancelar">cancelar</string>
-    <string name="rutinas_dia_quitar_confirmar">quitar día</string>
+    <string name="rutinas_dia_quitar_cancelar">Cancelar</string>
+    <string name="rutinas_dia_quitar_confirmar">Quitar día</string>
     <string name="rutinas_dia_quitado">Día quitado.</string>
     <string name="rutinas_ejercicio_quitado">Ejercicio quitado.</string>
-    <string name="rutinas_deshacer">deshacer</string>
+    <string name="rutinas_deshacer">Deshacer</string>
     <string name="rutinas_descartar_titulo">¿Descartar los cambios?</string>
     <string name="rutinas_descartar_cuerpo">Todavía no guardaste esta rutina. Si salís, se pierde lo que armaste.</string>
-    <string name="rutinas_descartar_seguir">seguir editando</string>
-    <string name="rutinas_descartar_confirmar">descartar</string>
+    <string name="rutinas_descartar_seguir">Seguir editando</string>
+    <string name="rutinas_descartar_confirmar">Descartar</string>
     <string name="rutinas_guardar">Guardar rutina</string>
     <string name="rutinas_guardar_ayuda_sin_dias">Agregá al menos un día para guardar.</string>
     <string name="rutinas_guardar_ayuda_sin_cambios">No hay cambios para guardar.</string>
@@ -303,7 +457,7 @@
     <string name="rutinas_carga_error">No pudimos cargar la rutina. Probá de nuevo.</string>
     <string name="rutinas_carga_sin_conexion">Estás sin conexión. Conectate para armar la rutina de %1$s.</string>
     <string name="rutinas_carga_sin_conexion_sin_nombre">Estás sin conexión. Conectate para armar la rutina.</string>
-    <string name="rutinas_carga_reintentar">reintentar</string>
+    <string name="rutinas_carga_reintentar">Reintentar</string>
     <string name="rutinas_alumno_no_disponible_titulo">Este alumno ya no está disponible</string>
     <string name="rutinas_alumno_no_disponible_cuerpo">No está en tu lista o fue dado de baja, así que no se puede ver ni guardar su rutina.</string>
     <string name="rutinas_alumno_no_disponible_volver">Volver a mis alumnos</string>
@@ -350,10 +504,10 @@
     <string name="rutinas_selector_catalogo_vacio_cuerpo">Todavía no hay ejercicios para elegir.</string>
     <string name="rutinas_selector_sin_resultados_titulo">No encontramos ejercicios</string>
     <string name="rutinas_selector_sin_resultados_cuerpo">Probá con otra palabra o con otro grupo muscular.</string>
-    <string name="rutinas_selector_limpiar">limpiar filtros</string>
+    <string name="rutinas_selector_limpiar">Limpiar filtros</string>
     <string name="rutinas_selector_error">No pudimos cargar los ejercicios. Probá de nuevo.</string>
     <string name="rutinas_selector_sin_conexion">Estás sin conexión. Conectate para ver el catálogo.</string>
-    <string name="rutinas_selector_reintentar">reintentar</string>
+    <string name="rutinas_selector_reintentar">Reintentar</string>
     <string name="rutinas_selector_aviso_sin_conexion">Estás sin conexión. Mostrando los ejercicios guardados.</string>
     <string name="rutinas_selector_aviso_error">No pudimos actualizar el catálogo. Mostrando los ejercicios guardados.</string>
     <string name="rutinas_selector_item_cd">%1$s, %2$s</string>

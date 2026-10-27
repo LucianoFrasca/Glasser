@@ -2,11 +2,14 @@ package com.glasser.android.feature.entrenamiento.ui
 
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +17,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,6 +42,7 @@ import com.glasser.android.feature.rutinas.ui.esNombreDeDiaPorDefecto
 import com.glasser.android.feature.rutinas.ui.numeroDeDia
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 /** Destinos de la barra inferior del alumno, en el orden en que se muestran. */
 internal enum class DestinoAlumno { HOY, ENTRENAR }
@@ -160,6 +166,43 @@ private fun ColumnScope.MensajeConAccion(
             loading = revisando,
         )
         alFinal()
+    }
+}
+
+/**
+ * Zona fija al pie para la acción primaria de la pantalla: `GlassPrimaryButton` de 56 dp a ancho
+ * completo (spec 0.1), con los márgenes de pantalla y centrada con el ancho máximo del contenido.
+ */
+@Composable
+internal fun PieDeAccionPrimaria(contenido: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .widthIn(max = GlassSpacing.MaxContentWidth)
+            .fillMaxWidth()
+            .padding(horizontal = GlassSpacing.ScreenMargin, vertical = GlassSpacing.m),
+    ) { contenido() }
+}
+
+/**
+ * Lo que hacen Hoy y Entrenar al terminar de tocar "Empezá": abrir la sesión creada ([onSesionIniciada])
+ * o avisar con un `Snackbar` breve que no se pudo, sin decir por qué y sin navegar.
+ */
+@Composable
+internal fun AvisosDeInicio(
+    eventos: Flow<EventoDeInicio>,
+    snackbarHostState: SnackbarHostState,
+    onSesionIniciada: (entrenamientoId: String, ejercicioRutinaId: String) -> Unit,
+) {
+    val mensaje = stringResource(R.string.entrenamiento_empezar_error)
+    val alIniciar by rememberUpdatedState(onSesionIniciada)
+    LaunchedEffect(eventos) {
+        eventos.collect { evento ->
+            when (evento) {
+                is EventoDeInicio.SesionIniciada -> alIniciar(evento.entrenamientoId, evento.ejercicioRutinaId)
+                // Sin esperar a que se cierre: un nuevo evento no tiene que quedar detrás de este aviso.
+                EventoDeInicio.NoSePudoEmpezar -> launch { snackbarHostState.showSnackbar(mensaje) }
+            }
+        }
     }
 }
 

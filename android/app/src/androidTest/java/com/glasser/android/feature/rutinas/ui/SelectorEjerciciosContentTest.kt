@@ -125,7 +125,7 @@ class SelectorEjerciciosContentTest {
 
         rule.onNodeWithText("No encontramos ejercicios").assertIsDisplayed()
         rule.onNodeWithText("Probá con otra palabra o con otro grupo muscular.").assertIsDisplayed()
-        rule.onNodeWithText("limpiar filtros").performClick()
+        rule.onNodeWithText("Limpiar filtros").performClick()
 
         assertEquals(1, limpiados)
     }
@@ -144,7 +144,7 @@ class SelectorEjerciciosContentTest {
         )
 
         rule.onNodeWithText("Estás sin conexión. Conectate para ver el catálogo.").assertIsDisplayed()
-        rule.onNodeWithText("reintentar").performClick()
+        rule.onNodeWithText("Reintentar").performClick()
 
         assertEquals(1, reintentos)
     }

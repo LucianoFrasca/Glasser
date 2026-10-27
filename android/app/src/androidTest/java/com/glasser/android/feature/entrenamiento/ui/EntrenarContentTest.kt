@@ -1,23 +1,45 @@
 package com.glasser.android.feature.entrenamiento.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.glasser.android.core.designsystem.GlasserTheme
+import com.glasser.android.testutil.assertAreaTactilDe48dp
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Entrenar: los días de la rutina con sus ejercicios, sin botón para empezar, y los estados sin rutina. */
+/**
+ * Entrenar: los días de la rutina con sus ejercicios, "Empezá" por día con la regla de la sesión en curso, y los
+ * estados sin rutina.
+ */
 @RunWith(AndroidJUnit4::class)
 class EntrenarContentTest {
 
@@ -29,9 +51,26 @@ class EntrenarContentTest {
         rutina = EstadoRutinaAlumno.ConRutina(rutinaDeEjemplo()),
     )
 
+    private val enCurso = EntrenamientoEnCurso(
+        id = "e-1",
+        versionRutina = 1,
+        posicionDelDia = 0,
+        nombreDelDia = "Pecho y tríceps",
+        seriesHechas = 2,
+        seriesTotales = 12,
+        horaDeInicio = LocalTime.of(18, 32),
+    )
+
+    private val noDisponible = SemanticsMatcher.expectValue(
+        SemanticsProperties.StateDescription,
+        "No disponible: tenés un entrenamiento en curso",
+    )
+
     private fun mostrar(
         state: InicioAlumnoUiState,
         onIrAHoy: () -> Unit = {},
+        onEmpezar: (String) -> Unit = {},
+        onContinuar: (String) -> Unit = {},
         onReintentar: () -> Unit = {},
     ) {
         rule.setContent {
@@ -40,6 +79,8 @@ class EntrenarContentTest {
                     state = state,
                     snackbarHostState = SnackbarHostState(),
                     onIrAHoy = onIrAHoy,
+                    onEmpezar = onEmpezar,
+                    onContinuar = onContinuar,
                     onReintentar = onReintentar,
                 )
             }
@@ -72,11 +113,121 @@ class EntrenarContentTest {
     }
 
     @Test
-    fun noHayBotonesParaEmpezarNiContinuar() {
+    fun cadaDiaTieneSuBotonEmpezaDe48DpOMasYElDeAfueraNoDiceContinuar() {
         mostrar(conRutina)
 
-        rule.onNodeWithText("Empezá").assertDoesNotExist()
+        rule.onAllNodesWithText("Empezá").assertCountEquals(2)
         rule.onNodeWithText("Continuar").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Empezá el Día 1, Pecho y tríceps").assertIsEnabled().assertAreaTactilDe48dp()
+        rule.onNodeWithText("Terminá o finalizá tu entrenamiento en curso para empezar otro.").assertDoesNotExist()
+        rule.onAllNodesWithText("En curso").assertCountEquals(0)
+    }
+
+    @Test
+    fun elDiaQueTocaTieneUnBotonPrincipalDe56DpAAnchoCompletoYLosDemasUnoCompacto() {
+        mostrar(conRutina)
+
+        val principal = rule.onNodeWithContentDescription("Empezá el Día 1, Pecho y tríceps").assertHeightIsAtLeast(56.dp)
+        assertTrue("el botón del día que toca ocupa el ancho de la tarjeta", principal.ocupaElAncho())
+
+        val compacto = rule.onNodeWithContentDescription("Empezá el Día 2").performScrollTo().assertAreaTactilDe48dp()
+        assertTrue("los demás días llevan el botón compacto", !compacto.ocupaElAncho())
+    }
+
+    @Test
+    fun elDiaEnCursoTieneContinuarComoBotonPrincipalYElQueTocaQuedaCompactoYDeshabilitado() {
+        mostrar(conRutina.copy(entrenamiento = enCurso.copy(posicionDelDia = 1)))
+
+        val principal = rule.onNodeWithContentDescription("Continuar el Día 2").performScrollTo()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(56.dp)
+        assertTrue("Continuar ocupa el ancho de la tarjeta", principal.ocupaElAncho())
+
+        rule.onNodeWithContentDescription("Empezá el Día 1, Pecho y tríceps").assertIsNotEnabled()
+            .also { assertTrue("el día bloqueado no es el principal", !it.ocupaElAncho()) }
+    }
+
+    private fun SemanticsNodeInteraction.ocupaElAncho(): Boolean =
+        getUnclippedBoundsInRoot().width >= rule.onRoot().getUnclippedBoundsInRoot().width - 96.dp
+
+    @Test
+    fun empezaLlamaConElIdDelDiaElegido() {
+        val llamados = mutableListOf<String>()
+        mostrar(conRutina, onEmpezar = { llamados += it })
+
+        rule.onNodeWithContentDescription("Empezá el Día 1, Pecho y tríceps").performClick()
+        rule.onNodeWithContentDescription("Empezá el Día 2").performScrollTo().performClick()
+
+        assertEquals(listOf("dia-1", "dia-2"), llamados)
+    }
+
+    @Test
+    fun tocarElCuerpoDeUnaTarjetaNoEmpiezaNada() {
+        val llamados = mutableListOf<String>()
+        mostrar(conRutina, onEmpezar = { llamados += it }, onContinuar = { llamados += it })
+
+        rule.onNodeWithText("Press de banca plano con barra").performClick()
+        rule.onNodeWithText("Día 1 · Pecho y tríceps").performClick()
+        rule.onNodeWithText("4 ejercicios").performClick()
+
+        assertTrue(llamados.isEmpty())
+    }
+
+    @Test
+    fun mientrasSeCreaLaSesionLosEmpezaNoSePuedenVolverATocar() {
+        mostrar(conRutina.copy(empezando = true))
+
+        rule.onNodeWithContentDescription("Empezá el Día 1, Pecho y tríceps").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Empezá el Día 2").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun conUnaSesionEnCursoSoloSeMarcaYSeContinuaEsaYLosDemasEmpezaQuedanDeshabilitados() {
+        val continuados = mutableListOf<String>()
+        val empezados = mutableListOf<String>()
+        mostrar(
+            conRutina.copy(entrenamiento = enCurso),
+            onContinuar = { continuados += it },
+            onEmpezar = { empezados += it },
+        )
+
+        rule.onNodeWithText("Terminá o finalizá tu entrenamiento en curso para empezar otro.").assertIsDisplayed()
+        rule.onAllNodesWithText("En curso").assertCountEquals(1)
+        rule.onNodeWithContentDescription("Continuar el Día 1, Pecho y tríceps").assertIsEnabled().performClick()
+        rule.onNodeWithContentDescription("Empezá el Día 2").performScrollTo().assertIsNotEnabled().performClick()
+        rule.onAllNodes(noDisponible).assertCountEquals(1)
+
+        assertEquals(listOf("e-1"), continuados)
+        assertTrue(empezados.isEmpty())
+    }
+
+    @Test
+    fun elDiaEnCursoSeLeeConSuEstadoParaTalkBack() {
+        mostrar(conRutina.copy(entrenamiento = enCurso))
+
+        rule.onNodeWithContentDescription(
+            "Día 1, Pecho y tríceps, te toca. 4 ejercicios. " +
+                "Press de banca plano con barra, 4 series de 8 a 12 repeticiones, descanso 1 minuto 30 segundos. " +
+                "Aperturas con mancuernas, 3 series de 12 repeticiones, descanso 1 minuto. " +
+                "Fondos en banco, 3 series de 10 repeticiones, sin descanso. " +
+                "Extensión de tríceps en polea, 3 series de 10 a 15 repeticiones, descanso 45 segundos.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun siLaSesionEsDeOtraVersionNingunDiaSeMarcaYTodosLosEmpezaQuedanDeshabilitadosConElAviso() {
+        mostrar(
+            conRutina.copy(
+                rutina = EstadoRutinaAlumno.ConRutina(rutinaDeEjemplo().copy(version = 2)),
+                entrenamiento = enCurso.copy(versionRutina = 1),
+            ),
+        )
+
+        rule.onNodeWithText("Terminá o finalizá tu entrenamiento en curso para empezar otro.").assertIsDisplayed()
+        rule.onAllNodesWithText("En curso").assertCountEquals(0)
+        rule.onNodeWithText("Continuar").assertDoesNotExist()
+        rule.onAllNodes(noDisponible).assertCountEquals(2)
+        rule.onNodeWithContentDescription("Empezá el Día 1, Pecho y tríceps").assertIsNotEnabled()
     }
 
     @Test
@@ -101,6 +252,32 @@ class EntrenarContentTest {
         rule.onNodeWithContentDescription("Hoy, pestaña 1 de 2").performClick()
 
         assertEquals(1, fueAHoy)
+    }
+
+    @Test
+    fun conFuenteAl200ACientoVeinteDpElBotonVaEnSuPropiaFilaYSeAlcanza() {
+        val llamados = mutableListOf<String>()
+        rule.setContent {
+            GlasserTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                    Box(Modifier.requiredWidth(320.dp)) {
+                        EntrenarContent(
+                            state = conRutina.copy(entrenamiento = enCurso),
+                            snackbarHostState = SnackbarHostState(),
+                            onIrAHoy = {},
+                            onEmpezar = {},
+                            onContinuar = { llamados += it },
+                            onReintentar = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        rule.onNodeWithText("Día 1 · Pecho y tríceps").assertIsDisplayed()
+        rule.onNodeWithText("En curso").assertIsDisplayed()
+        rule.onNodeWithText("Continuar").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(listOf("e-1"), llamados)
     }
 
     @Test

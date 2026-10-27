@@ -9,24 +9,17 @@ import com.glasser.android.core.network.auth.dto.LoginRequestDto
 import com.glasser.android.core.network.auth.dto.RefreshRequestDto
 import com.glasser.android.core.network.auth.toSesionGuardada
 import com.glasser.android.core.network.auth.toUsuarioGuardado
-import com.glasser.android.core.sync.ConteoPorEstado
-import com.glasser.android.core.sync.EstadoOutbox
-import com.glasser.android.core.sync.OutboxDao
 import com.glasser.android.core.sync.ProgramadorSync
 import com.glasser.android.feature.auth.domain.ErrorDeSesion
-import com.glasser.android.feature.auth.domain.RegistrosSinSincronizar
 import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.domain.Sesion
 import com.glasser.android.feature.auth.domain.SesionRepository
 import java.io.IOException
 import java.security.GeneralSecurityException
 import javax.inject.Inject
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
@@ -51,7 +44,6 @@ class SesionRepositoryImpl @Inject constructor(
     @ClienteAutenticado private val clienteAutenticado: OkHttpClient,
     private val datosLocales: DatosLocalesDeUsuario,
     private val limpieza: LimpiezaAlCerrarSesion,
-    private val outboxDao: OutboxDao,
     private val programador: ProgramadorSync,
 ) : SesionRepository {
 
@@ -138,21 +130,6 @@ class SesionRepositoryImpl @Inject constructor(
             }
         }
     }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    override fun registrosSinSincronizar(): Flow<RegistrosSinSincronizar> = sesionLocal.sesion
-        .map { it?.usuario?.alumnoId }
-        .distinctUntilChanged()
-        .flatMapLatest { alumnoId ->
-            if (alumnoId == null) flowOf(RegistrosSinSincronizar.NINGUNO)
-            else outboxDao.observarConteo(alumnoId).map { it.toRegistrosSinSincronizar() }
-        }
-        .distinctUntilChanged()
-
-    private fun List<ConteoPorEstado>.toRegistrosSinSincronizar() = RegistrosSinSincronizar(
-        pendientes = filter { it.estado == EstadoOutbox.PENDIENTE }.sumOf { it.cantidad },
-        conError = filter { it.estado == EstadoOutbox.ERROR }.sumOf { it.cantidad },
-    )
 
     private fun fallo(error: ErrorDeSesion): Result<Sesion> = Result.failure(error)
 }

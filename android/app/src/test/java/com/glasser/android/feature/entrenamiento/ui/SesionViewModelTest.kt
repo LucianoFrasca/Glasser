@@ -1,0 +1,476 @@
+package com.glasser.android.feature.entrenamiento.ui
+
+import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
+import com.glasser.android.feature.entrenamiento.domain.ErrorDeEntrenamiento
+import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
+import com.glasser.android.testutil.FakeConectividad
+import com.glasser.android.navigation.ARGUMENTO_ENTRENAMIENTO_ID
+import com.glasser.android.testutil.FakeEntrenamientoRepository
+import com.glasser.android.testutil.MainDispatcherRule
+import com.glasser.android.testutil.ejercicioDeSesionDePrueba
+import com.glasser.android.testutil.serieRegistradaDePrueba
+import com.glasser.android.testutil.sesionDePrueba
+import com.glasser.android.testutil.ultimaVezDePrueba
+import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SesionViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val inicio = Instant.parse("2026-10-26T18:00:00Z")
+    private val repositorio = FakeEntrenamientoRepository(ahora = { inicio })
+    private val conectividad = FakeConectividad()
+
+    private val press = ejercicioDeSesionDePrueba("er1", nombre = "Press de banca", series = 3, cargaSugeridaKg = 60.0, nota = "Pausa abajo")
+    private val aperturas = ejercicioDeSesionDePrueba("er2", nombre = "Aperturas", series = 2)
+    private val fondos = ejercicioDeSesionDePrueba("er3", nombre = "Fondos", series = 1)
+
+    // El reloj sigue al tiempo virtual del test: así el antirrebote se prueba sin esperar.
+    private fun reloj(): () -> Instant = { inicio.plusMillis(mainDispatcherRule.dispatcher.scheduler.currentTime) }
+
+    // El ViewModel se crea dentro del runTest para que el dispatcher ya esté instalado.
+    private fun crearViewModel() = SesionViewModel(
+        savedStateHandle = SavedStateHandle(mapOf(ARGUMENTO_ENTRENAMIENTO_ID to "e1")),
+        repositorio = repositorio,
+        conectividad = conectividad,
+        reloj = reloj(),
+    )
+
+    private fun SesionViewModel.contenido() = uiState.value as SesionUiState.Contenido
+
+    private fun ponerSesionConTresEjercicios() {
+        repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(press, aperturas, fondos), posicionDelDia = 1, nombreDelDia = "Espalda"))
+    }
+
+    @Test
+    fun `hasta que Room responde se ve la carga y despues la sesion con su dia`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        val viewModel = crearViewModel()
+        assertEquals(SesionUiState.Cargando, viewModel.uiState.value)
+
+        runCurrent()
+
+        val contenido = viewModel.contenido()
+        assertEquals(2, contenido.posicionDelDia)
+        assertEquals("Espalda", contenido.nombreDelDia)
+        assertEquals(listOf("Press de banca", "Aperturas", "Fondos"), contenido.ejercicios.map { it.nombre })
+        assertEquals(listOf(1, 2, 3), contenido.ejercicios.map { it.numero })
+    }
+
+    @Test
+    fun `una sesion que no existe o sin ejercicios no se puede abrir`() = runTest(mainDispatcherRule.dispatcher) {
+        val sinSesion = crearViewModel()
+        runCurrent()
+        assertEquals(SesionUiState.NoDisponible, sinSesion.uiState.value)
+
+        repositorio.ponerSesion(sesionDePrueba(ejercicios = emptyList()))
+        runCurrent()
+        assertEquals(SesionUiState.NoDisponible, sinSesion.uiState.value)
+    }
+
+    @Test
+    fun `el ejercicio actual es el primero con series sin completar y los demas son completos o pendientes`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            ponerSesionConTresEjercicios()
+            repositorio.ponerSeries(
+                List(3) { serieRegistradaDePrueba("a$it", "er1", orden = it + 1, envio = EstadoEnvioSerie.ENVIADA) } +
+                    serieRegistradaDePrueba("c1", "er3", orden = 4, envio = EstadoEnvioSerie.ENVIADA),
+            )
+            val viewModel = crearViewModel()
+            runCurrent()
+
+            val contenido = viewModel.contenido()
+            assertEquals(
+                listOf(EstadoDeEjercicio.COMPLETO, EstadoDeEjercicio.ACTUAL, EstadoDeEjercicio.COMPLETO),
+                contenido.ejercicios.map { it.estado },
+            )
+            assertEquals(ProximaSerie("er2", "Aperturas", numero = 1), contenido.proxima)
+            assertEquals(2, contenido.seriesQueFaltan)
+            assertTrue(contenido.hayAlgunaSerie)
+        }
+
+    @Test
+    fun `con todo hecho no hay proxima serie y el pie pasa a finalizar`() = runTest(mainDispatcherRule.dispatcher) {
+        repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(fondos)))
+        repositorio.ponerSeries(listOf(serieRegistradaDePrueba("c1", "er3", orden = 1, envio = EstadoEnvioSerie.ENVIADA)))
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        assertNull(viewModel.contenido().proxima)
+        assertEquals(0, viewModel.contenido().seriesQueFaltan)
+        assertEquals(EstadoDeEjercicio.COMPLETO, viewModel.contenido().ejercicios.single().estado)
+    }
+
+    @Test
+    fun `la proxima serie de un ejercicio con series hechas es la siguiente y las extra siguen sumando`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            ponerSesionConTresEjercicios()
+            repositorio.ponerSeries(List(2) { serieRegistradaDePrueba("a$it", "er1", orden = it + 1, envio = EstadoEnvioSerie.ENVIADA) })
+            val viewModel = crearViewModel()
+            runCurrent()
+
+            assertEquals(ProximaSerie("er1", "Press de banca", numero = 3), viewModel.contenido().proxima)
+            assertEquals(2, viewModel.contenido().ejercicios[0].seriesHechas)
+        }
+
+    @Test
+    fun `cada tarjeta trae sus parametros, la carga sugerida, la nota y la ultima vez`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerUltimaVez(mapOf("cat-er1" to ultimaVezDePrueba("cat-er1", 6_000 to 10, 5_500 to 8)))
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        val primero = viewModel.contenido().ejercicios[0]
+        assertEquals(UltimaVezDeEjercicio(6_000, 10), primero.ultimaVez)
+        assertEquals(60.0, primero.cargaSugeridaKg)
+        assertEquals("Pausa abajo", primero.nota)
+        assertEquals(3, primero.seriesPlanificadas)
+        assertEquals(8, primero.repeticionesMin)
+        assertEquals(12, primero.repeticionesMax)
+        assertEquals(90, primero.descansoSegundos)
+        assertNull(viewModel.contenido().ejercicios[1].ultimaVez)
+    }
+
+    @Test
+    fun `las series de cada ejercicio se numeran dentro del ejercicio y llevan su RIR`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(
+            listOf(
+                serieRegistradaDePrueba("a1", "er1", orden = 1, pesoCentesimasKg = 6_000, repeticiones = 10, rir = 2, envio = EstadoEnvioSerie.ENVIADA),
+                serieRegistradaDePrueba("b1", "er2", orden = 2, envio = EstadoEnvioSerie.ENVIADA),
+                serieRegistradaDePrueba("a2", "er1", orden = 3, pesoCentesimasKg = 6_250, repeticiones = 9, envio = EstadoEnvioSerie.ENVIADA),
+            ),
+        )
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        val series = viewModel.contenido().ejercicios[0].series
+        assertEquals(listOf(1, 2), series.map { it.numero })
+        assertEquals(listOf(6_000, 6_250), series.map { it.pesoCentesimasKg })
+        assertEquals(listOf(2, null), series.map { it.rir })
+        assertEquals(1, viewModel.contenido().ejercicios[1].series.single().numero)
+    }
+
+    @Test
+    fun `una serie pendiente muestra sin enviar recien 16 segundos despues de guardarse`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(listOf(serieRegistradaDePrueba("a1", "er1", orden = 1, realizadaEn = inicio)))
+        val viewModel = crearViewModel()
+        runCurrent()
+        assertEquals(MarcaDeEnvio.NINGUNA, viewModel.contenido().ejercicios[0].series.single().marca)
+
+        advanceTimeBy(15_999)
+        runCurrent()
+        assertEquals(MarcaDeEnvio.NINGUNA, viewModel.contenido().ejercicios[0].series.single().marca)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(MarcaDeEnvio.SIN_ENVIAR, viewModel.contenido().ejercicios[0].series.single().marca)
+    }
+
+    @Test
+    fun `si la serie se envia antes del antirrebote nunca aparece la marca`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(listOf(serieRegistradaDePrueba("a1", "er1", orden = 1, realizadaEn = inicio)))
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        advanceTimeBy(12_000)
+        repositorio.cambiarEnvio("a1", EstadoEnvioSerie.ENVIADA)
+        advanceUntilIdle()
+
+        assertEquals(MarcaDeEnvio.NINGUNA, viewModel.contenido().ejercicios[0].series.single().marca)
+    }
+
+    @Test
+    fun `una serie rechazada dice que no se pudo enviar sin esperar`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(
+            listOf(serieRegistradaDePrueba("a1", "er1", orden = 1, realizadaEn = inicio, envio = EstadoEnvioSerie.RECHAZADA)),
+        )
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        assertEquals(MarcaDeEnvio.NO_SE_PUDO_ENVIAR, viewModel.contenido().ejercicios[0].series.single().marca)
+    }
+
+    @Test
+    fun `tras guardar una serie se ofrece deshacerla con su numero y su ejercicio`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(
+            listOf(
+                serieRegistradaDePrueba("a1", "er1", orden = 1, envio = EstadoEnvioSerie.ENVIADA),
+                serieRegistradaDePrueba("a2", "er1", orden = 2, realizadaEn = inicio),
+            ),
+        )
+        val viewModel = crearViewModel()
+        runCurrent()
+        assertNull(viewModel.contenido().deshacer)
+
+        viewModel.onSerieGuardada("a2")
+        runCurrent()
+
+        assertEquals(DeshacerDisponible("a2", "er1", "Press de banca", numero = 2), viewModel.contenido().deshacer)
+    }
+
+    @Test
+    fun `deshacer borra la serie, baja el progreso y avisa que la serie se deshizo`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(
+            listOf(
+                serieRegistradaDePrueba("a1", "er1", orden = 1, envio = EstadoEnvioSerie.ENVIADA),
+                serieRegistradaDePrueba("a2", "er1", orden = 2, realizadaEn = inicio),
+            ),
+        )
+        val viewModel = crearViewModel()
+        runCurrent()
+        viewModel.onSerieGuardada("a2")
+        runCurrent()
+
+        viewModel.eventos.test {
+            viewModel.onDeshacer()
+            advanceUntilIdle()
+
+            assertEquals(EventoDeSesion.SerieDeshecha(numero = 2), awaitItem())
+            expectNoEvents()
+        }
+        assertEquals(listOf("a2"), repositorio.deshechas)
+        assertEquals(1, viewModel.contenido().ejercicios[0].seriesHechas)
+        assertNull(viewModel.contenido().deshacer)
+        // La próxima serie vuelve a ser la 2: el número se reutiliza.
+        assertEquals(2, viewModel.contenido().proxima?.numero)
+    }
+
+    @Test
+    fun `fuera de la ventana no se borra nada y se avisa que ya no se puede deshacer`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(listOf(serieRegistradaDePrueba("a1", "er1", orden = 1, realizadaEn = inicio)))
+        repositorio.alDeshacer = { Result.failure(ErrorDeEntrenamiento.NoSePuedeDeshacer()) }
+        val viewModel = crearViewModel()
+        runCurrent()
+        viewModel.onSerieGuardada("a1")
+        runCurrent()
+
+        viewModel.eventos.test {
+            viewModel.onDeshacer()
+            advanceUntilIdle()
+
+            assertEquals(EventoDeSesion.NoSePuedeDeshacer, awaitItem())
+            expectNoEvents()
+        }
+        assertEquals(1, viewModel.contenido().ejercicios[0].seriesHechas)
+        assertNull(viewModel.contenido().deshacer)
+    }
+
+    @Test
+    fun `con varias series seguidas solo se puede deshacer la ultima`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(
+            listOf(
+                serieRegistradaDePrueba("a1", "er1", orden = 1, realizadaEn = inicio),
+                serieRegistradaDePrueba("a2", "er1", orden = 2, realizadaEn = inicio),
+            ),
+        )
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        viewModel.onSerieGuardada("a1")
+        viewModel.onSerieGuardada("a2")
+        runCurrent()
+        assertEquals("a2", viewModel.contenido().deshacer?.serieId)
+
+        viewModel.onDeshacer()
+        advanceUntilIdle()
+
+        assertEquals(listOf("a2"), repositorio.deshechas)
+        assertEquals(listOf("a1"), repositorio.seriesActuales().map { it.id })
+    }
+
+    @Test
+    fun `un segundo toque en deshacer no vuelve a deshacer`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(listOf(serieRegistradaDePrueba("a1", "er1", orden = 1, realizadaEn = inicio)))
+        val viewModel = crearViewModel()
+        runCurrent()
+        viewModel.onSerieGuardada("a1")
+        runCurrent()
+
+        viewModel.onDeshacer()
+        viewModel.onDeshacer()
+        advanceUntilIdle()
+
+        assertEquals(listOf("a1"), repositorio.deshechas)
+    }
+
+    @Test
+    fun `si el aviso se cierra solo esa serie ya no se ofrece pero una mas nueva no se toca`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(
+            listOf(
+                serieRegistradaDePrueba("a1", "er1", orden = 1, realizadaEn = inicio),
+                serieRegistradaDePrueba("a2", "er1", orden = 2, realizadaEn = inicio),
+            ),
+        )
+        val viewModel = crearViewModel()
+        runCurrent()
+        viewModel.onSerieGuardada("a2")
+        runCurrent()
+
+        // El aviso de una serie anterior que se cierra tarde no saca el de la última.
+        viewModel.onDeshacerDescartado("a1")
+        runCurrent()
+        assertEquals("a2", viewModel.contenido().deshacer?.serieId)
+
+        viewModel.onDeshacerDescartado("a2")
+        runCurrent()
+        assertNull(viewModel.contenido().deshacer)
+        // La serie queda guardada.
+        assertEquals(2, viewModel.contenido().ejercicios[0].seriesHechas)
+    }
+
+    @Test
+    fun `una serie que no esta en la sesion no se ofrece para deshacer`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        viewModel.onSerieGuardada("no-existe")
+        runCurrent()
+
+        assertNull(viewModel.contenido().deshacer)
+        viewModel.onDeshacer()
+        advanceUntilIdle()
+        assertTrue(repositorio.deshechas.isEmpty())
+    }
+
+    @Test
+    fun `con series sin hacer finalizar pregunta primero y seguir entrenando no finaliza`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        repositorio.ponerSeries(listOf(serieRegistradaDePrueba("a1", "er1", orden = 1, realizadaEn = inicio)))
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        viewModel.onFinalizar()
+        runCurrent()
+        assertTrue(viewModel.contenido().confirmandoFinalizar)
+        assertEquals(5, viewModel.contenido().seriesQueFaltan)
+        assertTrue(viewModel.contenido().hayAlgunaSerie)
+        assertTrue(repositorio.finalizadas.isEmpty())
+
+        viewModel.onSeguirEntrenando()
+        runCurrent()
+        assertFalse(viewModel.contenido().confirmandoFinalizar)
+        assertTrue(repositorio.finalizadas.isEmpty())
+    }
+
+    @Test
+    fun `sin ninguna serie tambien pregunta y el cuerpo sabe que no hay series`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        viewModel.onFinalizar()
+        runCurrent()
+
+        assertTrue(viewModel.contenido().confirmandoFinalizar)
+        assertFalse(viewModel.contenido().hayAlgunaSerie)
+    }
+
+    @Test
+    fun `confirmar el dialogo finaliza una sola vez y avisa para salir`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        val viewModel = crearViewModel()
+        runCurrent()
+        viewModel.onFinalizar()
+        runCurrent()
+
+        viewModel.eventos.test {
+            viewModel.onConfirmarFinalizar()
+            viewModel.onConfirmarFinalizar()
+            advanceUntilIdle()
+
+            assertEquals(EventoDeSesion.Finalizada, awaitItem())
+            expectNoEvents()
+        }
+        assertEquals(listOf("e1"), repositorio.finalizadas)
+        assertFalse(viewModel.contenido().confirmandoFinalizar)
+        assertTrue(viewModel.contenido().finalizando)
+    }
+
+    @Test
+    fun `con todo hecho finaliza sin preguntar`() = runTest(mainDispatcherRule.dispatcher) {
+        repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(fondos)))
+        repositorio.ponerSeries(listOf(serieRegistradaDePrueba("c1", "er3", orden = 1, envio = EstadoEnvioSerie.ENVIADA)))
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        viewModel.eventos.test {
+            viewModel.onFinalizar()
+            advanceUntilIdle()
+
+            assertEquals(EventoDeSesion.Finalizada, awaitItem())
+        }
+        assertEquals(listOf("e1"), repositorio.finalizadas)
+    }
+
+    @Test
+    fun `si finalizar falla se avisa y se puede volver a intentar`() = runTest(mainDispatcherRule.dispatcher) {
+        repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(fondos)))
+        repositorio.ponerSeries(listOf(serieRegistradaDePrueba("c1", "er3", orden = 1, envio = EstadoEnvioSerie.ENVIADA)))
+        repositorio.alFinalizar = { Result.failure(ErrorDeEntrenamiento.NoSePudoGuardar()) }
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        viewModel.eventos.test {
+            viewModel.onFinalizar()
+            advanceUntilIdle()
+
+            assertEquals(EventoDeSesion.NoSePudoFinalizar, awaitItem())
+        }
+        assertFalse(viewModel.contenido().finalizando)
+
+        repositorio.alFinalizar = { Result.success(Unit) }
+        viewModel.onFinalizar()
+        advanceUntilIdle()
+        assertEquals(2, repositorio.finalizadas.size)
+    }
+
+    @Test
+    fun `una sesion ya finalizada deja los botones deshabilitados`() = runTest(mainDispatcherRule.dispatcher) {
+        repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(fondos), finalizadoEn = inicio))
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        assertTrue(viewModel.contenido().finalizando)
+    }
+
+    @Test
+    fun `el aviso de sin conexion se consulta al abrir y se actualiza cuando la pantalla vuelve a mostrarse`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            conectividad.conectado = false
+            ponerSesionConTresEjercicios()
+            val viewModel = crearViewModel()
+            runCurrent()
+            assertTrue(viewModel.contenido().sinConexion)
+
+            conectividad.conectado = true
+            viewModel.onPantallaVisible()
+            runCurrent()
+
+            assertFalse(viewModel.contenido().sinConexion)
+        }
+}

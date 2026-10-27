@@ -70,6 +70,12 @@ class EntrenamientoRepositoryImpl @Inject constructor(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observarSesion(entrenamientoId: String): Flow<SesionDeEntrenamiento?> =
+        sesion.alumnoId.flatMapLatest { alumnoId ->
+            if (alumnoId == null) flowOf(null) else dao.observarPorId(entrenamientoId, alumnoId).map { it?.toDomain() }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observarSeries(entrenamientoId: String): Flow<List<SerieRegistrada>> =
         sesion.alumnoId.flatMapLatest { alumnoId ->
             if (alumnoId == null) {

@@ -4,21 +4,34 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.glasser.android.feature.auth.domain.Conectividad
 import com.glasser.android.feature.auth.domain.SesionRepository
+import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
 import com.glasser.android.feature.entrenamiento.domain.ErrorDeRutinaAlumno
+import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
 import com.glasser.android.feature.entrenamiento.domain.RutinaAlumnoRepository
+import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
+import com.glasser.android.feature.rutinas.domain.DiaDeRutina
 import com.glasser.android.feature.rutinas.domain.Rutina
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -36,6 +49,15 @@ internal const val TOPE_DE_DESCARGA_MS = 10_000L
  * Hasta que Room responde por primera vez el estado es [EstadoRutinaAlumno.Inicializando]: las
  * pantallas no pintan nada, para no mostrar un spinner ni "Todo sincronizado" que no corresponden.
  *
+ * Además arma la sesión en curso y el día que toca desde [EntrenamientoRepository] (siempre de Room) y
+ * crea la sesión con [onEmpezar]: hay una sola por vez y el botón no se puede volver a tocar mientras
+ * se crea. La navegación a Sesión y a Registrar serie la dispara [eventosDeInicio], no este ViewModel.
+ *
+ * El estado de envío sale de [EntrenamientoRepository.observarEstadoDeEnvio]: series sin enviar, otras
+ * operaciones sin enviar y series rechazadas. La fila de "sin enviar" de Hoy aparece con retraso
+ * ([RETARDO_DE_PENDIENTE_EN_HOY]) para que con señal no parpadee; el diálogo de cierre de sesión cuenta todo
+ * lo pendiente, también lo retenido para deshacer, y los rechazos se muestran sin retraso.
+ *
  * También concentra el cierre de sesión provisorio de Hoy. El logout nunca se bloquea y conserva los
  * registros sin enviar (D-57); la navegación a Login la dispara el cambio de sesión, no este
  * ViewModel. La conectividad se consulta al abrir el diálogo de cierre, no al crear el ViewModel (D-64).
@@ -43,12 +65,14 @@ internal const val TOPE_DE_DESCARGA_MS = 10_000L
 @HiltViewModel
 class InicioAlumnoViewModel @Inject constructor(
     private val rutinaRepository: RutinaAlumnoRepository,
+    private val entrenamientoRepository: EntrenamientoRepository,
     private val sesionRepository: SesionRepository,
     private val conectividad: Conectividad,
 ) : ViewModel() {
 
     private val sincronizacion = MutableStateFlow(Sincronizacion())
     private val cierreDeSesion = MutableStateFlow<CierreDeSesion>(CierreDeSesion.NoPedido)
+    private val empezando = MutableStateFlow(false)
     private var trabajoDeSincronizacion: Job? = null
 
     private val _sinConexionAlRevisar = Channel<Unit>(Channel.BUFFERED)
@@ -61,22 +85,52 @@ class InicioAlumnoViewModel @Inject constructor(
     /** Una sola vez por cada cierre de sesión que falló: el botón vuelve a estar disponible. */
     val errorAlCerrarSesion: Flow<Unit> = _errorAlCerrarSesion.receiveAsFlow()
 
-    val uiState: StateFlow<InicioAlumnoUiState> = combine(
+    private val _eventosDeInicio = Channel<EventoDeInicio>(Channel.BUFFERED)
+
+    /** Una sola vez por cada intento de empezar: la sesión creada o el aviso de que no se pudo. */
+    val eventosDeInicio: Flow<EventoDeInicio> = _eventosDeInicio.receiveAsFlow()
+
+    private val estadoDeEnvio: Flow<EstadoDeEnvio> = entrenamientoRepository.observarEstadoDeEnvio()
+        .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+
+    /** Si ya pasó el retraso de la fila de pendiente; el estado de envío en sí llega siempre al instante. */
+    private val pendienteVisible: Flow<Boolean> = estadoDeEnvio
+        .map { it.hayPendientes }
+        .distinctUntilChanged()
+        .conRetrasoAlAparecer(RETARDO_DE_PENDIENTE_EN_HOY.toMillis())
+
+    private val envio: Flow<Pair<EstadoDeEnvio, Boolean>> = combine(estadoDeEnvio, pendienteVisible, ::Pair)
+
+    private val estadoDeLaRutina: Flow<InicioAlumnoUiState> = combine(
         rutinaRepository.observar(),
-        sesionRepository.sesionActual().map { it?.nombre?.primerNombre() },
-        sesionRepository.registrosSinSincronizar(),
+        sesionRepository.sesionActual().map { it?.primerNombre },
+        envio,
         sincronizacion,
         cierreDeSesion,
-    ) { rutina, nombre, registros, sync, cierre ->
+    ) { rutina, nombre, (envioActual, visible), sync, cierre ->
         InicioAlumnoUiState(
             nombre = nombre,
             rutina = estadoDeRutina(rutina?.takeIf { it.dias.isNotEmpty() }, sync),
             sinConexion = sync.resultado == Resultado.SIN_CONEXION,
             revisando = sync.enCurso && sync.resultado != null,
-            registros = registros,
+            envio = envioActual,
+            pendienteVisible = visible,
             confirmandoCierre = cierre is CierreDeSesion.Preguntando,
             cierreSinConexion = (cierre as? CierreDeSesion.Preguntando)?.sinConexion == true,
             cerrandoSesion = cierre == CierreDeSesion.Cerrando,
+        )
+    }
+
+    val uiState: StateFlow<InicioAlumnoUiState> = combine(
+        estadoDeLaRutina,
+        entrenamientoRepository.observarDiaSugerido(),
+        entrenamientoEnCurso(),
+        empezando,
+    ) { estado, diaSugerido, entrenamiento, creando ->
+        estado.copy(
+            rutina = estado.rutina.conDiaSugerido(diaSugerido),
+            entrenamiento = entrenamiento,
+            empezando = creando,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, InicioAlumnoUiState())
 
@@ -86,6 +140,33 @@ class InicioAlumnoViewModel @Inject constructor(
 
     /** "Volver a revisar" y "Reintentar". */
     fun onReintentar() = sincronizar(avisarSiNoHayConexion = true)
+
+    /**
+     * "Empezá" en el día [diaRutinaId] de la rutina vigente: crea la sesión y avisa por
+     * [eventosDeInicio] para abrir Registrar serie del primer ejercicio. Si ya hay una en curso, o falla
+     * por cualquier motivo, avisa [EventoDeInicio.NoSePudoEmpezar] y no navega. Ignora un segundo toque
+     * mientras se crea la sesión.
+     */
+    fun onEmpezar(diaRutinaId: String) {
+        if (empezando.value) return
+        val dia = (uiState.value.rutina as? EstadoRutinaAlumno.ConRutina)?.rutina?.dias
+            ?.firstOrNull { it.id == diaRutinaId }
+        val primerEjercicio = dia?.ejercicios?.firstOrNull()
+        if (primerEjercicio == null) {
+            _eventosDeInicio.trySend(EventoDeInicio.NoSePudoEmpezar)
+            return
+        }
+        empezando.value = true
+        viewModelScope.launch {
+            val resultado = entrenamientoRepository.iniciar(diaRutinaId)
+            val evento = resultado.fold(
+                onSuccess = { entrenamientoId -> EventoDeInicio.SesionIniciada(entrenamientoId, primerEjercicio.id) },
+                onFailure = { EventoDeInicio.NoSePudoEmpezar },
+            )
+            empezando.value = false
+            _eventosDeInicio.send(evento)
+        }
+    }
 
     /** Abre el diálogo de confirmación; ahí mismo se consulta si hay conexión (D-64). */
     fun onCerrarSesion() {
@@ -136,6 +217,17 @@ class InicioAlumnoViewModel @Inject constructor(
         }
     }
 
+    /** La sesión en curso con su avance, o `null` si no hay. Las series se leen de Room, no de la red. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun entrenamientoEnCurso(): Flow<EntrenamientoEnCurso?> =
+        entrenamientoRepository.observarEnCurso().flatMapLatest { sesion ->
+            if (sesion == null) {
+                flowOf(null)
+            } else {
+                entrenamientoRepository.observarSeries(sesion.id).map { series -> sesion.enCurso(series.size) }
+            }
+        }
+
     private fun estadoDeRutina(
         rutina: Rutina?,
         sync: Sincronizacion,
@@ -170,5 +262,43 @@ class InicioAlumnoViewModel @Inject constructor(
     )
 }
 
-/** "Tomás Medina" pasa a "Tomás". Un nombre vacío o en blanco no tiene primer nombre: `null`. */
-private fun String.primerNombre(): String? = trim().substringBefore(' ').takeIf { it.isNotBlank() }
+/**
+ * Deja pasar `false` al instante y retrasa [retrasoMs] cada `true` que llega después de la primera emisión: si
+ * vuelve a `false` antes, nunca se ve. La primera emisión no se retrasa: lo que ya estaba pendiente al abrir
+ * la app se muestra enseguida, no es un parpadeo.
+ */
+private fun Flow<Boolean>.conRetrasoAlAparecer(retrasoMs: Long): Flow<Boolean> = channelFlow {
+    var primera = true
+    collectLatest { valor ->
+        if (valor && !primera) delay(retrasoMs)
+        primera = false
+        send(valor)
+    }
+}
+
+/** Lo que Hoy y Entrenar hacen después de tocar "Empezá" (spec 3.7 y 4.7). */
+sealed interface EventoDeInicio {
+
+    /** La sesión [entrenamientoId] ya está creada: se abre Sesión y, encima, Registrar serie de [ejercicioRutinaId]. */
+    data class SesionIniciada(val entrenamientoId: String, val ejercicioRutinaId: String) : EventoDeInicio
+
+    /** No se creó la sesión (ya había una en curso o falló al escribir): un aviso breve, sin navegar. */
+    data object NoSePudoEmpezar : EventoDeInicio
+}
+
+/** Marca el día que toca. Si Room todavía no lo informó o no está en la rutina, queda el Día 1 (sin historial). */
+private fun EstadoRutinaAlumno.conDiaSugerido(diaSugerido: DiaDeRutina?): EstadoRutinaAlumno {
+    if (this !is EstadoRutinaAlumno.ConRutina) return this
+    val posicion = rutina.dias.indexOfFirst { it.id == diaSugerido?.id }
+    return copy(posicionDiaSugerido = posicion.coerceAtLeast(0))
+}
+
+private fun SesionDeEntrenamiento.enCurso(seriesHechas: Int) = EntrenamientoEnCurso(
+    id = id,
+    versionRutina = versionRutina,
+    posicionDelDia = posicionDelDia,
+    nombreDelDia = nombreDelDia,
+    seriesHechas = seriesHechas,
+    seriesTotales = ejercicios.sumOf { it.series },
+    horaDeInicio = iniciadoEn.atZone(ZoneId.systemDefault()).toLocalTime(),
+)

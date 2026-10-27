@@ -118,6 +118,22 @@ class EntrenamientoDaoTest {
     }
 
     @Test
+    fun laSesionPorIdSeSigueViendoAlFinalizarYSoloEsDelAlumno() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+
+        dao.observarPorId("e-1", alumno).test {
+            assertEquals(EstadoEntrenamiento.EN_CURSO, awaitItem()?.estado)
+
+            dao.finalizar("e-1", alumno, finalizadoEnMillis = 6_000L)
+            val leida = awaitItem()
+            assertEquals(finalizado, leida?.estado)
+            assertEquals(6_000L, leida?.finalizadoEnMillis)
+        }
+        assertNull(dao.observarPorId("e-1", otroAlumno).first())
+        assertNull(dao.observarPorId("inexistente", alumno).first())
+    }
+
+    @Test
     fun maximoOrdenYUltimaSerieSonDeLaSesionYDelAlumno() = runTest {
         dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
         assertNull(dao.maximoOrden("e-1", alumno))

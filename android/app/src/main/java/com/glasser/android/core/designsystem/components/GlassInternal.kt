@@ -12,7 +12,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -58,4 +60,19 @@ internal fun GlassIcon(
         tint = tint,
         modifier = modifier.size(size),
     )
+}
+
+/**
+ * La densidad actual con la escala de fuente limitada a [maxFontScale]; sin tope, o si la fuente del
+ * usuario no lo supera, es la misma densidad. Sirve para que una cifra no desborde su caja con la fuente
+ * al 200 %.
+ */
+@Composable
+internal fun densidadConTopeDeFuente(maxFontScale: Float?): Density {
+    val density = LocalDensity.current
+    return if (maxFontScale == null || density.fontScale <= maxFontScale) {
+        density
+    } else {
+        Density(density = density.density, fontScale = maxFontScale)
+    }
 }
