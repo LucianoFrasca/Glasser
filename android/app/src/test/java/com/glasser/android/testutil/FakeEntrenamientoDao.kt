@@ -56,6 +56,9 @@ class FakeEntrenamientoDao(private val outboxDao: FakeOutboxDao) : Entrenamiento
     override suspend fun entrenamiento(id: String, alumnoId: String): EntrenamientoEntity? =
         tablas.value.entrenamientos.singleOrNull { it.id == id && it.alumnoId == alumnoId }
 
+    override fun observarPorId(id: String, alumnoId: String): Flow<EntrenamientoEntity?> =
+        tablas.map { t -> t.entrenamientos.singleOrNull { it.id == id && it.alumnoId == alumnoId } }.distinctUntilChanged()
+
     override suspend fun serie(id: String, alumnoId: String): SerieEntity? =
         tablas.value.series.singleOrNull { it.id == id && it.alumnoId == alumnoId }
 

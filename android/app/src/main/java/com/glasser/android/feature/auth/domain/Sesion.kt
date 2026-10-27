@@ -11,6 +11,11 @@ data class Sesion(
     val email: String,
     val rol: Rol,
     val coachId: String?,
-)
+) {
+
+    /** "Tomás Medina" pasa a "Tomás". Un nombre vacío o en blanco no tiene primer nombre: `null`. */
+    val primerNombre: String?
+        get() = nombre.trim().substringBefore(' ').takeIf { it.isNotBlank() }
+}
 
 enum class Rol { COACH, ALUMNO }

@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +41,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.glasser.android.R
 import com.glasser.android.core.designsystem.GlassPill
 import com.glasser.android.core.designsystem.GlasserTheme
@@ -56,7 +61,8 @@ private const val RepeatIntervalMillis = 125L
  * ve, [valueDescription] lo que lee TalkBack ("8 repeticiones"), y las etiquetas de los botones
  * dicen qué suman o restan ("Sumar 2,5 kilos"). Si el valor necesita un formato propio (por ejemplo
  * segundos como "1 min 30 s"), se pasa [valueFormatter] y tiene prioridad sobre [valueText]; sin
- * ninguno de los dos se muestra el valor como entero.
+ * ninguno de los dos se muestra el valor como entero. Con [maxFontScale] la cifra y su [unit] no crecen
+ * más que esa escala de fuente: para valores largos con la fuente grande.
  */
 @Composable
 fun GlassStepper(
@@ -74,6 +80,7 @@ fun GlassStepper(
     style: GlassStepperStyle = GlassStepperStyle.Box,
     enabled: Boolean = true,
     valueFormatter: ((Double) -> String)? = null,
+    maxFontScale: Float? = null,
 ) {
     val colors = GlasserTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -91,24 +98,33 @@ fun GlassStepper(
     val isPill = style == GlassStepperStyle.Pill
     val buttonShape: Shape = if (isPill) CircleShape else MaterialTheme.shapes.small
 
+    val densidadDelValor = densidadConTopeDeFuente(maxFontScale)
     val valueContent: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.semantics(mergeDescendants = true) { stateDescription = valueDescription },
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Text(
-                text = valueFormatter?.invoke(value) ?: valueText ?: value.toInt().toString(),
-                style = GlasserTheme.typography.numeralMedium,
-                color = if (enabled) colors.textPrimary else colors.textDisabled,
-                textAlign = TextAlign.Center,
-            )
-            if (unit != null) {
-                Text(
-                    text = unit,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) colors.textSecondary else colors.textDisabled,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+        CompositionLocalProvider(LocalDensity provides densidadDelValor) {
+            Row(
+                modifier = Modifier.semantics(mergeDescendants = true) { stateDescription = valueDescription },
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                // Una cifra larga con fuente grande se achica hasta entrar, en vez de cortarse o apretar los botones.
+                val estiloDelValor = GlasserTheme.typography.numeralMedium
+                BasicText(
+                    text = valueFormatter?.invoke(value) ?: valueText ?: value.toInt().toString(),
+                    style = estiloDelValor.copy(
+                        color = if (enabled) colors.textPrimary else colors.textDisabled,
+                        textAlign = TextAlign.Center,
+                    ),
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = estiloDelValor.fontSize),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (unit != null) {
+                    Text(
+                        text = unit,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) colors.textSecondary else colors.textDisabled,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+                    )
+                }
             }
         }
     }
@@ -135,10 +151,11 @@ fun GlassStepper(
             onStep = { stepBy(-1) },
         )
         if (isPill) {
-            Box(modifier = Modifier.widthIn(min = 72.dp), contentAlignment = Alignment.Center) { valueContent() }
+            Box(modifier = Modifier.weight(1f, fill = false).widthIn(min = 72.dp), contentAlignment = Alignment.Center) { valueContent() }
         } else {
             Box(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .widthIn(min = 64.dp)
                     .heightIn(min = 48.dp)
                     .background(colors.stepperCenterFill, buttonShape)

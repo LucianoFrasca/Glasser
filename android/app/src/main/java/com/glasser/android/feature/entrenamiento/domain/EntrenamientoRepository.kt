@@ -14,6 +14,12 @@ interface EntrenamientoRepository {
     /** La sesión en curso, o `null` si no hay. */
     fun observarEnCurso(): Flow<SesionDeEntrenamiento?>
 
+    /**
+     * La sesión [entrenamientoId], en curso o finalizada (para el resumen al terminar), o `null` si no
+     * existe o es de otra cuenta.
+     */
+    fun observarSesion(entrenamientoId: String): Flow<SesionDeEntrenamiento?>
+
     /** Series de la sesión [entrenamientoId], en orden, cada una con su estado de envío. */
     fun observarSeries(entrenamientoId: String): Flow<List<SerieRegistrada>>
 

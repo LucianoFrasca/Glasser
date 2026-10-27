@@ -118,28 +118,10 @@ class OutboxDaoTest {
         dao.marcarError(dao.primeraPendiente(alumno)!!.seq, "HTTP 404 NO_ENCONTRADO")
 
         assertNull(dao.primeraPendiente(alumno))
-        assertEquals(listOf(ConteoPorEstado(EstadoOutbox.ERROR, 1)), dao.observarConteo(alumno).first())
-    }
-
-    @Test
-    fun observarConteoAgrupaPorEstadoSoloDelAlumnoYEmiteAnteCambios() = runTest {
-        dao.insertar(fila("de-otro", alumnoId = otroAlumno))
-
-        dao.observarConteo(alumno).test {
-            assertEquals(emptyList<ConteoPorEstado>(), awaitItem())
-
-            dao.insertar(fila("a"))
-            assertEquals(listOf(ConteoPorEstado(EstadoOutbox.PENDIENTE, 1)), awaitItem())
-
-            dao.insertar(fila("b"))
-            assertEquals(listOf(ConteoPorEstado(EstadoOutbox.PENDIENTE, 2)), awaitItem())
-
-            dao.marcarError(dao.primeraPendiente(alumno)!!.seq, "HTTP 400")
-            assertEquals(
-                setOf(ConteoPorEstado(EstadoOutbox.PENDIENTE, 1), ConteoPorEstado(EstadoOutbox.ERROR, 1)),
-                awaitItem().toSet(),
-            )
-        }
+        assertEquals(
+            listOf(ConteoPorTipoYEstado("CONSENTIMIENTO_ACEPTADO", EstadoOutbox.ERROR, 1)),
+            dao.observarConteoPorTipo(alumno).first(),
+        )
     }
 
     @Test

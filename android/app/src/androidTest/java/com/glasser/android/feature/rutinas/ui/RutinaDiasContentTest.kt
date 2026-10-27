@@ -132,7 +132,7 @@ class RutinaDiasContentTest {
 
         rule.onNodeWithText("Estás sin conexión. Conectate para armar la rutina de Tomás Medina.").assertIsDisplayed()
         rule.onNodeWithText("Guardar rutina").assertDoesNotExist()
-        rule.onNodeWithText("reintentar").performClick()
+        rule.onNodeWithText("Reintentar").performClick()
 
         assertEquals(1, reintentos)
     }
@@ -300,7 +300,7 @@ class RutinaDiasContentTest {
 
         rule.onNodeWithText("¿Quitar el Día 1?").assertIsDisplayed()
         rule.onNodeWithText("Vas a perder el ejercicio que cargaste en este día.").assertIsDisplayed()
-        rule.onNodeWithText("quitar día").performClick()
+        rule.onNodeWithText("Quitar día").performClick()
 
         assertEquals(1, confirmados)
     }
@@ -311,8 +311,8 @@ class RutinaDiasContentTest {
         mostrar(conDos, mostrarDescartar = true, onDescartar = { descartados++ })
 
         rule.onNodeWithText("¿Descartar los cambios?").assertIsDisplayed()
-        rule.onNodeWithText("seguir editando").assertIsDisplayed()
-        rule.onNodeWithText("descartar").performClick()
+        rule.onNodeWithText("Seguir editando").assertIsDisplayed()
+        rule.onNodeWithText("Descartar").performClick()
 
         assertEquals(1, descartados)
     }

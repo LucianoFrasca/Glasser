@@ -3,9 +3,12 @@ package com.glasser.android.navigation
 import kotlinx.serialization.Serializable
 
 /**
- * Rutas tipadas del grafo de navegación raíz (Navigation Compose). Ninguna lleva datos del usuario
- * ni ids como argumento: una ruta se puede abrir con un Intent armado desde afuera, así que las
- * pantallas leen la sesión de la fuente local y nunca autorizan ni filtran con argumentos.
+ * Rutas tipadas del grafo de navegación raíz (Navigation Compose). Ninguna lleva datos del usuario como
+ * argumento: una ruta se puede abrir con un Intent armado desde afuera, así que las pantallas leen la
+ * sesión de la fuente local y nunca autorizan ni filtran con argumentos. Las tres del entrenamiento
+ * ([AlumnoSesion], [AlumnoRegistrarSerie] y [AlumnoResumen]) llevan ids de la sesión como argumento y son la
+ * excepción: el repositorio los resuelve siempre contra el alumno de la sesión actual y, si no son suyos,
+ * responde como si no existieran.
  */
 @Serializable
 internal object Splash
@@ -69,3 +72,19 @@ internal object AlumnoHoy
 /** Los días de la rutina del alumno. */
 @Serializable
 internal object AlumnoEntrenar
+
+/** Nombres de los argumentos de las rutas del entrenamiento: son los de las propiedades de [AlumnoSesion], [AlumnoRegistrarSerie] y [AlumnoResumen]. */
+internal const val ARGUMENTO_ENTRENAMIENTO_ID = "entrenamientoId"
+internal const val ARGUMENTO_EJERCICIO_RUTINA_ID = "ejercicioRutinaId"
+
+/** Los ejercicios del día de una sesión de entrenamiento (parte 10b). Va fuera de la barra inferior. */
+@Serializable
+internal data class AlumnoSesion(val entrenamientoId: String)
+
+/** Registrar la próxima serie de un ejercicio de la sesión. Va fuera de la barra inferior. */
+@Serializable
+internal data class AlumnoRegistrarSerie(val entrenamientoId: String, val ejercicioRutinaId: String)
+
+/** El resumen del entrenamiento recién finalizado. Va fuera de la barra inferior y reemplaza a la sesión en la pila. */
+@Serializable
+internal data class AlumnoResumen(val entrenamientoId: String)

@@ -3,7 +3,7 @@ package com.glasser.android.core.database
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.glasser.android.core.sync.ConteoPorEstado
+import com.glasser.android.core.sync.ConteoPorTipoYEstado
 import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.feature.alumnos.data.AlumnoEntity
@@ -109,7 +109,10 @@ class DatosLocalesDeUsuarioTest {
         assertTrue(db.consentimientoLocalDao().observarAceptado("a").first())
         assertNull(db.rutinaDao().observarPropia("a").first())
         assertEquals(1, db.ejercicioDao().observarGrupos().first().size)
-        assertEquals(listOf(ConteoPorEstado(EstadoOutbox.PENDIENTE, 1)), db.outboxDao().observarConteo("a").first())
+        assertEquals(
+            listOf(ConteoPorTipoYEstado("CONSENTIMIENTO_ACEPTADO", EstadoOutbox.PENDIENTE, 1)),
+            db.outboxDao().observarConteoPorTipo("a").first(),
+        )
     }
 
     @Test

@@ -105,7 +105,16 @@ data class EstadoDeEnvio(
     val seriesSinEnviar: Int,
     val hayOtrasOperacionesSinEnviar: Boolean,
     val seriesRechazadas: Int,
-)
+) {
+
+    /** Hay algo que todavía no salió del celular y se va a enviar solo (las rechazadas no se reenvían). */
+    val hayPendientes: Boolean get() = seriesSinEnviar > 0 || hayOtrasOperacionesSinEnviar
+
+    companion object {
+        /** Nada pendiente ni rechazado. */
+        val TODO_ENVIADO = EstadoDeEnvio(seriesSinEnviar = 0, hayOtrasOperacionesSinEnviar = false, seriesRechazadas = 0)
+    }
+}
 
 /** Una cantidad de filas de la cola de salida del alumno, ya clasificada para [estadoDeEnvio]. */
 data class ConteoEnCola(

@@ -243,7 +243,6 @@ class AutenticacionHttpTest {
             clienteAutenticado = cliente,
             datosLocales = datosLocales,
             limpieza = LimpiezaAlCerrarSesion(sesionLocal, TransaccionDirecta(), datosLocales, programador, scope),
-            outboxDao = outboxDao,
             programador = programador,
         )
         val fallo = CountDownLatch(1)

@@ -572,6 +572,52 @@ class EntrenamientoRepositoryImplTest {
     }
 
     @Test
+    fun `una sesion se sigue viendo despues de finalizarla`() = runTest(dispatcher) {
+        val sesionId = iniciar()
+
+        repositorio.observarSesion(sesionId).test {
+            val enCurso = awaitItem()
+            assertEquals(sesionId, enCurso?.id)
+            assertNull(enCurso?.finalizadoEn)
+
+            ahora = inicio.plusSeconds(600)
+            repositorio.finalizar(sesionId).getOrThrow()
+            val finalizada = awaitItem()
+            assertEquals(sesionId, finalizada?.id)
+            assertEquals(ahora, finalizada?.finalizadoEn)
+            assertEquals(listOf("er-press", "er-remo"), finalizada?.ejercicios?.map { it.id })
+            assertEquals(3, finalizada?.versionRutina)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `la sesion de otro alumno o inexistente no se ve`() = runTest(dispatcher) {
+        val sesionId = iniciar()
+        repositorio.finalizar(sesionId).getOrThrow()
+
+        repositorio.observarSesion(sesionId).test {
+            assertEquals(sesionId, awaitItem()?.id)
+
+            sesion.establecer(alumnoId = ID_OTRO_ALUMNO)
+            assertNull(awaitItem())
+
+            sesion.establecer(alumnoId = ID_ALUMNO)
+            assertEquals(sesionId, awaitItem()?.id)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertNull(repositorio.observarSesion("no-existe").first())
+    }
+
+    @Test
+    fun `sin sesion de alumno no se ve ninguna sesion`() = runTest(dispatcher) {
+        val sesionId = iniciar()
+        sesion.establecer(coachId = "coach-1", alumnoId = null)
+
+        assertNull(repositorio.observarSesion(sesionId).first())
+    }
+
+    @Test
     fun `las series traen su estado de envio`() = runTest(dispatcher) {
         val sesionId = iniciar()
         val enviada = repositorio.registrarSerie(sesionId, nueva()).getOrThrow()

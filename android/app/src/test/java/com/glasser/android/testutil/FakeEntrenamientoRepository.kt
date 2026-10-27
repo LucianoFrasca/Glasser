@@ -1,0 +1,229 @@
+package com.glasser.android.testutil
+
+import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
+import com.glasser.android.feature.entrenamiento.domain.ErrorDeEntrenamiento
+import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
+import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
+import com.glasser.android.feature.entrenamiento.domain.NuevaSerie
+import com.glasser.android.feature.entrenamiento.domain.SerieAnterior
+import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
+import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
+import com.glasser.android.feature.entrenamiento.domain.UltimaVez
+import com.glasser.android.feature.rutinas.domain.DiaDeRutina
+import com.glasser.android.feature.rutinas.domain.EjercicioDeRutina
+import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+/**
+ * [EntrenamientoRepository] en memoria para tests de ViewModels. Las lecturas emiten lo que el test
+ * ponga con [ponerSesion], [ponerSeries], [ponerDiaSugerido], [ponerUltimaVez] y [ponerEstadoDeEnvio]. Las escrituras se
+ * comportan como las reales (registrar suma una serie con el orden siguiente, deshacer la borra, finalizar
+ * cierra la sesión) salvo que el test las reemplace con [alIniciar], [alRegistrarSerie], [alDeshacer] o
+ * [alFinalizar]; cada llamada queda anotada para los asserts.
+ */
+class FakeEntrenamientoRepository(private val ahora: () -> Instant = { Instant.parse("2026-10-26T18:00:00Z") }) :
+    EntrenamientoRepository {
+
+    private val sesiones = MutableStateFlow<List<SesionDeEntrenamiento>>(emptyList())
+    private val series = MutableStateFlow<List<SerieRegistrada>>(emptyList())
+    private val diaSugerido = MutableStateFlow<DiaDeRutina?>(null)
+    private val ultimaVez = MutableStateFlow<Map<String, UltimaVez>>(emptyMap())
+    private val estadoDeEnvio = MutableStateFlow(EstadoDeEnvio.TODO_ENVIADO)
+
+    var alIniciar: suspend (String) -> Result<String> = { Result.success("e-nuevo") }
+    var alRegistrarSerie: suspend (String, NuevaSerie) -> Result<String> = { entrenamientoId, nueva ->
+        val ejercicio = sesiones.value.single { it.id == entrenamientoId }.ejercicios.single { it.id == nueva.ejercicioRutinaId }
+        val id = "serie-${series.value.size + 1}"
+        series.value = series.value + SerieRegistrada(
+            id = id,
+            entrenamientoId = entrenamientoId,
+            ejercicioId = ejercicio.ejercicioId,
+            ejercicioRutinaId = ejercicio.id,
+            orden = (series.value.maxOfOrNull { it.orden } ?: 0) + 1,
+            pesoCentesimasKg = nueva.pesoCentesimasKg,
+            repeticiones = nueva.repeticiones,
+            rir = nueva.rir,
+            realizadaEn = ahora(),
+            envio = EstadoEnvioSerie.PENDIENTE,
+        )
+        Result.success(id)
+    }
+    var alDeshacer: suspend (String) -> Result<Unit> = { serieId ->
+        if (series.value.any { it.id == serieId }) {
+            series.value = series.value.filterNot { it.id == serieId }
+            Result.success(Unit)
+        } else {
+            Result.failure(ErrorDeEntrenamiento.NoSePuedeDeshacer())
+        }
+    }
+    var alFinalizar: suspend (String) -> Result<Unit> = { entrenamientoId ->
+        sesiones.value = sesiones.value.map { if (it.id == entrenamientoId) it.copy(finalizadoEn = ahora()) else it }
+        Result.success(Unit)
+    }
+
+    /** Ids de día recibidos por [iniciar], en orden. */
+    val iniciadas = mutableListOf<String>()
+
+    /** Lo recibido por [registrarSerie], en orden: id de la sesión y la serie. */
+    val registradas = mutableListOf<Pair<String, NuevaSerie>>()
+
+    /** Ids recibidos por [deshacerSerie], en orden. */
+    val deshechas = mutableListOf<String>()
+
+    /** Ids recibidos por [finalizar], en orden. */
+    val finalizadas = mutableListOf<String>()
+
+    fun ponerSesion(sesion: SesionDeEntrenamiento?) {
+        sesiones.value = listOfNotNull(sesion)
+    }
+
+    fun ponerSeries(nuevas: List<SerieRegistrada>) {
+        series.value = nuevas
+    }
+
+    /** Cambia el estado de envío de una serie, como cuando la cola la envía o el backend la rechaza. */
+    fun cambiarEnvio(serieId: String, envio: EstadoEnvioSerie) {
+        series.value = series.value.map { if (it.id == serieId) it.copy(envio = envio) else it }
+    }
+
+    fun ponerDiaSugerido(dia: DiaDeRutina?) {
+        diaSugerido.value = dia
+    }
+
+    fun ponerUltimaVez(porEjercicio: Map<String, UltimaVez>) {
+        ultimaVez.value = porEjercicio
+    }
+
+    /** Lo que emite [observarEstadoDeEnvio]; el test lo cambia como lo haría la cola al enviar o rechazar. */
+    fun ponerEstadoDeEnvio(estado: EstadoDeEnvio) {
+        estadoDeEnvio.value = estado
+    }
+
+    fun seriesActuales(): List<SerieRegistrada> = series.value
+
+    override fun observarEnCurso(): Flow<SesionDeEntrenamiento?> =
+        sesiones.map { lista -> lista.firstOrNull { it.finalizadoEn == null } }.distinctUntilChanged()
+
+    override fun observarSesion(entrenamientoId: String): Flow<SesionDeEntrenamiento?> =
+        sesiones.map { lista -> lista.firstOrNull { it.id == entrenamientoId } }.distinctUntilChanged()
+
+    override fun observarSeries(entrenamientoId: String): Flow<List<SerieRegistrada>> =
+        series.map { lista -> lista.filter { it.entrenamientoId == entrenamientoId }.sortedBy { it.orden } }
+            .distinctUntilChanged()
+
+    override fun observarDiaSugerido(): Flow<DiaDeRutina?> = diaSugerido
+
+    override fun observarUltimaVez(ejercicioIds: List<String>): Flow<Map<String, UltimaVez>> =
+        ultimaVez.map { todas -> todas.filterKeys { it in ejercicioIds } }
+
+    override fun observarEstadoDeEnvio(): Flow<EstadoDeEnvio> = estadoDeEnvio
+
+    override suspend fun iniciar(diaRutinaId: String): Result<String> {
+        iniciadas += diaRutinaId
+        return alIniciar(diaRutinaId)
+    }
+
+    override suspend fun registrarSerie(entrenamientoId: String, serie: NuevaSerie): Result<String> {
+        registradas += entrenamientoId to serie
+        return alRegistrarSerie(entrenamientoId, serie)
+    }
+
+    override suspend fun deshacerSerie(serieId: String): Result<Unit> {
+        deshechas += serieId
+        return alDeshacer(serieId)
+    }
+
+    override suspend fun finalizar(entrenamientoId: String): Result<Unit> {
+        finalizadas += entrenamientoId
+        return alFinalizar(entrenamientoId)
+    }
+}
+
+/** Un ejercicio de la copia del día con parámetros por defecto: 3 series de 8 a 12, sin carga sugerida ni RIR. */
+fun ejercicioDeSesionDePrueba(
+    id: String,
+    nombre: String = "Ejercicio $id",
+    ejercicioId: String = "cat-$id",
+    series: Int = 3,
+    repeticionesMin: Int = 8,
+    repeticionesMax: Int = 12,
+    descansoSegundos: Int = 90,
+    cargaSugeridaKg: Double? = null,
+    pideRir: Boolean = false,
+    nota: String? = null,
+) = EjercicioDeRutina(
+    id = id,
+    ejercicioId = ejercicioId,
+    nombre = nombre,
+    grupoMuscular = "Pecho",
+    series = series,
+    repeticionesMin = repeticionesMin,
+    repeticionesMax = repeticionesMax,
+    descansoSegundos = descansoSegundos,
+    cargaSugeridaKg = cargaSugeridaKg,
+    pideRir = pideRir,
+    nota = nota,
+)
+
+/** Una sesión con la copia del día dada. Sin [finalizadoEn] está en curso. */
+fun sesionDePrueba(
+    id: String = "e1",
+    ejercicios: List<EjercicioDeRutina> = listOf(ejercicioDeSesionDePrueba("er1")),
+    posicionDelDia: Int = 0,
+    versionRutina: Int = 1,
+    nombreDelDia: String = "Día ${posicionDelDia + 1}",
+    iniciadoEn: Instant = Instant.parse("2026-10-26T17:30:00Z"),
+    finalizadoEn: Instant? = null,
+) = SesionDeEntrenamiento(
+    id = id,
+    diaRutinaId = "dia-$posicionDelDia",
+    versionRutina = versionRutina,
+    posicionDelDia = posicionDelDia,
+    nombreDelDia = nombreDelDia,
+    ejercicios = ejercicios,
+    iniciadoEn = iniciadoEn,
+    finalizadoEn = finalizadoEn,
+)
+
+/** Una serie registrada de un ejercicio de la copia del día (su ejercicio del catálogo es `cat-{id}`). */
+fun serieRegistradaDePrueba(
+    id: String,
+    ejercicioRutinaId: String = "er1",
+    orden: Int = 1,
+    pesoCentesimasKg: Int = 6_000,
+    repeticiones: Int = 10,
+    rir: Int? = null,
+    realizadaEn: Instant = Instant.parse("2026-10-26T17:40:00Z"),
+    envio: EstadoEnvioSerie = EstadoEnvioSerie.PENDIENTE,
+    entrenamientoId: String = "e1",
+) = SerieRegistrada(
+    id = id,
+    entrenamientoId = entrenamientoId,
+    ejercicioId = "cat-$ejercicioRutinaId",
+    ejercicioRutinaId = ejercicioRutinaId,
+    orden = orden,
+    pesoCentesimasKg = pesoCentesimasKg,
+    repeticiones = repeticiones,
+    rir = rir,
+    realizadaEn = realizadaEn,
+    envio = envio,
+)
+
+/** "La última vez" de un ejercicio del catálogo: una serie por par (peso en centésimas de kg, repeticiones), en orden. */
+fun ultimaVezDePrueba(ejercicioId: String, vararg series: Pair<Int, Int>) = UltimaVez(
+    ejercicioId = ejercicioId,
+    series = series.mapIndexed { indice, (peso, repeticiones) ->
+        SerieAnterior(
+            entrenamientoId = "anterior",
+            ejercicioId = ejercicioId,
+            orden = indice + 1,
+            pesoCentesimasKg = peso,
+            repeticiones = repeticiones,
+            rir = null,
+            sesionIniciadaEn = Instant.parse("2026-10-20T17:00:00Z"),
+        )
+    },
+)

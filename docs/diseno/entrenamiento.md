@@ -1,6 +1,6 @@
 # Entrenamiento — recorrido crítico del alumno (parte 10, RF-01)
 
-Alcance: Hoy → Entrenar → Sesión → Registrar serie → Cronómetro de descanso → Resumen, más el indicador de sincronización, el rechazo definitivo de un registro y el cierre de sesión con registros sin enviar. **No cubre** el mecanismo del cronómetro en segundo plano (D-06, se define aparte en la 10c), el reemplazo de ejercicios (D-37, parte 10d), Nutrición, Progreso ni Perfil.
+Alcance: Hoy → Entrenar → Sesión → Registrar serie → Cronómetro de descanso → Resumen, más el indicador de sincronización, el rechazo definitivo de una serie, "Deshacer" y el cierre de sesión con registros sin enviar. **No cubre** el mecanismo del cronómetro en segundo plano (D-06, se define aparte en la 10c), el reemplazo de ejercicios (D-37, parte 10d), Nutrición, Progreso ni Perfil.
 
 Referencias: `docs/producto.md` §2, §6, §7, RF-01, RNF-02, RNF-05 a RNF-08, RNF-15 a RNF-19; `docs/arquitectura.md` §3 (outbox); `docs/decisiones.md` D-06, D-34, D-37, D-38, D-40, D-44; `docs/diseno/sistema-de-diseno.md` ("el sistema"); `docs/diseno/rutinas.md` (formato de parámetros, `GlassDialog`); `docs/diseno/alumnos.md` (consentimiento, `GlassDestructiveButton`); `docs/diseno/auth.md` (Login). Contrato real: `GET /api/alumno/rutina` (`RutinaResponse`, `EjercicioRutinaResponse`: `series`, `repeticionesMin/Max`, `descansoSegundos`, `cargaSugeridaKg`, `pideRir`, `nota`) y `POST /api/alumno/entrenamientos`, `.../series`, `.../finalizar` (D-44: peso 0 a 999,99; repeticiones 1 a 100; RIR 0 a 5 o `null`; hasta 200 series por sesión).
 
@@ -41,42 +41,33 @@ Discreto: texto corto + ícono, **sin color como único portador**, sin modal y 
 
 | Estado | Condición | Texto | Ícono |
 |---|---|---|---|
-| Sincronizado | outbox vacía y sin rechazos por revisar | "Todo sincronizado" | `ic_check` |
+| Sincronizado | outbox sin operaciones pendientes y ninguna serie rechazada | "Todo sincronizado" | `ic_check` |
 | Sin conexión | sin red y outbox vacía | "Sin conexión. Todo se guarda en tu celular." | — |
 | Pendiente | outbox con operaciones del alumno | "{n} registros sin enviar" / "1 registro sin enviar" | — |
 | Pendiente sin conexión | ambas | "Sin conexión. {n} registros sin enviar." | — |
 | Pendiente sin serie | solo hay operaciones de la sesión (iniciar o finalizar) o el consentimiento | "Hay datos sin enviar." | — |
-| Error | >= 1 registro rechazado de forma definitiva (4xx) sin revisar | `GlassErrorBanner` "{n} registros no se pudieron enviar. Quedaron guardados en tu celular, pero tu coach no los va a ver." / "1 registro no se pudo enviar. Quedó guardado en tu celular, pero tu coach no lo va a ver." + `GlassTextButton` "Ver detalle" | `ic_alert` (del banner) |
+| Error | >= 1 serie rechazada de forma definitiva (4xx) | `GlassErrorBanner` "{n} series no se pudieron enviar. Quedaron guardadas en tu celular, pero tu coach no las va a ver." / "1 serie no se pudo enviar. Quedó guardada en tu celular, pero tu coach no la va a ver." Sin botones | `ic_alert` (del banner) |
 
-- **En 10a (D-67) la fila no cuenta.** Mientras la cola de salida no distinga el tipo de cada operación, "Pendiente" y "Pendiente sin conexión" usan siempre la variante genérica: "Hay datos sin enviar." y "Sin conexión. Hay datos sin enviar.". El "{n} registros sin enviar" de la tabla vuelve en 10b, cuando la capa de datos exponga cuántas series hay. El banner de error de 10a no tiene "Ver detalle" (D-61), pero ya lleva la frase de 0.6 sobre el coach: sin botón no hay acción que ofrecer, y el alumno igual tiene que saber qué pasó con el registro.
-- **Unidad de `n` (desde 10b): la serie.** Las operaciones de la sesión (iniciar, finalizar) y el consentimiento no suman a `n`: si solo quedan esas, se usa "Hay datos sin enviar." (así el alumno nunca ve "3 registros" para una sesión con una serie).
+- **En 10a (D-67) la fila no cuenta.** Mientras la cola de salida no distinga el tipo de cada operación, "Pendiente" y "Pendiente sin conexión" usan siempre la variante genérica: "Hay datos sin enviar." y "Sin conexión. Hay datos sin enviar.". El "{n} registros sin enviar" de la tabla vuelve en 10b, cuando la capa de datos exponga cuántas series hay. El banner de error de 10a (D-61) cuenta filas de la cola ("{n} registros no se pudieron enviar…") y no tiene botones; desde 10b cuenta **series** y sigue sin botones (0.6).
+- **Unidad de `n` (desde 10b): la serie.** Las operaciones de la sesión (iniciar, finalizar) y el consentimiento no suman a `n`: si solo quedan esas, se usa "Hay datos sin enviar." (así el alumno nunca ve "3 registros" para una sesión con una serie). El conteo del banner de error también es por serie: si un 4xx rechaza una **sesión entera**, suma las series de esa sesión.
+- **Banner y fila de texto:** con series rechazadas el banner ocupa el lugar de la fila (no se muestra "Todo sincronizado" al lado de "no se pudieron enviar"). Si además hay series pendientes, la fila de pendiente va debajo del banner.
 - **Dónde vive:** fila completa en **Hoy** (3.4); una línea sobre ese entrenamiento en **Resumen** (8.6); en **Sesión**, una marca por serie solo si algo no está sincronizado (5.5); en **Entrenar, Registrar serie y Cronómetro** no aparece (no hay nada que el alumno deba decidir ahí).
 - **Texto, no chip, sobre el degradé:** `GlassStatusChip` Neutral (`#C9C7E6` sobre blanco 9 %) no está verificado sobre el degradé pelado y daría ~3,9:1. La fila usa `bodySmall` en `textSecondary` (4,59:1 sobre el tope de `Default`, ~5,5:1 sobre `Training`; calculado a mano, el `ContrastTest` manda).
-- **Antirrebote:** la marca "sin enviar" de una serie aparece recién si pasaron 5 s sin sincronizar, para que con señal no parpadee.
+- **Antirrebote:** la marca "sin enviar" de una serie (y la fila de pendiente de Hoy) aparece recién si pasaron 5 s sin sincronizar, para que con señal no parpadee. Los 5 s se cuentan desde que la serie sale de la ventana de deshacer (5.7): una serie guardada con señal no muestra "Sin enviar" durante los ~11 s que la cola la retiene. El diálogo de cierre de sesión (0.7) sí cuenta todo lo pendiente, también lo retenido.
 - **Pendiente no es error.** Un 5xx o la falta de red se reintentan solos con backoff: se ve "Pendiente". Solo un 4xx definitivo pasa a "Error" (`arquitectura.md` §3).
 
-### 0.6 Registro que el servidor rechazó de forma definitiva
+### 0.6 Serie que el servidor rechazó de forma definitiva (decisión del usuario, D-79)
 Pasa con un 4xx que no se reintenta (D-44): `409 ORDEN_REPETIDO`, `409 ENTRENAMIENTO_FINALIZADO`, `409 LIMITE_DE_ENTRENAMIENTOS`, `404` (día o sesión inexistente) o `400`. Es raro (el cliente valida los mismos rangos y la cola respeta el orden), pero tiene que estar resuelto.
 
-**Qué ve el alumno**
-1. En **Hoy**, el banner de error del 0.5 con "Ver detalle".
-2. "Ver detalle" abre un `GlassDialog` con la lista de lo rechazado (hasta 5 y luego "y {n} más"): "{Ejercicio} · Serie {k} · {peso} kg × {reps} · {dd/MM} {HH:mm}" y debajo el motivo en lenguaje llano (nunca el código, el campo ni el HTTP).
-3. Si lo rechazado es una **sesión entera** (por ejemplo `LIMITE_DE_ENTRENAMIENTOS`), se lista la sesión ("Día 2 · Espalda · {dd/MM}, {n} series") y no cada serie.
+**Qué ve el alumno: solo dos cosas.**
+1. **El conteo.** En **Hoy**, el `GlassErrorBanner` del 0.5 con el conteo **por serie**: "{n} series no se pudieron enviar. Quedaron guardadas en tu celular, pero tu coach no las va a ver." / "1 serie no se pudo enviar. Quedó guardada en tu celular, pero tu coach no la va a ver." En **Resumen**, el banner de 8.6 con los mismos criterios, con las series de ese entrenamiento. Si un 4xx rechaza una **sesión entera** (por ejemplo `LIMITE_DE_ENTRENAMIENTOS`), el conteo suma las series de esa sesión.
+2. **La marca por serie.** En **Sesión**, la fila de cada serie rechazada termina en " · No se pudo enviar", con `ic_alert` (5.5).
 
-**Qué puede hacer:** una sola acción, **"Entendido"**. No hay "Reintentar" (un 4xx no cambia por reintentar) ni "Descartar" (no se pierde nada del alumno). "Entendido" marca el rechazo como revisado: el banner desaparece, el indicador vuelve a "Todo sincronizado" y el registro **sigue en el celular**, marcado "No se pudo enviar" en la sesión y en el resumen.
+**Qué puede hacer: nada, a propósito.** No hay "Ver detalle", "Entendido", "Reintentar" ni "Descartar", ni diálogo de detalle, ni motivo por causa. Un 4xx no cambia por reintentar, el alumno no pierde nada (la serie sigue en su celular) y no hay una explicación en lenguaje llano que le sirva de algo en el gimnasio. Tampoco hay un estado "revisado" guardado en Room: el banner y la marca se quedan mientras la serie siga en el celular como rechazada. **Consecuencia aceptada:** el banner de Hoy no se puede cerrar; vive hasta que exista una acción de descartar (D-76, otra parte). El banner no tiene botones para que no parezca que hay algo que hacer.
 
-**Qué se le dice, con honestidad:** el registro quedó guardado solo en su celular y **su coach no lo va a ver**. Texto del diálogo (título "No se pudieron enviar"): "Estos registros quedaron guardados en tu celular, pero tu coach no los va a ver."
+**Qué se le dice, con honestidad:** la serie quedó guardada solo en su celular y **su coach no la va a ver**. Es el texto del banner. No se muestra el código, el campo ni el HTTP.
 
-**Motivos (texto exacto, uno por registro):**
-
-| Causa | Texto |
-|---|---|
-| `ORDEN_REPETIDO` | "Chocó con otra serie que ya estaba guardada en este entrenamiento." |
-| `ENTRENAMIENTO_FINALIZADO` | "Este entrenamiento ya estaba terminado en el servidor." |
-| `LIMITE_DE_ENTRENAMIENTOS` | "Llegaste al máximo de entrenamientos por día." |
-| `404`, `400` y cualquier otro 4xx | "El servidor no aceptó este registro." |
-
-Un `401` lo resuelve la capa de sesión (renovar o volver al ingreso) y no es un rechazo del registro: la cola sigue pendiente.
+Un `401` lo resuelve la capa de sesión (renovar o volver al ingreso) y no es un rechazo del registro: la cola sigue pendiente y no suma al conteo.
 
 ### 0.7 Cierre de sesión con registros sin enviar (decisión del usuario sobre D-34)
 **Regla:** al cerrar sesión **no se descartan registros**. Los registros pendientes y el entrenamiento en curso del alumno quedan guardados en el dispositivo y se envían cuando **ese mismo alumno** vuelva a iniciar sesión. El resto de los datos locales (alumnos, rutinas, cachés, catálogo) sí se borra. **No hay opción de descartar.**
@@ -96,7 +87,7 @@ Diálogo: título "¿Cerrar sesión?". El cuerpo se arma con los párrafos que a
 | `n` = 1 | "Tenés 1 registro sin enviar. No se pierde: queda guardado en este celular y se envía cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no lo ve ni se le envía." |
 | solo operaciones de la sesión | "Tenés datos de tu entrenamiento sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían." |
 
-**En 10a (D-67)** los dos últimos párrafos de pendientes se reemplazan por uno solo, sin número: "Tenés datos sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían." El "{n} registros" vuelve en 10b junto con la fila de 0.5. El párrafo "Estás sin conexión..." sale de una consulta de conectividad hecha **al abrir el diálogo**, no del estado de la fila de sincronización (D-64).
+**En 10a (D-67)** los párrafos de pendientes (`n` >= 2, `n` = 1 y solo operaciones de la sesión) y el de entrenamiento en curso no existían: se usaba uno solo, sin número: "Tenés datos sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían." **Desde 10b** (el conteo vuelve junto con la fila de 0.5, `estadoDeEnvio` de D-79) se usan las variantes de la tabla: "entrenamiento en curso", `n` >= 2, `n` = 1 y solo operaciones de la sesión. `n` cuenta series, también las que están en la ventana de deshacer (5.7). El aviso del Login (más abajo) sigue en 10c. El párrafo "Estás sin conexión..." sale de una consulta de conectividad hecha **al abrir el diálogo**, no del estado de la fila de sincronización (D-64).
 
 **Si el cierre de sesión falla** (error al borrar la sesión local, raro), el botón "Cerrar sesión" vuelve a quedar disponible y un `Snackbar` dice "No pudimos cerrar tu sesión. Probá de nuevo." (D-70).
 
@@ -139,22 +130,24 @@ Login ─► (Consentimiento, ya existe) ─► HOY ◄────────�
                        ┌─────────► SESIÓN (lista de ejercicios del día) ◄───────────────┐
                        │                │ tocar ejercicio o [Registrar serie N]         │
                        │                ▼                                               │
-                       │          REGISTRAR SERIE ──[Guardar serie]──► CRONÓMETRO ──────┘
+                       │          REGISTRAR SERIE ──[Guardar serie]──► CRONÓMETRO ──────┘   (10c)
                        │                ▲                               │ [Registrar serie N]
                        │                └───────────────────────────────┘ (salta el resto del descanso)
                        │ [Finalizar entrenamiento]
                        └────────────► RESUMEN ──[Listo]──► HOY
+
+10b: REGISTRAR SERIE ──[Guardar serie]──► SESIÓN (siempre, con "Serie guardada · Deshacer")
 ```
 
 - **"Empezá" no pasa por Sesión:** crea la sesión y abre **directamente Registrar serie** del primer ejercicio, con Sesión detrás (atrás o la X de Registrar la muestra). Así "ícono → primera serie" son 3 toques. "Continuar" abre Sesión (el alumno vuelve de una pausa y quiere ver dónde estaba).
-- Última serie del día o descanso de 0 s: **no hay cronómetro**; "Guardar serie" vuelve a Sesión.
+- **En 10b "Guardar serie" vuelve siempre a Sesión** (el cronómetro entero queda para la 10c, decisión del usuario) y ahí aparece el `Snackbar` "Serie guardada" con "Deshacer" (5.7). Desde la 10c, "Guardar serie" abre el Cronómetro salvo con la última serie del día o un descanso de 0 s, donde **no hay cronómetro** y vuelve a Sesión.
 - Atrás del sistema: Hoy sale de la app; Entrenar vuelve a Hoy; Sesión vuelve a Hoy y **no finaliza** (el entrenamiento queda en curso y Hoy ofrece "Continuar"); Registrar serie vuelve a donde estaba (Sesión o Cronómetro) sin guardar; Cronómetro vuelve a Sesión con el descanso **corriendo** (ver 7.7); Resumen vuelve a Hoy.
 
 | Sub-parte | Qué entra |
 |---|---|
 | **10a** | **Hoy** y **Entrenar**, sin botón para empezar (no hay a dónde llevarlo: un botón sin destino sería un stub), con `GlassBottomNav` de dos destinos. Lectura de la rutina desde Room con su descarga y todos sus estados. Cierre de sesión desde Hoy con confirmación y limpieza de cachés (sin las variantes de pendientes de entrenamiento, que todavía no existen). |
-| **10b** | Sesión, Registrar serie, Resumen, "Empezá" y "Continuar" (Hoy) y "Empezá" por día (Entrenar), registro en Room + outbox, indicador de sincronización con datos reales. Del cronómetro solo la pantalla visual y sus estados (sin mecanismo de fondo). |
-| **10c** | Cronómetro con su mecanismo (D-06), WorkManager con el envío real de la outbox, rechazo definitivo (0.6), las variantes del diálogo de cierre de sesión con pendientes (0.7) y el aviso del Login. |
+| **10b** | Sesión, Registrar serie, Resumen, "Empezá" y "Continuar" (Hoy) y "Empezá" por día (Entrenar), registro en Room + outbox, indicador de sincronización con datos reales. "Guardar serie" vuelve siempre a Sesión, con "Deshacer" 10 s (5.7). Rechazo definitivo como banner con conteo por serie y marca por serie (0.6). Variantes del diálogo de cierre de sesión con conteos y con entrenamiento en curso (0.7). **Del cronómetro, nada.** |
+| **10c** | Cronómetro entero: pantalla, estados y mecanismo (D-06), con "Guardar serie" abriéndolo y la tarjeta de descanso en Sesión. El aviso del Login (0.7). La cola y el `SyncWorker` ya envían desde la 10b. |
 | **10d** | Reemplazar o agregar ejercicios (D-37). En 10b y 10c la pantalla Sesión solo deja el lugar (ver 5.3). |
 
 ---
@@ -169,9 +162,9 @@ Alumno de pie en el gimnasio o camino a él, con 30 s o menos, a veces sin seña
 
 ### 3.3 Jerarquía
 - **Primario:** el día que toca y el botón "Empezá" / "Continuar" (pie, zona del pulgar, a ancho completo).
-- **Secundario:** saludo, vista previa de los ejercicios, indicador de sincronización.
+- **Secundario:** saludo, vista previa de los ejercicios, indicador de sincronización y, si hay series rechazadas, el banner de error con el conteo (sin acciones, 0.6).
 - **Lejos del pulgar:** "Cerrar sesión" (arriba a la derecha, texto chico a propósito).
-- **Regla del día sugerido:** si hay una sesión en curso, se muestra esa. Si no, el día con posición siguiente al del último entrenamiento **finalizado**, volviendo al Día 1 después del último. Sin historial: Día 1. Si el último entrenamiento fue de una versión anterior de la rutina, se toma la posición del día; si esa posición ya no existe en la versión vigente, Día 1.
+- **Regla del día sugerido:** si hay una sesión en curso, se muestra esa **aunque su `versionRutina` difiera de la vigente**: Hoy se arma con la copia del día que guardó la sesión (manda la copia del día, 10.2). Si no, el día con posición siguiente al del último entrenamiento **finalizado**, volviendo al Día 1 después del último. Sin historial: Día 1. Si el último entrenamiento fue de una versión anterior de la rutina, se toma la posición del día; si esa posición ya no existe en la versión vigente, Día 1.
 
 ### 3.4 Layout
 
@@ -200,10 +193,12 @@ Con día sugerido (10b agrega el botón; en 10a la pantalla termina en la tarjet
 └──────────────────────────────────────────┘
 ```
 
-Con un entrenamiento en curso (10b): la tarjeta pasa a `Active`, con "Entrenamiento en curso" arriba, el nombre del día, "Hiciste 3 de 12 series" y "Empezaste a las 18:32" en lugar de la lista de ejercicios; el botón dice "Continuar".
+Con un entrenamiento en curso (10b): la tarjeta pasa a `Active`, con "Entrenamiento en curso" arriba, el nombre del día, "Hiciste 3 de 12 series" y "Empezaste a las 18:32" en lugar de la lista de ejercicios; el botón dice "Continuar". `{a}` son las series registradas en la sesión (también las pendientes o rechazadas, no las deshechas), `{b}` el total de series de la copia del día y `{HH:mm}` la hora local de inicio, en 24 h. Si la sesión es de una versión anterior de la rutina, Hoy muestra igual esta tarjeta (ver 3.3 y 3.6).
+
+Con series rechazadas (10b): el `GlassErrorBanner` de 0.5 entra entre la fila de sincronización y la tarjeta, sin botones. Ocupa el lugar de la fila de sincronización (0.5).
 
 ### 3.5 Componentes
-Reutilizados: `GlassScreen`, `GlassTopBar` (acción `GlassTextButton`), `GlassCard` (`Normal` / `Active`), `GlassPrimaryButton`, `GlassErrorBanner`, `GlassTextButton`, `GlassDialog` (cierre de sesión y detalle de rechazos). Nuevo: `GlassBottomNav` (sección 1).
+Reutilizados: `GlassScreen`, `GlassTopBar` (acción `GlassTextButton`), `GlassCard` (`Normal` / `Active`), `GlassPrimaryButton`, `GlassErrorBanner`, `GlassTextButton`, `GlassDialog` (solo el cierre de sesión: los rechazos no abren ningún diálogo). Nuevo: `GlassBottomNav` (sección 1).
 
 ### 3.6 Estados
 
@@ -217,9 +212,10 @@ Reutilizados: `GlassScreen`, `GlassTopBar` (acción `GlassTextButton`), `GlassCa
 | **Sin conexión, nunca bajó la rutina** | Título "Todavía no bajamos tu rutina", cuerpo "Conectate una vez para descargarla. Después la vas a poder usar sin conexión." y `GlassPrimaryButton` "Reintentar", igual que el caso anterior. |
 | **Error al descargar** (5xx, timeout, 404) sin rutina en Room | Título "No pudimos bajar tu rutina", cuerpo "Probá de nuevo en un rato." y `GlassPrimaryButton` "Reintentar". Con rutina en Room, el error de refresco **no se muestra**. |
 | **Revisando** (después de tocar "Volver a revisar" o "Reintentar") | Es una acción de red (sistema 5.1): el botón pasa a `GlassPrimaryButton(loading = true)`, con spinner en vez de texto, y no se puede tocar. Lo que se ve alrededor no cambia. |
-| **Sesión en curso al reabrir la app** | Tarjeta `Active` y botón **"Continuar"** (10b). La app abre en Hoy, no salta sola a la sesión. Si el cronómetro sigue corriendo, "Continuar" abre el Cronómetro (7.7). |
+| **Sesión en curso al reabrir la app** | Tarjeta `Active` con "Hiciste {a} de {b} series" y "Empezaste a las {HH:mm}", y botón **"Continuar"** (10b). La app abre en Hoy, no salta sola a la sesión. Desde la 10c, si el cronómetro sigue corriendo, "Continuar" abre el Cronómetro (7.7). |
+| **Sesión en curso de una versión anterior de la rutina** | Si `versionRutina` de la sesión difiere de la vigente (el coach publicó una versión nueva), Hoy **igual** muestra la sesión en curso con "Continuar": manda la copia del día de la sesión, no la rutina vigente (regla 4 y 0.3). La rutina nueva se ve en Entrenar, con todos los "Empezá" deshabilitados (4.6). |
 | **Sincronización** | Fila de 0.5: sincronizado, sin conexión, pendiente, pendiente sin conexión, pendiente sin serie. |
-| **Rechazo definitivo** | `GlassErrorBanner` + "Ver detalle" sobre la tarjeta (0.6). |
+| **Rechazo definitivo** | `GlassErrorBanner` con el conteo de series, sin acciones, sobre la tarjeta (0.6). |
 | **Cierre de sesión** | Diálogo de 0.7. |
 
 Los tres estados sin rutina son la **única salida** de la pantalla, por eso el botón es primario y no de texto (un `GlassTextButton` sin relleno, a media altura, se pierde). En Entrenar (4.6) valen las mismas reglas.
@@ -230,7 +226,7 @@ Un alumno en BAJA no llega acá: su sesión se revoca y vuelve al Login (alumnos
 - Empezar (10b): "Empezá" = 1 toque; crea la sesión y abre Registrar serie del primer ejercicio. "Continuar" = 1 toque.
 - Cambiar de pestaña a Entrenar: 1 toque en la barra.
 - "Volver a revisar" y "Reintentar": 1 toque; sin red responde al instante con el `Snackbar` "Sin conexión. No pudimos revisar tu rutina." (no espera un timeout).
-- "Cerrar sesión": 1 toque abre la confirmación (0.7). "Ver detalle": 1 toque.
+- "Cerrar sesión": 1 toque abre la confirmación (0.7). El banner de series rechazadas no se toca: no tiene acciones.
 - Sin gestos ocultos. Sin pull-to-refresh (es un gesto sin alternativa visible; el refresco es automático).
 - Háptica y sonido: ninguno.
 
@@ -246,8 +242,8 @@ Un alumno en BAJA no llega acá: su sesión se revoca y vuelve al Login (alumnos
 - Sincronización, rechazos y cierre de sesión: 0.5, 0.6, 0.7.
 
 ### 3.9 Accesibilidad
-- **Orden de TalkBack:** título "Hoy" (heading) → "Cerrar sesión" → saludo → estado de sincronización → (banner de error y "Ver detalle", si hay) → tarjeta del día → "Empezá" / "Continuar" → barra inferior (Hoy, Entrenar).
-- Tarjeta (un solo foco, hijos fusionados): "Te toca. Día 2, Espalda. 5 ejercicios: Dominadas, Remo con barra, Jalón al pecho y 2 más." En curso: "Entrenamiento en curso. Día 1, Pecho y tríceps. Hiciste 3 de 12 series. Empezaste a las 18:32."
+- **Orden de TalkBack:** título "Hoy" (heading) → "Cerrar sesión" → saludo → estado de sincronización → (banner de series rechazadas, si hay; un solo foco de lectura, sin acciones) → tarjeta del día → "Empezá" / "Continuar" → barra inferior (Hoy, Entrenar).
+- Tarjeta (un solo foco, hijos fusionados): "Te toca. Día 2, Espalda. 5 ejercicios: Dominadas, Remo con barra, Jalón al pecho y 2 más." En curso: "Día 1, Pecho y tríceps. Hiciste 3 de 12 series. Empezaste a las 18:32." La tarjeta `Active` ya aporta el estado ("En curso") con su `stateDescription`, así que la descripción no lo repite.
 - Botón: `contentDescription` "Empezá el Día 2, Espalda" / "Continuar el Día 1, Pecho y tríceps" (el texto visible va primero).
 - Estado de sincronización: se lee como texto ("Todo sincronizado"); `liveRegion` Polite solo cuando cambia a "Error". El banner se anuncia como en `GlassErrorBanner`.
 - Barra inferior: "Hoy, pestaña 1 de 2, seleccionada" y "Entrenar, pestaña 2 de 2".
@@ -264,6 +260,8 @@ Un alumno en BAJA no llega acá: su sesión se revoca y vuelve al Login (alumnos
 5. El indicador cubre sincronizado, pendiente, sin conexión y error con **texto**, no solo color.
 6. "Empezá" / "Continuar" miden >= 56 dp de alto, ocupan el ancho y están en la mitad inferior.
 7. Cerrar sesión siempre pide confirmación y, con pendientes, dice cuántos son y que se envían al volver a entrar.
+8. Con una sesión en curso de una versión anterior de la rutina, Hoy muestra igual "Continuar" con los datos de la sesión.
+9. Con series rechazadas, Hoy muestra el banner con el conteo por serie y ningún botón.
 
 ---
 
@@ -296,7 +294,8 @@ Alumno que no quiere el día sugerido (cambió el plan, falta una máquina) o qu
 │ │ Aperturas con mancuernas              │ │
 │ │ 3 x 12 · descanso 1 min               │ │
 │ │ ⋮                                     │ │
-│ │                          [Empezá]     │ │  GlassCompactButton (solo 10b)
+│ │ [         Empezá / Continuar         ]│ │  GlassPrimaryButton, día que toca o en curso (10b)
+│ │                          [Empezá]     │ │  GlassCompactButton, demás días (10b)
 │ └──────────────────────────────────────┘ │
 │ ┌──────────────────────────────────────┐ │
 │ │ Día 2 · Espalda        [Te toca]      │ │  GlassStatusChip Positive
@@ -308,7 +307,9 @@ Alumno que no quiere el día sugerido (cambió el plan, falta una máquina) o qu
 ```
 
 ### 4.5 Componentes
-Reutilizados: `GlassScreen` (`scrollable = false` con `LazyColumn`: hay hasta 7 días de hasta 20 ejercicios), `GlassTopBar`, `GlassCard` (`Normal`; `Active` para el día en curso), `GlassStatusChip` (`Positive` "Te toca", `Info` "En curso"), `GlassCompactButton` ("Empezá" / "Continuar", 10b), `GlassErrorBanner`, `GlassTextButton`, `GlassBottomNav`. Nuevos: ninguno.
+Reutilizados: `GlassScreen` (`scrollable = false` con `LazyColumn`: hay hasta 7 días de hasta 20 ejercicios), `GlassTopBar`, `GlassCard` (`Normal`; `Active` para el día en curso), `GlassStatusChip` (`Positive` "Te toca", `Info` "En curso"), `GlassPrimaryButton` ("Empezá" del día que toca y "Continuar" del día en curso, 10b), `GlassCompactButton` ("Empezá" de los demás días, 10b), `GlassErrorBanner`, `GlassTextButton`, `GlassBottomNav`. Nuevos: ninguno.
+
+**Botón por día (10b):** en la tarjeta del día que toca ("Te toca") y en la del día en curso el botón es un `GlassPrimaryButton` de 56 dp a ancho completo, dentro de la tarjeta, debajo de los ejercicios. En los demás días queda el `GlassCompactButton`, alineado a la derecha. Si hay una sesión en curso y el día que toca es otro, ese día tiene su "Empezá" compacto y deshabilitado (el principal es el "Continuar" del día en curso): nunca hay dos botones principales a la vez, ni uno principal bloqueado por otra sesión.
 
 La tarjeta de día **no es clickeable**: empezar es un botón explícito (10b). Así un toque en la lista nunca crea una sesión sin querer: una sesión creada no se puede borrar (D-44) y cuenta para el tope de 20 por día.
 
@@ -316,8 +317,8 @@ La tarjeta de día **no es clickeable**: empezar es un botón explícito (10b). 
 - **Cargando, sin rutina, sin conexión (sin rutina en Room) y error de descarga:** los mismos textos, acciones y reglas que Hoy (3.6). Con la rutina en Room se pinta al instante.
 - **Contenido:** lista de días como en el layout. El día sugerido lleva el chip "Te toca".
 - **Sin conexión con rutina en Room:** contenido normal, sin banner.
-- **Sesión en curso (10b):** el día en curso usa `Active` con el chip "En curso" y su botón dice "Continuar". En los demás días **"Empezá" queda deshabilitado** y arriba de la lista se lee "Terminá o finalizá tu entrenamiento en curso para empezar otro." (hay una sola sesión en curso por vez).
-- **Sincronización:** no se muestra acá (0.5). Un rechazo definitivo se ve en Hoy.
+- **Sesión en curso (10b):** el día en curso usa `Active` con el chip "En curso" y su botón dice "Continuar". En los demás días **"Empezá" queda deshabilitado** y arriba de la lista se lee "Terminá o finalizá tu entrenamiento en curso para empezar otro." (hay una sola sesión en curso por vez). **Un día se marca "En curso" solo si `versionRutina` de la sesión es igual a `version` de la rutina vigente y coincide la posición del día (`diaOrden`).** Si la versión difiere (el coach publicó una nueva), **ningún día se marca** y todos los "Empezá" quedan deshabilitados con el mismo aviso: la sesión se retoma desde Hoy ("Continuar"), que sigue mostrándola (3.6).
+- **Sincronización:** no se muestra acá (0.5). Las series rechazadas se ven en Hoy (banner) y en Sesión (marca por serie).
 - **Pendiente de sincronizar:** no aplica (es lectura).
 
 ### 4.7 Interacciones
@@ -335,10 +336,10 @@ La tarjeta de día **no es clickeable**: empezar es un botón explícito (10b). 
 
 ### 4.9 Accesibilidad
 - **Orden de TalkBack:** título "Entrenar" (heading) → subtítulo → cada día (tarjeta) → barra inferior. Dentro de la tarjeta: nombre del día → ejercicios → "Empezá" (10b).
-- Tarjeta de día (grupo, hijos fusionados salvo el botón): "Día 2, Espalda, te toca. 5 ejercicios. Dominadas, 4 series de 6 a 8 repeticiones, descanso 1 minuto 30 segundos. Remo con barra, …". Con repeticiones fijas: "4 series de 8 repeticiones".
-- Botón (10b): `contentDescription` "Empezá el Día 2, Espalda" / "Continuar el Día 1, Pecho y tríceps"; deshabilitado: `stateDescription` "No disponible: tenés un entrenamiento en curso".
+- Tarjeta de día (grupo, hijos fusionados salvo el botón): "Día 2, Espalda, te toca. 5 ejercicios. Dominadas, 4 series de 6 a 8 repeticiones, descanso 1 minuto 30 segundos. Remo con barra, …". Con repeticiones fijas: "4 series de 8 repeticiones". El día en curso no dice "en curso" en la descripción: lo aporta el `stateDescription` "En curso" de la tarjeta `Active`, para que no se lea dos veces.
+- Botón (10b): `contentDescription` "Empezá el Día 2, Espalda" / "Continuar el Día 1, Pecho y tríceps"; deshabilitado: `stateDescription` "No disponible: tenés un entrenamiento en curso". El del día que toca y el del día en curso son `GlassPrimaryButton` (56 dp, ancho completo); los demás, compactos (36 dp visuales, 48 dp de área).
 - Barra inferior: "Entrenar, pestaña 2 de 2, seleccionada".
-- **Fuente al 200 % a 320 dp:** nombre y chip se apilan (`FlowRow`); nombres de ejercicio sin `maxLines`; sin alturas fijas; el botón "Empezá" va en su propia fila.
+- **Fuente al 200 % a 320 dp:** nombre y chip se apilan (`FlowRow`); nombres de ejercicio sin `maxLines`; sin alturas fijas; el botón va en su propia fila (el principal, a ancho completo).
 - Contraste: texto sobre `GlassCard Normal` en `textPrimary`/`textSecondary` (7,2:1); chips según el sistema.
 
 ### 4.10 Criterios de aceptación de UX
@@ -346,9 +347,10 @@ La tarjeta de día **no es clickeable**: empezar es un botón explícito (10b). 
 2. El día sugerido es el mismo que muestra Hoy y se distingue por **texto** ("Te toca").
 3. En 10a no hay ningún botón de empezar; en 10b "Empezá" crea la sesión en 1 toque.
 4. Tocar el cuerpo de una tarjeta no inicia nada.
-5. Con una sesión en curso solo se puede "Continuar" esa; el resto está deshabilitado y lo explica.
+5. Con una sesión en curso solo se puede "Continuar" esa; el resto está deshabilitado y lo explica. Si la sesión es de otra versión de la rutina, ningún día queda marcado "En curso", ningún "Empezá" está habilitado y se lee el mismo aviso.
 6. Funciona sin red con la rutina en Room; "sin rutina" usa el texto de D-40.
 7. Todo botón >= 48 dp; nada se corta con fuente 200 % a 320 dp.
+8. (10b) El día que toca y el día en curso tienen un botón principal de >= 56 dp a ancho completo dentro de la tarjeta; los demás días, uno compacto.
 
 ---
 
@@ -407,8 +409,22 @@ Alumno de pie, entre series o parado frente a la máquina. Mira de reojo, a vece
 
 Cuando no queda ninguna serie por hacer, el botón del pie pasa a **"Finalizar entrenamiento"** y el "Finalizar entrenamiento" del final del scroll desaparece (queda una sola vía).
 
+Después de guardar una serie, el `Snackbar` "Serie guardada · Deshacer" se apoya **encima del botón del pie, sin taparlo** (5.7):
+
+```
+│ ┌─ Completed ──────────────────────────┐ │
+│ │ ...                                   │ │
+│ └──────────────────────────────────────┘ │
+│ ┌──────────────────────────────────────┐ │
+│ │ Serie guardada            [Deshacer] │ │  Snackbar (M3), 10 s
+│ └──────────────────────────────────────┘ │
+├──────────────────────────────────────────┤
+│ [       Registrar serie 4        ]       │  GlassPrimaryButton (pie, fijo)
+└──────────────────────────────────────────┘
+```
+
 ### 5.5 Componentes
-Reutilizados: `GlassScreen` (`Training`; `scrollable = false` + `LazyColumn`, con el botón del pie como `bottomBar`), `GlassTopBar`, `GlassCard` (`Active`, `Pending`, `Completed`: el sistema ya los pensó para esto), `GlassStatusChip`, `GlassPrimaryButton`, `GlassTextButton`, `GlassDialog`. Nuevos: ninguno.
+Reutilizados: `GlassScreen` (`Training`; `scrollable = false` + `LazyColumn`, con el botón del pie como `bottomBar`), `GlassTopBar`, `GlassCard` (`Active`, `Pending`, `Completed`: el sistema ya los pensó para esto), `GlassStatusChip`, `GlassPrimaryButton`, `GlassTextButton`, `GlassDialog` y el `Snackbar` de M3 (ya usado en Hoy) para "Deshacer". Nuevos: ninguno. El `Snackbar` toma sus colores del `colorScheme` y su acción mide >= 48 dp; `android-ui` verifica el contraste de texto y acción con el `ContrastTest` (>= 4,5:1).
 
 Cada serie registrada es una línea de texto: "Serie {k} · {peso} kg × {reps}" + " · RIR {r}" si lo cargó + marca de sincronización: " · Sin enviar" (pendiente más de 5 s) o " · No se pudo enviar" (con `ic_alert`, rechazo definitivo). Una serie sincronizada no lleva marca.
 
@@ -419,15 +435,23 @@ Cada serie registrada es una línea de texto: "Serie {k} · {peso} kg × {reps}"
 - **Error:** si faltara la copia del día de la sesión (no debería pasar, ver 10), título "No pudimos abrir este entrenamiento" y `GlassTextButton` "Volver a Hoy".
 - **Sin conexión:** una línea `bodySmall` "Sin conexión. Todo se guarda en tu celular." arriba de la lista. No bloquea, no es banner de error.
 - **Pendiente de sincronizar:** marca por serie (arriba). La fila completa vive solo en Hoy.
-- **Descanso corriendo:** tarjeta chica clickeable arriba, ver 7.7.
+- **Descanso corriendo (10c):** tarjeta chica clickeable arriba, ver 7.7. En 10b no existe.
+- **Serie recién guardada (10b):** `Snackbar` "Serie guardada" con "Deshacer" durante 10 s (5.7). La serie ya aparece en su tarjeta, con el progreso actualizado y sin marca de sincronización mientras dure la ventana (0.5).
 - **Series extra:** si un ejercicio ya cumplió su objetivo y el alumno toca la tarjeta, Registrar serie abre con "Serie 5 (extra)".
 - **Finalizar:** con series sin hacer, `GlassDialog` "¿Finalizar el entrenamiento?"; sin ninguna serie registrada, el cuerpo cambia (5.8). Con todo hecho, no pregunta.
 
 ### 5.7 Interacciones
 - **Registrar la próxima serie:** "Registrar serie {k}" = 1 toque → Registrar serie. Tocar una tarjeta = 1 toque → Registrar serie de ese ejercicio.
+- **Deshacer la última serie (decisión del usuario, D-77 y D-79).** Al tocar "Guardar serie" en Registrar serie se vuelve a Sesión y aparece un `Snackbar` "Serie guardada" con la acción "Deshacer", visible **10 s**.
+  - **Con un toque en "Deshacer"** la serie desaparece de la lista (se borra del celular y de la cola en una sola transacción), el progreso baja ("2 de 4 series" pasa a "1 de 4 series"), la tarjeta vuelve al estado que le corresponde y el `Snackbar` se cierra. La **precarga** de la próxima serie vuelve al valor anterior: como si la serie nunca se hubiera guardado (6.3: la serie anterior de la sesión o, si era la primera, la de la última vez, la carga sugerida o vacío). El número de serie también se reutiliza ("Serie 2" otra vez).
+  - **Varias series seguidas:** cada "Guardar serie" **reemplaza** el `Snackbar` por uno nuevo y **solo se puede deshacer la última**. Deshacer una anterior desordenaría las series (el orden de cada una es el siguiente al máximo) y la próxima chocaría con un orden repetido. La anterior queda guardada; ya no ofrece "Deshacer".
+  - **Si ya no se puede** (se tocó cuando la serie ya estaba saliendo, o el sistema alargó el `Snackbar` más de la ventana, o el reloj del celular se corrió): no se borra nada y un `Snackbar` corto, sin acción, dice "Ya no se puede deshacer esta serie."
+  - **Si se sale de Sesión** (abrir Registrar serie, atrás a Hoy) el `Snackbar` se descarta y la serie ya no se puede deshacer desde la pantalla, aunque falten segundos: el "Deshacer" siempre es de la serie que se acaba de guardar y de la pantalla donde se la ve.
+  - **Costo aceptado:** la cola retiene la serie 10 s y suma 1 s de margen, así que **una serie puede tardar hasta 11 s más en llegar al backend** (D-77). Finalizar el entrenamiento espera detrás de ella (la cola respeta el orden), así que "Guardado y enviado." en Resumen puede tardar esos segundos más.
+  - **Toques:** "Deshacer" es **opcional y posterior** a la tarea: no cuenta en el "Registrar serie ≤ 3 toques" (Sesión → Registrar serie (1) + cambio (0 o 1) + "Guardar serie" (1)) ni en los 3 del ícono a la primera serie.
 - **Finalizar:** 1 toque (y 1 más en el diálogo si faltan series) → Resumen.
 - Atrás o la flecha: vuelve a Hoy sin finalizar.
-- Sin gestos ocultos. Háptica y sonido: ninguno. Pantalla siempre encendida.
+- Sin gestos ocultos (el `Snackbar` no se descarta deslizando: se va solo o con "Deshacer"). Háptica: una vibración leve al deshacer (la de "+30 s", 7.7); la de "Guardar serie" ya sonó en Registrar serie. Sonido: ninguno. Pantalla siempre encendida.
 - Una sesión finalizada no admite series nuevas (D-44): después de "Finalizar" no hay forma de sumar más.
 
 ### 5.8 Textos
@@ -438,15 +462,17 @@ Cada serie registrada es una línea de texto: "Serie {k} · {peso} kg × {reps}"
 - Chips: "En curso", "Pendiente", "Completo".
 - Filas de series: "Serie {k} · {peso} kg × {reps}" + " · RIR {r}" + " · Sin enviar" / " · No se pudo enviar".
 - Botones: "Registrar serie {k}", "Finalizar entrenamiento".
+- `Snackbar` de deshacer: "Serie guardada", acción "Deshacer". Si ya no se puede: "Ya no se puede deshacer esta serie." (sin acción).
 - Sin conexión: "Sin conexión. Todo se guarda en tu celular."
 - Diálogo de finalizar — título: "¿Finalizar el entrenamiento?". Cuerpo con series hechas: "Te faltan {n} series de las que planificó tu coach. Si finalizás ahora, no vas a poder sumar más series a este entrenamiento." Sin ninguna: "Todavía no registraste ninguna serie. Si finalizás ahora, no vas a poder sumar series a este entrenamiento." Botones: "Seguir entrenando" (`GlassTextButton` `Accent`, foco inicial) y "Finalizar" (`GlassTextButton` `Default`).
 - Error: "No pudimos abrir este entrenamiento". Botón: "Volver a Hoy".
 
 ### 5.9 Accesibilidad
-- **Orden de TalkBack:** título (heading) → volver → (descanso, si corre) → (aviso sin conexión) → cada ejercicio en orden de rutina → "Finalizar entrenamiento" → botón del pie. Al abrir la pantalla el foco va al ejercicio actual.
+- **Orden de TalkBack:** título (heading) → volver → (descanso, si corre) → (aviso sin conexión) → cada ejercicio en orden de rutina → "Finalizar entrenamiento" → botón del pie. Al abrir la pantalla por primera vez la lista va al ejercicio actual y el foco va ahí; al volver de Registrar serie la lista no se mueve, salvo que haya una serie para deshacer (ver "Deshacer, foco y TalkBack").
 - Tarjeta (hijos fusionados, rol botón): "Press de banca plano con barra, ejercicio 1, en curso. 2 de 4 series. 8 a 12 repeticiones, descanso 1 minuto 30 segundos. Última vez: 60 kilos por 10. Carga sugerida 60 kilos. Con nota: Pausa de un segundo abajo. Serie 1, 60 kilos por 10, RIR 2. Serie 2, 60 kilos por 9, sin enviar. Botón." El estado lo aporta `GlassCard` (`stateDescription`: "En curso", "Completada", "Pendiente") más el chip.
 - Botón del pie: `contentDescription` "Registrar serie 3 de Press de banca plano con barra".
 - "No se pudo enviar" se lee con su ícono de aviso fusionado al texto.
+- **Deshacer, foco y TalkBack:** al volver de Registrar serie la lista hace scroll a la tarjeta del ejercicio donde se guardó la serie y el foco queda en ella (no salta al `Snackbar`, para no sacar al alumno de donde estaba); se hace una sola vez por serie guardada, también si la pantalla se recrea. El `Snackbar` se anuncia con `liveRegion` Polite: "Serie guardada". La acción se llama **"Deshacer serie {k} de {ejercicio}"** (por ejemplo "Deshacer serie 3 de Press de banca plano con barra"): el texto visible va primero. Mientras dura la ventana, esa misma acción se ofrece también como acción personalizada de TalkBack en la tarjeta del ejercicio, para no tener que recorrer toda la lista hasta el `Snackbar` (el sistema alarga el tiempo del `Snackbar` con TalkBack; si pasó la ventana, vale "Ya no se puede deshacer esta serie."). Al deshacer se anuncia Polite "Serie {k} deshecha". Al reemplazarse el `Snackbar` por el de la serie siguiente, la acción anterior desaparece.
 - **Fuente al 200 % a 320 dp:** estado y progreso se apilan (`FlowRow`); filas de series con varias líneas; el botón del pie queda fijo (no hay barra inferior en esta pantalla) y el contenido scrollea encima. Sin alturas fijas ni `maxLines`.
 - Contraste: `Training` es más oscuro que `Default`, así que `textSecondary` y lima lo cumplen (~5,5:1 y ~6,5:1, a mano); `textTertiary` no se usa fuera de tarjetas.
 
@@ -460,6 +486,8 @@ Cada serie registrada es una línea de texto: "Serie {k} · {peso} kg × {reps}"
 7. Atrás no finaliza ni pierde series; reabrir la app deja la sesión en curso.
 8. La pantalla deja una fila libre al pie de cada ejercicio y al final de la lista para 10d, sin elementos huérfanos.
 9. Con fuente 200 % a 320 dp, nada se corta ni se superpone; el botón del pie nunca queda tapado.
+10. Al guardar una serie se vuelve a Sesión con "Serie guardada" y "Deshacer" durante 10 s; un toque en "Deshacer" borra la serie de la lista y devuelve la precarga al valor anterior; con varias series seguidas solo se puede deshacer la última; fuera de la ventana dice "Ya no se puede deshacer esta serie." y no borra nada.
+11. El `Snackbar` no tapa el botón del pie ni queda bajo el teclado, y su acción mide >= 48 dp.
 
 ---
 
@@ -518,7 +546,7 @@ Es una **pantalla completa** y no una hoja: no hay un componente de hoja en el s
 - **Error de validación** (solo al tipear; los steppers no dejan salir de rango): peso fuera de 0 a 999,99 o con más de 2 decimales → `errorMessage` del campo "Ingresá un peso de 0 a 999,99 kg, con hasta 2 decimales."; repeticiones fuera de 1 a 100 o vacías → "Ingresá entre 1 y 100 repeticiones." "Guardar serie" queda deshabilitado mientras haya error y el mensaje lo explica.
 - **RIR:** visible solo si `pideRir`. Es **no bloqueante**: se puede guardar sin elegirlo (queda `null`, "sin RIR"). Bloquear al alumno en el gimnasio por un dato opcional es peor que perderlo.
 - **Sin conexión / pendiente de sincronizar:** no cambian esta pantalla; al guardar se escribe en Room y en la outbox en una sola transacción y se sigue, haya o no red.
-- **Guardando:** no hay spinner (la escritura local tarda < 100 ms, RNF-02); el botón ignora un segundo toque mientras la transacción corre, para no duplicar la serie.
+- **Guardando:** no hay spinner (la escritura local tarda < 100 ms, RNF-02); el botón ignora un segundo toque mientras la transacción corre, para no duplicar la serie. Al terminar vuelve a Sesión (6.7).
 - **Error al escribir en Room** (disco lleno, caso raro): `GlassErrorBanner` "No pudimos guardar la serie en tu celular. Probá de nuevo." Los valores no se pierden.
 - **Descartar:** la X o atrás con valores cambiados no pide confirmación (se perdieron unos toques, no un trabajo); vuelve sin guardar.
 
@@ -527,7 +555,8 @@ Es una **pantalla completa** y no una hoja: no hay un componente de hoja en el s
 - **"Registrar una serie lleva ≤ 3 toques."** Con valores precargados y un cambio, siempre. Si cambian peso **y** RIR a la vez, son 4: es el único caso fuera del criterio; el RIR de la serie anterior se precarga justamente para que casi nunca ocurra (ver 11).
 - Steppers: 1 toque = 1 paso; mantener presionado repite (a los 500 ms, unas 8 por segundo) con háptica en cada paso, como en el sistema. Peso: de a 2,5 kg.
 - Campo: al tomar el foco selecciona todo el valor; el botón del pie queda **sobre el teclado** (`imePadding`). `ImeAction.Next` pasa del peso a las repeticiones y `Done` cierra el teclado.
-- **"Guardar serie":** escribe en Room + outbox en la misma transacción con un UUID v4 generado en el dispositivo, **háptica de confirmación**, y abre el Cronómetro (o vuelve a Sesión si no hay descanso o era la última serie).
+- **"Guardar serie":** escribe en Room + outbox en la misma transacción con un UUID v4 generado en el dispositivo, **háptica de confirmación**, y **en 10b vuelve siempre a Sesión**, donde aparece el `Snackbar` "Serie guardada" con "Deshacer" (5.7). Desde la 10c abre el Cronómetro (o vuelve a Sesión si no hay descanso o era la última serie).
+- **Deshacer no suma toques:** es posterior y opcional (5.7). Registrar una serie sigue en ≤ 3 toques.
 - Sonido: ninguno.
 
 ### 6.8 Textos
@@ -542,11 +571,11 @@ Es una **pantalla completa** y no una hoja: no hay un componente de hoja en el s
 
 ### 6.9 Accesibilidad
 - **Orden de TalkBack:** título (heading) → cerrar → serie → objetivo → última vez → nota → peso (campo, stepper) → repeticiones (campo, stepper) → RIR (grupo) → "Guardar serie". Con peso vacío, el foco inicial va al campo de peso.
-- Campos: "Peso en kilos" y "Repeticiones", con el valor; errores con `error()`. Steppers: "Restar 2,5 kilos / Sumar 2,5 kilos", valor "60 kilos"; "Restar 1 repetición / Sumar 1 repetición", valor "9 repeticiones"; acciones `increment` y `decrement` expuestas.
-- RIR: cada chip "RIR 2, seleccionado, 3 de 6" (selección única).
+- Campos: "Peso en kilos" y "Repeticiones", con el valor; errores con `error()`. Steppers: "Restar 2,5 kilos / Sumar 2,5 kilos", valor "60 kilos"; "Restar 1 repetición / Sumar 1 repetición", valor "9 repeticiones"; acciones `increment` y `decrement` expuestas. El campo de peso se nombra con `contentDescription` "Peso en kilos" (la etiqueta visible "Peso (kg)" no se lee aparte) y el valor se sigue leyendo. **Desde vacío:** el stepper de repeticiones dice "Sin repeticiones" y su "+" carga el mínimo del rango (1 si el rango empieza en 1), con el "−" deshabilitado; el de peso dice "Sin peso", con el "−" deshabilitado y el "+" carga 2,5.
+- RIR: cada chip "RIR 2, seleccionado, 3 de 6" (selección única), con `collectionInfo` en el grupo (6 elementos) y `collectionItemInfo` en cada chip.
 - Botón: "Guardar serie {k} de {ejercicio}" cuando el nombre desambigua; deshabilitado explica el motivo con `stateDescription`.
-- Al guardar: anuncio Polite "Serie 3 guardada".
-- **Fuente al 200 % a 320 dp:** el contexto de arriba se apila y el contenido scrollea; cada bloque (etiqueta + campo + stepper) se apila; los seis chips de RIR pasan a dos filas (`FlowRow`: 6 x 48 + 5 x 8 = 328 dp no entra en 280 dp útiles); el botón del pie es fijo. El stepper `Box` (52 + valor + 52 dp) entra a 320 dp.
+- Al guardar la pantalla se cierra, así que el anuncio lo hace Sesión con el `Snackbar` "Serie guardada" (Polite, 5.9).
+- **Fuente al 200 % a 320 dp:** el contexto de arriba se apila y el contenido scrollea; cada bloque (etiqueta + campo + stepper) se apila; los seis chips de RIR pasan a dos filas (`FlowRow`: 6 x 48 + 5 x 8 = 328 dp no entra en 280 dp útiles); el botón del pie es fijo. El stepper `Box` (52 + valor + 52 dp) entra a 320 dp. **Nombre del ejercicio:** la barra superior admite dos renglones y a 200 % lo corta, así que con fuente >= 150 % el nombre completo se repite como `titleMedium`, sin `maxLines`, arriba de "Serie k de n" (la copia es `invisibleToUser`: TalkBack lo lee una sola vez, en el título). **Cifras largas:** el número del campo y el del stepper no crecen más que 1,3x ("142,5" y "999,99" entran en una línea) y, con fuente >= 150 %, el stepper de peso no lleva "kg": la etiqueta del campo ya lo dice.
 - Contraste: etiquetas `textSecondary` sobre `GlassCard Normal` (7,2:1); el borde del campo, del sistema.
 
 ### 6.10 Criterios de aceptación de UX
@@ -560,10 +589,12 @@ Es una **pantalla completa** y no una hoja: no hay un componente de hoja en el s
 
 ---
 
-## 7. Pantalla E — Cronómetro de descanso (visual y estados; el mecanismo es la 10c)
+## 7. Pantalla E — Cronómetro de descanso (parte 10c)
+
+**Entera en la 10c** (decisión del usuario): la pantalla, sus estados y el mecanismo (D-06) se construyen juntos. **En 10b no existe**: "Guardar serie" vuelve siempre a Sesión (6.7), y tampoco está la tarjeta de descanso de Sesión (5.4). Todo lo que sigue describe la 10c.
 
 ### 7.1 Objetivo
-Decirle al alumno cuánto le queda de descanso y qué viene después, sin que tenga que pensar. RF-01 paso 5. Cubre solo lo visual y los estados; cómo corre con la pantalla bloqueada y cómo avisa en segundo plano se define en la 10c (D-06).
+Decirle al alumno cuánto le queda de descanso y qué viene después, sin que tenga que pensar. RF-01 paso 5. Lo visual y los estados están acá; cómo corre con la pantalla bloqueada y cómo avisa en segundo plano se define en la 10c (D-06).
 
 ### 7.2 Usuario y contexto
 Entre series, con 60 a 180 s, de pie, mirando de reojo a un metro de distancia, con ruido. El número tiene que leerse sin acercarse.
@@ -618,7 +649,7 @@ Es una máquina de estados; la pantalla no usa red.
 - **Aviso al terminar (la 10c define el mecanismo):** vibración y sonido cortos. En pantalla: el cambio a "Terminado" y, con la app a la vista, háptica de confirmación.
 
 ### 7.7 Interacciones
-- **Se abre solo** al guardar una serie (no hay que tocar nada para que arranque, RF-01).
+- **Se abre solo** al guardar una serie (no hay que tocar nada para que arranque, RF-01). Con el cronómetro, "Deshacer" (5.7) se ofrece al volver a Sesión, no en esta pantalla: la 10c define si el `Snackbar` sobrevive al paso por el Cronómetro.
 - "+30 s": 1 toque. "Omitir descanso": 1 toque. "Registrar serie {k}": 1 toque; detiene el descanso y abre Registrar serie.
 - **Atrás del sistema:** vuelve a Sesión **sin detener** el descanso. Sesión muestra arriba una tarjeta chica "Descanso {mm:ss}" (1 toque la devuelve al Cronómetro). No se corta un descanso por un gesto accidental.
 - Cuenta atrás **fiel al reloj absoluto**, no a un contador en pantalla (lo garantiza la 10c).
@@ -693,16 +724,17 @@ Recién terminó. De pie o camino al vestuario, con un momento tranquilo. Quiere
 Reutilizados: `GlassScreen` (`Default`), `GlassTopBar`, `GlassCard`, `GlassPrimaryButton`, `GlassErrorBanner`. Nuevos: ninguno. Las cifras usan los estilos `NumeralLarge` y `NumeralMedium` del sistema (tabulares).
 
 ### 8.6 Estados
-- **Cargando:** no aplica; se calcula de Room.
+- **Cargando:** no aplica; se calcula de Room. Resumen se muestra con la sesión **ya finalizada** y se lee **por id** (el de la sesión que se acaba de finalizar), no buscando "la sesión en curso": esa ya no existe.
 - **Contenido:** los tres valores. Volumen = suma de `peso × repeticiones` de **todas** las series registradas en el celular (también las pendientes o rechazadas), redondeado al kg. Una serie con peso 0 no suma. Duración = `finalizadoEn - iniciadoEn`; "Menos de 1 min" si no llega al minuto.
 - **Sin series** (finalizó sin registrar): "0 kg", "0" y la duración. No es un error.
-- **Sincronización de este entrenamiento:** sincronizado → "Guardado y enviado."; pendiente → "Guardado en tu celular. Se envía cuando haya conexión." (con conexión: "Guardado en tu celular. Enviando…" hasta que sale); con series rechazadas → `GlassErrorBanner` "{n} series no se pudieron enviar. Tu coach no las va a ver." (0.6).
+- **Sincronización de este entrenamiento:** sincronizado → "Guardado y enviado."; pendiente → "Guardado en tu celular. Se envía cuando haya conexión." (con conexión: "Guardado en tu celular. Enviando…" hasta que sale); con series rechazadas → `GlassErrorBanner` "{n} series no se pudieron enviar. Tu coach no las va a ver." (0.6), **sin acciones** y con `{n}` = las series rechazadas de este entrenamiento (si un 4xx rechazó la sesión entera, todas sus series). Si además quedan series pendientes, la línea de pendiente va debajo del banner. Un envío que tarda hasta 11 s por la ventana de deshacer (5.7) se ve como "Guardado en tu celular. Enviando…", no como error.
 - **Sin conexión:** es lo esperado; se muestra el estado pendiente, sin banner de error.
 - **Vacío / error:** no aplican.
 
 ### 8.7 Interacciones
 - "Listo": 1 toque → Hoy, que ya sugiere el día siguiente. Atrás del sistema hace lo mismo.
-- Entrar a Resumen escribe `finalizadoEn` y la operación de finalizar en la outbox (una sola transacción) y libera la pantalla encendida.
+- **Finalizar** (desde Sesión o desde su diálogo) escribe `finalizadoEn` y la operación de finalizar en la outbox (una sola transacción, idempotente) **antes** de navegar: Resumen se abre con el id de esa sesión, ya finalizada, y libera la pantalla encendida. Si la app se cierra en Resumen, la sesión ya está finalizada y Hoy sugiere el día siguiente.
+- El banner de series rechazadas no tiene acciones: "Listo" es el único control.
 - Háptica de confirmación una vez al abrir. Sin sonido. Sin compartir ni exportar (fuera de alcance).
 - El resumen no se vuelve a ver después de salir (no hay historial en esta parte).
 
@@ -743,16 +775,16 @@ Reutilizados: `GlassScreen` (`Default`), `GlassTopBar`, `GlassCard`, `GlassPrima
 | `GlassNumericField`, `GlassStepper` | Registrar serie | Reutilizado |
 | `GlassSelectionChip` | Registrar serie (RIR) | Reutilizado |
 | `GlassNumeralDisplay`, `GlassProgressBar` | Cronómetro | Reutilizado |
-| `GlassErrorBanner` | Hoy, Resumen, Registrar serie | Reutilizado |
-| `GlassDialog` | Hoy (cierre de sesión, rechazos), Sesión (finalizar) | Reutilizado |
-| `Snackbar` (M3) | Hoy | Reutilizado |
+| `GlassErrorBanner` | Hoy y Resumen (series rechazadas, sin acciones), Registrar serie (error al escribir) | Reutilizado |
+| `GlassDialog` | Hoy (cierre de sesión), Sesión (finalizar). Ya no se usa para rechazos | Reutilizado |
+| `Snackbar` (M3) | Hoy (sin conexión al revisar), Sesión ("Serie guardada" con "Deshacer") | Reutilizado |
 | `ic_house`, `ic_dumbbell` | Barra inferior | Assets nuevos |
 
 ### 9.1 Textos que no se usan (regla 7)
 Ningún texto de esta spec usa "dieta", "tratamiento" ni "prescripción". Se usa "carga sugerida" y "Última vez".
 
 ### 9.2 Diálogos
-Todos con `GlassDialog`: el foco entra al título; la salida segura ("Cancelar", "Seguir entrenando", "Entendido") es un `GlassTextButton` `Accent` y recibe el foco inicial; al cerrarse, el foco vuelve al elemento que lo abrió.
+Todos con `GlassDialog`: el foco entra al título; la salida segura ("Cancelar", "Seguir entrenando") es un `GlassTextButton` `Accent` y recibe el foco inicial; al cerrarse, el foco vuelve al elemento que lo abrió.
 
 ---
 
@@ -762,10 +794,11 @@ Para `android-data-sync` y `android-ui` (la spec no escribe código):
 1. **Rutina del alumno en Room.** `GET /api/alumno/rutina` se guarda completa y se reemplaza entera con cada descarga exitosa (los ids cambian por versión, D-38). **Se descarga apenas se inicia sesión**, antes de llegar a Hoy, para cumplir "sin red desde el ícono".
 2. **Copia del día en la sesión.** Al empezar, la sesión guarda **su propia copia** del día (ejercicios, parámetros, ids de ejercicio de rutina). Así puede continuar aunque el coach publique una versión nueva o se borre la caché de rutina al cerrar sesión (0.7).
 3. **La outbox tiene dueño.** Cada fila lleva el `alumnoId` de quien la generó. **Solo se envían las filas del alumno con sesión activa**, nunca con el token de otra cuenta: el backend crearía la sesión a nombre de quien envía (D-44). Los conteos, el indicador y "Continuar" filtran por el mismo dueño.
-4. **Conteos:** series pendientes (`n`), si hay operaciones pendientes sin series, y rechazos definitivos sin revisar. El estado "revisado" de un rechazo se guarda en Room.
+4. **Conteos:** series pendientes (`n`, también las retenidas para deshacer), si hay operaciones pendientes sin series, y **series rechazadas** (las que están en error y, si se rechazó una sesión entera, todas sus series). **No hay estado "revisado"** ni columna para guardarlo: el rechazo definitivo es solo ese conteo y la marca por serie (0.6).
 5. **Día sugerido:** función pura de dominio (3.3).
 6. **Limpieza al cerrar sesión (cierra D-34):** se borran alumnos, rutinas (incluida la caché de rutina del coach, D-47), catálogo y demás cachés. **No se borran** las filas de la outbox, ni las series y la sesión en curso del alumno, ni la copia del día de esa sesión.
 7. **Cronómetro:** el instante absoluto de fin se persiste (10c).
+8. **Deshacer:** la serie nueva queda retenida en la cola 11 s (10 s de ventana y 1 s de margen) y `deshacerSerie` borra la serie y su fila en una sola transacción; si ya no se puede, devuelve un error tipado que la pantalla traduce a "Ya no se puede deshacer esta serie." (D-77, D-79).
 
 ---
 
@@ -775,10 +808,10 @@ Para `android-data-sync` y `android-ui` (la spec no escribe código):
 1. **Conteo de toques (0.2):** hoy "escribir el número no suma toques" y el ícono de la app suma uno. Si el criterio se verifica distinto (por ejemplo sin contar el ícono, o contando cada dígito), cambia la cuenta de 3.10 y 6.10.
 2. **"Registrar una serie lleva ≤ 3 toques": con peso y RIR cambiados a la vez son 4.** Se acepta como excepción porque el RIR se precarga. Si no se acepta, hay que precargar siempre el RIR (con el riesgo de guardar uno que el alumno no pensó) o sacar el RIR del caso.
 3. **RIR no bloqueante** aunque el coach lo pida. Es una decisión de diseño, no de producto: si el coach necesita el dato siempre, se vuelve obligatorio y el caso con RIR pasa a 3 toques.
-4. **Un registro no se puede corregir.** El backend no permite editar ni borrar series (D-44, "fuera de esta parte") y los valores precargados facilitan guardar uno equivocado. Propuesta para una parte aparte: "deshacer" de 10 s sobre la última serie (la outbox retrasa el envío esos 10 s) o editar/borrar en el backend.
-5. **Entrenamiento abandonado:** si el alumno finaliza horas después de su última serie, `finalizadoEn - iniciadoEn` da una duración absurda. Propuesta: si pasaron más de 3 h desde la última serie, "Finalizar" cierra la sesión en la hora de esa serie.
+4. **DECIDIDO (2026-10-24, D-77 y D-79): "Deshacer" una serie durante 10 s.** Ya no es propuesta ni se confirma. Al guardar, Sesión muestra el `Snackbar` "Serie guardada" con "Deshacer" 10 s, solo para la última serie; la cola retiene la fila 11 s y por eso una serie puede tardar hasta 11 s más en llegar al backend (interacción completa en 5.7, 5.8 y 5.9). Lo que **sigue sin existir** es corregir o borrar una serie después de esa ventana: el backend no permite editar ni borrar series (D-44, "fuera de esta parte") y los valores precargados facilitan guardar una equivocada. Queda para una parte aparte.
+5. **Entrenamiento abandonado:** si el alumno finaliza horas después de su última serie, `finalizadoEn - iniciadoEn` da una duración absurda. Propuesta (decidida en D-79): si pasaron más de 3 h desde la última serie, "Finalizar" cierra la sesión en la hora de esa serie.
 6. **Datos de otra persona en un celular compartido o vendido:** sin opción de descartar (decisión del usuario), los registros de una cuenta que no vuelve quedan en el celular. Para `security-reviewer`; una limpieza explícita desde el Login sería una parte aparte.
-7. **Mayúsculas en botones:** esta spec usa "Empezá", "Guardar serie" (como `rutinas.md`); `alumnos.md` y `strings.xml` usan minúscula en botones ("cerrar sesión"). Sigue abierta la pregunta 4 del sistema. Además "Continuar" (infinitivo, como se pidió) convive con "Empezá" (voseo), igual que "Guardar rutina" y "Armá la rutina" en `rutinas.md`.
+7. **DECIDIDO: mayúscula inicial en todos los botones** ("Empezá", "Guardar serie", "Seguir editando", "Descartar"), como Material 3 (sentence case). Los botones de `rutinas_*` en `strings.xml` ya se pasaron; los de `alumnos_*`, `auth_*` y la galería siguen en minúscula y se alinean aparte. "Continuar" (infinitivo, como se pidió) convive con "Empezá" (voseo), igual que "Guardar rutina" y "Armá la rutina" en `rutinas.md`.
 
 **Propuestas que cambian algo ya decidido o ya especificado**
 - `GlassBottomNav` oculta en Sesión, Registrar serie, Cronómetro y Resumen (la preentrega fija la barra en la app, pero no dice si en todas las pantallas).
@@ -787,9 +820,9 @@ Para `android-data-sync` y `android-ui` (la spec no escribe código):
 
 **Para `docs/decisiones.md`**
 - Cierre de **D-34** con la decisión del usuario (0.7 y 10.6): los pendientes y la sesión en curso se conservan para el mismo alumno; el resto se borra; sin opción de descartar; la outbox tiene dueño.
-- Decisiones de la spec 10.0: Registrar serie como pantalla completa; "Empezá" abre Registrar serie; el peso nunca arranca en 0; RIR no bloqueante; cierre de sesión siempre con confirmación (el login necesita red); unidad de conteo "serie"; rechazo definitivo con "Entendido" y sin reintento.
+- Decisiones de la spec 10.0: Registrar serie como pantalla completa; "Empezá" abre Registrar serie; el peso nunca arranca en 0; RIR no bloqueante; cierre de sesión siempre con confirmación (el login necesita red); unidad de conteo "serie"; rechazo definitivo solo como banner con el conteo por serie y marca por serie, sin "Ver detalle", "Entendido", reintento ni estado "revisado" (D-79); "Deshacer" 10 s sobre la última serie (D-77); en 10b "Guardar serie" vuelve siempre a Sesión.
 
-**Para `docs/ESTADO.md` al cerrar cada sub-parte:** 10a deja Hoy, Entrenar y `GlassBottomNav`; 10b, Sesión, Registrar serie y Resumen; 10c, Cronómetro con mecanismo, WorkManager y los avisos de cierre de sesión.
+**Para `docs/ESTADO.md` al cerrar cada sub-parte:** 10a deja Hoy, Entrenar y `GlassBottomNav`; 10b, Sesión, Registrar serie y Resumen, con "Deshacer", el rechazo como banner y marca por serie, y las variantes del cierre de sesión con conteos; 10c, el Cronómetro entero (pantalla y mecanismo), WorkManager y el aviso del Login.
 
 **Nutrición:** no hay pantallas de Nutrición en esta parte, así que el disclaimer permanente de RNF-28 no aplica acá.
 
@@ -803,9 +836,10 @@ Para `android-data-sync` y `android-ui` (la spec no escribe código):
 4. **Una sola mano, controles al alcance del pulgar:** la acción primaria de Hoy, Sesión, Registrar serie, Cronómetro y Resumen está en el pie; lo secundario y lo irreversible, arriba o al final del scroll.
 5. **Textos en español rioplatense con voseo; prohibido "dieta", "tratamiento" y "prescripción".**
 6. **Nada bloquea esperando la red:** Hoy, Entrenar, Sesión, Registrar serie, Cronómetro y Resumen se pintan y funcionan desde Room; el único estado de espera (rutina nunca descargada) tiene tope de 10 s y "Reintentar".
-7. **Todos los estados cubiertos:** sin rutina (D-40), sin conexión, cargando, sesión en curso al reabrir ("Continuar"), indicador de sincronización (sincronizado, pendiente, error) y rechazo definitivo.
+7. **Todos los estados cubiertos:** sin rutina (D-40), sin conexión, cargando, sesión en curso al reabrir ("Continuar"), indicador de sincronización (sincronizado, pendiente, error) y rechazo definitivo (banner con el conteo por serie y marca por serie, sin acciones).
 8. **Cierre de sesión:** siempre con confirmación; con pendientes dice cuántos son y que se envían cuando el mismo alumno vuelva a entrar; no hay opción de descartar; los registros no se mezclan con otra cuenta y el Login avisa de forma neutra.
 9. **Nada depende solo del color:** estados de tarjeta, cronómetro y sincronización llevan texto o ícono.
 10. **Fuente al 200 % a 320 dp:** nada se corta ni se superpone; sin alturas fijas; el número del cronómetro se limita a 1,3x.
 11. **TalkBack:** cada pantalla tiene su orden de lectura y sus `contentDescription` definidos; el cronómetro no anuncia cada segundo.
 12. **Sin código muerto:** en 10a no hay botón de empezar; el lugar de 10d en Sesión queda libre, sin stubs.
+13. **Deshacer:** la última serie guardada se puede deshacer con 1 toque durante 10 s; no suma toques a "Registrar serie ≤ 3"; fuera de la ventana avisa y no borra nada.

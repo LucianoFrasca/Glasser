@@ -1,6 +1,5 @@
 package com.glasser.android.testutil
 
-import com.glasser.android.core.sync.ConteoPorEstado
 import com.glasser.android.core.sync.ConteoPorTipoYEstado
 import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.core.sync.OutboxDao
@@ -55,13 +54,6 @@ class FakeOutboxDao : OutboxDao {
 
     override suspend fun marcarError(seq: Long, motivo: String) {
         actualizar(seq) { it.copy(intentos = it.intentos + 1, ultimoError = motivo, estado = EstadoOutbox.ERROR) }
-    }
-
-    override fun observarConteo(alumnoId: String): Flow<List<ConteoPorEstado>> = tabla.map { filas ->
-        filas.filter { it.alumnoId == alumnoId }
-            .groupingBy { it.estado }
-            .eachCount()
-            .map { (estado, cantidad) -> ConteoPorEstado(estado, cantidad) }
     }
 
     override fun observarConteoPorTipo(alumnoId: String): Flow<List<ConteoPorTipoYEstado>> = tabla.map { filas ->

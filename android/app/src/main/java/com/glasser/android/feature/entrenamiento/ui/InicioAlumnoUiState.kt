@@ -1,8 +1,9 @@
 package com.glasser.android.feature.entrenamiento.ui
 
-import com.glasser.android.feature.auth.domain.RegistrosSinSincronizar
+import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
 import com.glasser.android.feature.rutinas.domain.DiaDeRutina
 import com.glasser.android.feature.rutinas.domain.Rutina
+import java.time.LocalTime
 
 /** Qué muestran Hoy y Entrenar de la rutina del alumno (docs/diseno/entrenamiento.md 3.6 y 4.6). */
 sealed interface EstadoRutinaAlumno {
@@ -17,14 +18,11 @@ sealed interface EstadoRutinaAlumno {
     /** Room ya respondió que no hay rutina y todavía no terminó el primer intento de descargarla. */
     data object Cargando : EstadoRutinaAlumno
 
-    /** Hay una rutina en Room. Se pinta al instante y se refresca en silencio. */
-    data class ConRutina(val rutina: Rutina) : EstadoRutinaAlumno {
-
-        /**
-         * Posición del día que toca. Todavía no hay historial de entrenamientos (parte 10b), y la
-         * regla de la spec sin historial es empezar por el Día 1.
-         */
-        val posicionDiaSugerido: Int = 0
+    /**
+     * Hay una rutina en Room. Se pinta al instante y se refresca en silencio. [posicionDiaSugerido] es la
+     * posición del día que toca (desde 0): sin historial, el Día 1.
+     */
+    data class ConRutina(val rutina: Rutina, val posicionDiaSugerido: Int = 0) : EstadoRutinaAlumno {
 
         val diaSugerido: DiaDeRutina get() = rutina.dias[posicionDiaSugerido]
     }
@@ -40,25 +38,78 @@ sealed interface EstadoRutinaAlumno {
 }
 
 /**
+ * La sesión de entrenamiento en curso, tal como la muestran Hoy y Entrenar (spec 3.4 y 4.6). Manda la
+ * copia del día que guardó la sesión: [versionRutina] puede ser distinta de la vigente.
+ *
+ * @property posicionDelDia posición del día en esa versión, desde 0.
+ * @property seriesHechas series registradas en la sesión, también las pendientes o rechazadas.
+ * @property seriesTotales series planificadas en la copia del día.
+ * @property horaDeInicio hora local de inicio, para "Empezaste a las 18:32".
+ */
+data class EntrenamientoEnCurso(
+    val id: String,
+    val versionRutina: Int,
+    val posicionDelDia: Int,
+    val nombreDelDia: String,
+    val seriesHechas: Int,
+    val seriesTotales: Int,
+    val horaDeInicio: LocalTime,
+)
+
+/**
  * Estado compartido por Hoy y Entrenar.
  *
  * @property nombre nombre de pila del alumno, `null` mientras no llega la sesión.
  * @property sinConexion el último intento de sincronizar falló por falta de red.
  * @property revisando hay una nueva descarga en curso pedida por el alumno ("Volver a revisar",
  * "Reintentar"): el botón pasa a mostrar un spinner y no se puede tocar, sin cambiar lo que se ve.
- * @property registros lo que el alumno guardó y todavía no llegó al servidor.
+ * @property envio lo que el alumno guardó y todavía no llegó al servidor, por serie, y las series que el
+ * servidor rechazó. Cuenta todo, también lo que la cola retiene para deshacer: es lo que usa el diálogo de
+ * cierre de sesión. La fila de Hoy usa [indicadorDeEnvio].
+ * @property pendienteVisible ya pasó el retraso para mostrar la fila de "sin enviar" (spec 0.5).
  * @property confirmandoCierre el diálogo de "¿Cerrar sesión?" está abierto.
  * @property cierreSinConexion el celular no tenía conexión cuando se abrió el diálogo (D-64): decide el
  * párrafo "Estás sin conexión...". No sale de [sinConexion], que puede estar vencido.
  * @property cerrandoSesion el cierre ya se pidió; evita pedirlo dos veces.
+ * @property entrenamiento la sesión en curso, si hay una. Hoy ofrece "Continuar" y Entrenar deshabilita
+ * los "Empezá" de los demás días.
+ * @property empezando se está creando una sesión: los "Empezá" no se pueden volver a tocar.
  */
 data class InicioAlumnoUiState(
     val nombre: String? = null,
     val rutina: EstadoRutinaAlumno = EstadoRutinaAlumno.Inicializando,
     val sinConexion: Boolean = false,
     val revisando: Boolean = false,
-    val registros: RegistrosSinSincronizar = RegistrosSinSincronizar.NINGUNO,
+    val envio: EstadoDeEnvio = EstadoDeEnvio.TODO_ENVIADO,
+    val pendienteVisible: Boolean = false,
     val confirmandoCierre: Boolean = false,
     val cierreSinConexion: Boolean = false,
     val cerrandoSesion: Boolean = false,
-)
+    val entrenamiento: EntrenamientoEnCurso? = null,
+    val empezando: Boolean = false,
+) {
+
+    /**
+     * Lo que muestra la fila de sincronización de Hoy: [envio] sin lo pendiente mientras no pasó el retraso
+     * para que con señal no parpadee. Las series rechazadas se ven siempre.
+     */
+    val indicadorDeEnvio: EstadoDeEnvio
+        get() = if (pendienteVisible) {
+            envio
+        } else {
+            envio.copy(seriesSinEnviar = 0, hayOtrasOperacionesSinEnviar = false)
+        }
+
+    /**
+     * Posición del día de la rutina vigente que se marca "En curso" (spec 4.6): solo si la sesión es de la
+     * misma versión de la rutina y el día existe. Si la versión difiere, ningún día se marca.
+     */
+    val posicionDelDiaEnCurso: Int?
+        get() {
+            val conRutina = rutina as? EstadoRutinaAlumno.ConRutina ?: return null
+            val enCurso = entrenamiento ?: return null
+            return enCurso.posicionDelDia.takeIf {
+                enCurso.versionRutina == conRutina.rutina.version && it in conRutina.rutina.dias.indices
+            }
+        }
+}

@@ -11,7 +11,6 @@ import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.feature.alumnos.data.toEntity
 import com.glasser.android.feature.auth.domain.ErrorDeSesion
-import com.glasser.android.feature.auth.domain.RegistrosSinSincronizar
 import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.domain.Sesion
 import com.glasser.android.feature.rutinas.data.toEntidades
@@ -24,7 +23,6 @@ import com.glasser.android.testutil.FakeProgramadorSync
 import com.glasser.android.testutil.FakeRutinaDao
 import com.glasser.android.testutil.ID_ALUMNO
 import com.glasser.android.testutil.ID_COACH
-import com.glasser.android.testutil.ID_OTRO_ALUMNO
 import com.glasser.android.testutil.ID_OTRO_USUARIO
 import com.glasser.android.testutil.ID_USUARIO
 import com.glasser.android.testutil.TransaccionDirecta
@@ -87,7 +85,6 @@ class SesionRepositoryImplTest {
             clienteAutenticado = OkHttpClient(),
             datosLocales = datosLocales,
             limpieza = LimpiezaAlCerrarSesion(sesionLocal, TransaccionDirecta(), datosLocales, programador, scope),
-            outboxDao = outboxDao,
             programador = programador,
         )
     }
@@ -459,36 +456,5 @@ class SesionRepositoryImplTest {
 
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
             real.updateData(transform).also { despuesDeEscribir() }
-    }
-
-    @Test
-    fun `registrosSinSincronizar cuenta pendientes y con error del alumno de la sesion`() = runTest(dispatcher) {
-        sesionLocal.guardar(sesionGuardada(usuario = usuarioAlumno))
-        encolar()
-        encolar(alumnoId = ID_OTRO_ALUMNO)
-
-        repositorio.registrosSinSincronizar().test {
-            assertEquals(RegistrosSinSincronizar(pendientes = 1, conError = 0), awaitItem())
-
-            val segunda = encolar()
-            assertEquals(RegistrosSinSincronizar(pendientes = 2, conError = 0), awaitItem())
-
-            outboxDao.marcarError(segunda.seq, "HTTP 400 VALIDACION")
-            assertEquals(RegistrosSinSincronizar(pendientes = 1, conError = 1), awaitItem())
-
-            // Al cerrar sesión ya no hay alumno: no se informan los registros de nadie.
-            sesionLocal.borrar()
-            assertEquals(RegistrosSinSincronizar.NINGUNO, awaitItem())
-        }
-    }
-
-    @Test
-    fun `registrosSinSincronizar con sesion de coach no informa nada`() = runTest(dispatcher) {
-        sesionLocal.guardar(sesionGuardada())
-        encolar()
-
-        repositorio.registrosSinSincronizar().test {
-            assertEquals(RegistrosSinSincronizar.NINGUNO, awaitItem())
-        }
     }
 }

@@ -244,6 +244,36 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Fuera de alcance, documentado: la purga por antigüedad (90 días) de las sesiones locales queda para la parte 13;
   el texto de D-76 ahora dice que lo conservado no tiene un límite de tiempo garantizado.
 
+**D-81 — Pantallas del entrenamiento del alumno: lectura del resumen, deshacer, versión y envío (parte 10b, PR 2)**
+- Estado: CERRADA (2026-10-27). Decisiones del usuario: dos PRs (datos y UI), deshacer de 10 s, conteos del diálogo
+  de cierre de sesión en 10b y rechazo definitivo sin acciones; el resto sale del diagnóstico del PR 2.
+- `EntrenamientoRepository.observarSesion(entrenamientoId)`: Resumen necesitaba leer la sesión ya finalizada y
+  `observarEnCurso()` emite `null` al finalizar. Filtra por el `alumnoId` de la sesión (`EntrenamientoDao.observarPorId`)
+  y da `null` si la sesión es de otra cuenta. Sin migración.
+- Deshacer (precisa D-77): al guardar, Sesión muestra un `Snackbar` "Serie guardada" con "Deshacer" durante
+  `VENTANA_DESHACER` (10 s). Solo se deshace la última serie: cada guardado reemplaza el Snackbar, porque deshacer
+  una anterior desordenaría los números de serie. La misma acción está en la tarjeta del ejercicio como acción
+  personalizada de TalkBack. Pasada la ventana, el repositorio responde `NoSePuedeDeshacer` y se avisa "Ya no se
+  puede deshacer esta serie.".
+- La marca " · Sin enviar" aparece 5 s después de que la serie sale de la retención para deshacer, no 5 s después de
+  guardarla: si no, con señal toda serie la mostraría durante la ventana. Se calcula con una función pura
+  (`MarcaDeEnvio`) y un reloj inyectable.
+- "Empezá" crea la sesión y abre Sesión con Registrar serie del primer ejercicio encima, así que atrás vuelve a
+  Sesión. Atrás desde Sesión vuelve a Hoy sin finalizar. Finalizar lleva a Resumen sacando Sesión de la pila, y
+  reabrir la app no vuelve al Resumen.
+- Versión de la rutina con una sesión en curso: Hoy muestra siempre la sesión (manda la copia del día). Entrenar
+  marca "En curso" el día de la misma posición solo si `versionRutina` coincide con la vigente; si no, ningún día se
+  marca y todos los "Empezá" quedan deshabilitados con el aviso de la spec (§4.6).
+- Estado de envío en Hoy y en el diálogo de cierre de sesión: sale de `observarEstadoDeEnvio()` (D-79), que cuenta
+  series aparte de las otras operaciones. Se eliminan `SesionRepository.registrosSinSincronizar()`,
+  `RegistrosSinSincronizar` y `OutboxDao.observarConteo`, que quedaron sin uso.
+- Rechazo definitivo (precisa la spec §0.6): solo `GlassErrorBanner` con el conteo por serie (Hoy y Resumen) y la marca
+  " · No se pudo enviar" por serie en Sesión. Sin "Ver detalle", reintentar ni descartar, así que el banner de Hoy no se
+  cierra hasta que exista una acción para descartar.
+- Pendientes: con el cronómetro de la 10c, "Guardar serie" ya no vuelve a Sesión y el Snackbar de deshacer queda sin
+  lugar (spec §7.7); si se rechaza solo el "finalizar", las series llegaron y no hay banner; los pendientes dicen
+  "registros" y los rechazados "series".
+
 **D-74 — Cifrado de la columna `payload` de la cola de salida (parte 10b)**
 - Estado: CERRADA (2026-10-23). Decisión del usuario: cifrarla al empezar la 10b, como pidió la revisión de seguridad
   de la 10a.

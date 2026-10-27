@@ -40,10 +40,6 @@ interface OutboxDao {
     @Query("UPDATE outbox SET intentos = intentos + 1, ultimoError = :motivo, estado = 'ERROR' WHERE seq = :seq")
     suspend fun marcarError(seq: Long, motivo: String)
 
-    /** Filas del alumno [alumnoId] por estado. Emite de nuevo ante cualquier cambio de la tabla. */
-    @Query("SELECT estado, COUNT(*) AS cantidad FROM outbox WHERE alumnoId = :alumnoId GROUP BY estado")
-    fun observarConteo(alumnoId: String): Flow<List<ConteoPorEstado>>
-
     /**
      * Filas del alumno [alumnoId] por tipo de operación y estado, para contar series aparte de las
      * operaciones de la sesión y del consentimiento. Emite de nuevo ante cualquier cambio de la tabla.
@@ -84,12 +80,6 @@ interface OutboxDao {
     @Query("UPDATE outbox SET elegibleDesde = NULL WHERE seq = :seq")
     suspend fun liberarRetencion(seq: Long): Int
 }
-
-/** Resultado de [OutboxDao.observarConteo]. No es una tabla. */
-data class ConteoPorEstado(
-    val estado: String,
-    val cantidad: Int,
-)
 
 /** Resultado de [OutboxDao.observarConteoPorTipo]. No es una tabla. */
 data class ConteoPorTipoYEstado(
