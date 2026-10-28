@@ -14,7 +14,9 @@ import com.glasser.android.feature.auth.domain.ErrorDeSesion
 import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.domain.Sesion
 import com.glasser.android.feature.rutinas.data.toEntidades
+import com.glasser.android.testutil.FakeAlarmaDeDescanso
 import com.glasser.android.testutil.FakeAlumnoDao
+import com.glasser.android.testutil.FakeDescansoDao
 import com.glasser.android.testutil.FakeAuthApi
 import com.glasser.android.testutil.FakeMeApi
 import com.glasser.android.testutil.FakeEntrenamientoDao
@@ -76,15 +78,19 @@ class SesionRepositoryImplTest {
     private val repositorio by lazy { crearRepositorio(sesionLocal) }
 
     private fun crearRepositorio(sesionLocal: SessionDataStore): SesionRepositoryImpl {
-        val datosLocales =
-            DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao, FakeEntrenamientoDao(outboxDao))
+        val entrenamientoDao = FakeEntrenamientoDao(outboxDao)
+        val datosLocales = DatosLocalesDeUsuarioRoom(
+            TransaccionDirecta(), alumnoDao, rutinaDao, entrenamientoDao, FakeDescansoDao(entrenamientoDao),
+        )
         return SesionRepositoryImpl(
             authApi = authApi,
             meApi = meApi,
             sesionLocal = sesionLocal,
             clienteAutenticado = OkHttpClient(),
             datosLocales = datosLocales,
-            limpieza = LimpiezaAlCerrarSesion(sesionLocal, TransaccionDirecta(), datosLocales, programador, scope),
+            limpieza = LimpiezaAlCerrarSesion(
+                sesionLocal, TransaccionDirecta(), datosLocales, programador, FakeAlarmaDeDescanso(), scope,
+            ),
             programador = programador,
         )
     }

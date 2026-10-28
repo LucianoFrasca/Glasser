@@ -6,9 +6,11 @@ import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalEntity
 import com.glasser.android.feature.alumnos.data.toEntity
 import com.glasser.android.feature.rutinas.data.toEntidades
+import com.glasser.android.testutil.FakeAlarmaDeDescanso
 import com.glasser.android.testutil.FakeAlumnoDao
 import com.glasser.android.testutil.FakeAuthApi
 import com.glasser.android.testutil.FakeConsentimientoLocalDao
+import com.glasser.android.testutil.FakeDescansoDao
 import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
@@ -57,14 +59,17 @@ class LimpiezaAlCerrarSesionTest {
     private val outboxDao = FakeOutboxDao()
     private val consentimientoLocalDao = FakeConsentimientoLocalDao()
     private val programador = FakeProgramadorSync()
+    private val alarma = FakeAlarmaDeDescanso()
+    private val entrenamientoDao = FakeEntrenamientoDao(outboxDao)
     private val limpieza by lazy {
         LimpiezaAlCerrarSesion(
             sesionLocal = sesionLocal,
             transaccion = TransaccionDirecta(),
             datosLocales = DatosLocalesDeUsuarioRoom(
-                TransaccionDirecta(), alumnoDao, rutinaDao, FakeEntrenamientoDao(outboxDao),
+                TransaccionDirecta(), alumnoDao, rutinaDao, entrenamientoDao, FakeDescansoDao(entrenamientoDao),
             ),
             programador = programador,
+            alarmaDeDescanso = alarma,
             alcance = scope,
         )
     }
@@ -111,6 +116,7 @@ class LimpiezaAlCerrarSesionTest {
 
             assertNull(sesionLocal.leer())
             assertEquals(listOf(FakeProgramadorSync.CANCELAR), programador.llamadas)
+            assertEquals(listOf(FakeAlarmaDeDescanso.CANCELAR), alarma.llamadas)
             assertFalse(hayDatosDeUsuario())
             assertConservaColaYConsentimiento()
         }
@@ -136,6 +142,7 @@ class LimpiezaAlCerrarSesionTest {
 
         assertEquals("r2", sesionLocal.leer()?.refreshToken)
         assertTrue(programador.llamadas.isEmpty())
+        assertTrue(alarma.llamadas.isEmpty())
         assertTrue(hayDatosDeUsuario())
     }
 
@@ -148,5 +155,7 @@ class LimpiezaAlCerrarSesionTest {
         limpieza.borrarDatosSiNoHaySesion()
 
         assertTrue(hayDatosDeUsuario())
+        // Tampoco le cancela el descanso.
+        assertTrue(alarma.llamadas.isEmpty())
     }
 }

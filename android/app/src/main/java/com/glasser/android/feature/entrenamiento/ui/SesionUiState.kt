@@ -18,6 +18,7 @@ sealed interface SesionUiState {
      * @property seriesQueFaltan series planificadas que todavía no se hicieron.
      * @property hayAlgunaSerie ya se registró al menos una serie (cambia el cuerpo del diálogo de finalizar).
      * @property deshacer la última serie guardada, mientras se puede deshacer desde esta pantalla.
+     * @property descanso el descanso corriendo, para la tarjeta que vuelve al Cronómetro; `null` si no hay.
      * @property confirmandoFinalizar el diálogo "¿Finalizar el entrenamiento?" está abierto.
      * @property finalizando ya se pidió finalizar; evita pedirlo dos veces.
      */
@@ -32,6 +33,7 @@ sealed interface SesionUiState {
         val deshacer: DeshacerDisponible?,
         val confirmandoFinalizar: Boolean,
         val finalizando: Boolean,
+        val descanso: DescansoEnSesion? = null,
     ) : SesionUiState
 }
 

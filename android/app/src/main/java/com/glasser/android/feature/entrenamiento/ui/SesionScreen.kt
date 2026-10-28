@@ -79,14 +79,16 @@ import kotlinx.coroutines.launch
 
 /**
  * Pantalla Sesión del alumno: los ejercicios del día con lo que se hizo y lo que falta, y "Registrar serie"
- * al pie. [onRegistrarSerie] abre Registrar serie del ejercicio indicado; [onVolver] sale sin finalizar;
- * [onFinalizada] sale cuando la sesión terminó y [onVolverAHoy] es la salida del estado de error.
+ * al pie. [onRegistrarSerie] abre Registrar serie del ejercicio indicado; [onAbrirCronometro] vuelve al
+ * cronómetro desde la tarjeta de descanso; [onVolver] sale sin finalizar; [onFinalizada] sale cuando la sesión
+ * terminó y [onVolverAHoy] es la salida del estado de error.
  */
 @Composable
 fun SesionScreen(
     onVolver: () -> Unit,
     onVolverAHoy: () -> Unit,
     onRegistrarSerie: (ejercicioRutinaId: String) -> Unit,
+    onAbrirCronometro: () -> Unit,
     onFinalizada: () -> Unit,
     viewModel: SesionViewModel,
 ) {
@@ -120,6 +122,7 @@ fun SesionScreen(
         onVolver = onVolver,
         onVolverAHoy = onVolverAHoy,
         onRegistrarSerie = onRegistrarSerie,
+        onAbrirCronometro = onAbrirCronometro,
         onDeshacer = viewModel::onDeshacer,
         onDeshacerDescartado = viewModel::onDeshacerDescartado,
         onFinalizar = viewModel::onFinalizar,
@@ -135,6 +138,7 @@ fun SesionContent(
     onVolver: () -> Unit,
     onVolverAHoy: () -> Unit,
     onRegistrarSerie: (ejercicioRutinaId: String) -> Unit,
+    onAbrirCronometro: () -> Unit,
     onDeshacer: () -> Unit,
     onDeshacerDescartado: (serieId: String) -> Unit,
     onFinalizar: () -> Unit,
@@ -182,13 +186,17 @@ fun SesionContent(
         when (state) {
             SesionUiState.Cargando -> CargandoConTexto(texto = stringResource(R.string.entrenamiento_sesion_cargando))
             SesionUiState.NoDisponible -> ErrorAlAbrirEntrenamiento(onVolverAHoy)
-            is SesionUiState.Contenido -> ListaDeEjercicios(
-                contenido = state,
-                modifier = Modifier.weight(1f),
-                onRegistrarSerie = onRegistrarSerie,
-                onDeshacer = onDeshacer,
-                onFinalizar = onFinalizar,
-            )
+            is SesionUiState.Contenido -> {
+                // Fija sobre la lista: no se va con el scroll ni la mueve al cambiar de estado (spec 5.4).
+                state.descanso?.let { TarjetaDeDescanso(it, onClick = onAbrirCronometro) }
+                ListaDeEjercicios(
+                    contenido = state,
+                    modifier = Modifier.weight(1f),
+                    onRegistrarSerie = onRegistrarSerie,
+                    onDeshacer = onDeshacer,
+                    onFinalizar = onFinalizar,
+                )
+            }
         }
     }
 
@@ -206,7 +214,8 @@ fun SesionContent(
  * El `Snackbar` "Serie guardada" con "Deshacer" (spec 5.7): dura la ventana de [SnackbarDuration.Long] (10 s,
  * que el sistema alarga con TalkBack) y cada serie guardada reemplaza al anterior. Si se cierra solo o la
  * pantalla se va, esa serie ya no se ofrece. La acción llama a [onDeshacer]; si ya no se puede, el
- * ViewModel avisa.
+ * ViewModel avisa. Solo se ofrece cuando se llega desde Registrar serie sin cronómetro: con cronómetro
+ * lo ofrece el propio Cronómetro durante la ventana real y Sesión no lo vuelve a ofrecer (D-86).
  */
 @Composable
 private fun AvisoDeSerieGuardada(
@@ -242,19 +251,38 @@ private fun AvisoDeSerieGuardada(
 /** Un `Snackbar` de M3 cuya acción (≥ 48 dp) puede tener un nombre accesible más completo que su texto. */
 @Composable
 private fun AvisoConAccion(data: SnackbarData, descripcionDeLaAccion: String?) {
-    val etiqueta = data.visuals.actionLabel
+    AvisoDeSerie(
+        mensaje = data.visuals.message,
+        accion = data.visuals.actionLabel,
+        descripcionDeLaAccion = descripcionDeLaAccion,
+        onAccion = { data.performAction() },
+    )
+}
+
+/**
+ * El aviso de una serie (Sesión y Cronómetro): [mensaje] y, si hay [accion], un botón de ≥ 48 dp cuyo nombre
+ * accesible puede ser más completo que su texto ([descripcionDeLaAccion]).
+ */
+@Composable
+internal fun AvisoDeSerie(
+    mensaje: String,
+    accion: String?,
+    descripcionDeLaAccion: String?,
+    onAccion: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Snackbar(
-        modifier = Modifier.padding(GlassSpacing.m),
-        action = etiqueta?.let { texto ->
+        modifier = modifier.padding(GlassSpacing.m),
+        action = accion?.let { texto ->
             @Composable {
                 TextButton(
-                    onClick = { data.performAction() },
+                    onClick = onAccion,
                     modifier = Modifier.semantics { descripcionDeLaAccion?.let { contentDescription = it } },
                     colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor),
                 ) { Text(text = texto) }
             }
         },
-    ) { Text(text = data.visuals.message) }
+    ) { Text(text = mensaje) }
 }
 
 @Composable
@@ -360,6 +388,60 @@ private fun ListaDeEjercicios(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Tarjeta chica "Descanso mm:ss" (spec 5.4 y 7.7), fija sobre la lista mientras exista el descanso: un toque
+ * vuelve al Cronómetro. Al llegar a 00:00 no desaparece: pasa a "Listo, seguí con la serie k" y se queda hasta
+ * que se registre esa serie o se omita el descanso. TalkBack no lee cada segundo: la tarjeta se lee al enfocarla,
+ * sin región viva, con el tiempo en decenas de segundos y el valor exacto en una acción.
+ */
+@Composable
+private fun TarjetaDeDescanso(descanso: DescansoEnSesion, onClick: () -> Unit) {
+    val colors = GlasserTheme.colors
+    val resources = rememberResources()
+    val descripcion = if (descanso.terminado) {
+        stringResource(R.string.entrenamiento_sesion_descanso_terminado_cd, descanso.siguienteNumero)
+    } else {
+        resources.descripcionDelRestante(
+            segundos = descanso.restanteSegundos,
+            aproximada = R.string.entrenamiento_sesion_descanso_cd,
+            poco = R.string.entrenamiento_sesion_descanso_poco_cd,
+            exacta = R.string.entrenamiento_sesion_descanso_cd,
+        )
+    }
+    val accionDeTiempoExacto = rememberAccionDeTiempoExacto(descanso.restanteSegundos)
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = GlassSpacing.s)
+            .semantics {
+                contentDescription = descripcion
+                if (!descanso.terminado) customActions = listOf(accionDeTiempoExacto)
+            },
+        variant = GlassCardVariant.Small,
+        onClick = onClick,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (descanso.terminado) {
+                    stringResource(R.string.entrenamiento_cronometro_estado_terminado, descanso.siguienteNumero)
+                } else {
+                    stringResource(R.string.entrenamiento_sesion_descanso_titulo)
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = formatearCronometro(descanso.restanteSegundos),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(GlassSpacing.s))
+            GlassIcon(icon = R.drawable.ic_chevron_right, tint = colors.textSecondary, size = 20.dp)
         }
     }
 }
@@ -730,6 +812,7 @@ private fun SesionContenidoPreview() {
             onVolver = {},
             onVolverAHoy = {},
             onRegistrarSerie = {},
+            onAbrirCronometro = {},
             onDeshacer = {},
             onDeshacerDescartado = {},
             onFinalizar = {},
@@ -749,6 +832,7 @@ private fun SesionFuenteGrandePreview() {
             onVolver = {},
             onVolverAHoy = {},
             onRegistrarSerie = {},
+            onAbrirCronometro = {},
             onDeshacer = {},
             onDeshacerDescartado = {},
             onFinalizar = {},
@@ -768,6 +852,7 @@ private fun SesionNoDisponiblePreview() {
             onVolver = {},
             onVolverAHoy = {},
             onRegistrarSerie = {},
+            onAbrirCronometro = {},
             onDeshacer = {},
             onDeshacerDescartado = {},
             onFinalizar = {},

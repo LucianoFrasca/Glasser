@@ -5,6 +5,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lo trae WorkManager, pero la app también consulta la red activa (Conectividad, D-64). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!--
+        Cronometro de descanso (D-82): la notificacion de fin y la alarma exacta que la dispara.
+        SCHEDULE_EXACT_ALARM y no USE_EXACT_ALARM (reservado a alarmas y calendarios): si el usuario no
+        lo concede, la alarma es inexacta (D-84). Sin foreground service ni sus permisos.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!--
         allowBackup en false: la app guarda la sesion y va a guardar datos de salud del
@@ -33,6 +40,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Fin del descanso (D-84). No exportado: solo lo dispara el PendingIntent de la propia app. -->
+        <receiver
+            android:name=".feature.entrenamiento.data.DescansoTerminadoReceiver"
+            android:exported="false" />
 
         <!--
             WorkManager se inicializa a demanda desde GlasserApplication (Configuration.Provider),

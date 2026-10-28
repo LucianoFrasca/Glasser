@@ -3,6 +3,7 @@ package com.glasser.android.feature.entrenamiento.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.glasser.android.feature.entrenamiento.domain.DescansoRepository
 import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
 import com.glasser.android.feature.entrenamiento.domain.LimitesEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.valoresIniciales
@@ -25,13 +26,15 @@ import kotlinx.coroutines.launch
  * la cola de salida, sin red (spec §6). Los valores arrancan precargados con [valoresIniciales], que se
  * calculan una sola vez al abrir: lo que el alumno cambia después no se pisa. El peso nunca arranca en 0.
  *
- * Es el dueño del registro. Avisa por [serieGuardada] con el id de la serie y la pantalla se cierra; la
- * Sesión es la dueña de "Deshacer" y se entera por su propio ViewModel.
+ * Es el dueño del registro. Al guardar abre el descanso de la serie ([DescansoRepository.iniciar]) y avisa por
+ * [serieGuardada] con el id de la serie y si hay cronómetro; la pantalla se cierra. Sin cronómetro la Sesión es
+ * la dueña de "Deshacer" y se entera por su propio ViewModel; con cronómetro lo ofrece el Cronómetro (D-86).
  */
 @HiltViewModel
 class RegistrarSerieViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repositorio: EntrenamientoRepository,
+    private val descansos: DescansoRepository,
 ) : ViewModel() {
 
     // Los argumentos de la ruta se leen por su nombre: `toRoute` necesita un Bundle y no corre en tests de JVM.
@@ -41,10 +44,10 @@ class RegistrarSerieViewModel @Inject constructor(
     private val _uiState = MutableStateFlow<RegistrarSerieUiState>(RegistrarSerieUiState.Cargando)
     val uiState: StateFlow<RegistrarSerieUiState> = _uiState.asStateFlow()
 
-    private val _serieGuardada = Channel<String>(Channel.BUFFERED)
+    private val _serieGuardada = Channel<SerieGuardada>(Channel.BUFFERED)
 
-    /** El id de la serie guardada, una sola vez por cada guardado exitoso. */
-    val serieGuardada: Flow<String> = _serieGuardada.receiveAsFlow()
+    /** La serie guardada, una sola vez por cada guardado exitoso. */
+    val serieGuardada: Flow<SerieGuardada> = _serieGuardada.receiveAsFlow()
 
     init {
         viewModelScope.launch { cargar() }
@@ -74,7 +77,11 @@ class RegistrarSerieViewModel @Inject constructor(
         viewModelScope.launch {
             repositorio.registrarSerie(entrenamientoId, serie).fold(
                 // Se queda en "guardando": la pantalla se cierra y no hay nada más que tocar.
-                onSuccess = { serieId -> _serieGuardada.send(serieId) },
+                onSuccess = { serieId ->
+                    // Si el descanso no se pudo abrir, la serie igual quedó guardada: se sigue sin cronómetro.
+                    val descanso = descansos.iniciar(serieId).getOrNull()
+                    _serieGuardada.send(SerieGuardada(serieId, conDescanso = descanso != null))
+                },
                 onFailure = { _uiState.update { estado -> estado.conErrorAlGuardar() } },
             )
         }
@@ -119,3 +126,6 @@ class RegistrarSerieViewModel @Inject constructor(
     private fun RegistrarSerieUiState.conErrorAlGuardar(): RegistrarSerieUiState =
         if (this is RegistrarSerieUiState.Contenido) copy(guardando = false, errorAlGuardar = true) else this
 }
+
+/** La serie [serieId] quedó guardada; [conDescanso]: se abrió un descanso y hay que ir al Cronómetro. */
+data class SerieGuardada(val serieId: String, val conDescanso: Boolean)

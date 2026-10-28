@@ -26,6 +26,7 @@ import com.glasser.android.feature.alumnos.ui.DetalleAlumnoScreen
 import com.glasser.android.feature.alumnos.ui.ListadoAlumnosScreen
 import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.ui.LoginScreen
+import com.glasser.android.feature.entrenamiento.ui.CronometroScreen
 import com.glasser.android.feature.entrenamiento.ui.EntrenarScreen
 import com.glasser.android.feature.entrenamiento.ui.HoyScreen
 import com.glasser.android.feature.entrenamiento.ui.RegistrarSerieScreen
@@ -255,6 +256,11 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                             AlumnoRegistrarSerie(entry.toRoute<AlumnoSesion>().entrenamientoId, ejercicioRutinaId),
                         )
                     },
+                    onAbrirCronometro = {
+                        navController.navigate(AlumnoCronometro(entry.toRoute<AlumnoSesion>().entrenamientoId)) {
+                            launchSingleTop = true
+                        }
+                    },
                     // El resumen reemplaza a la sesión en la pila: atrás desde el resumen vuelve a Hoy.
                     onFinalizada = {
                         navController.navigate(AlumnoResumen(entry.toRoute<AlumnoSesion>().entrenamientoId)) {
@@ -272,11 +278,36 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                 )
                 RegistrarSerieScreen(
                     onCerrar = { navController.popBackStack() },
-                    onGuardada = { serieId ->
-                        sesionViewModel.onSerieGuardada(serieId)
-                        navController.popBackStack()
+                    // Con descanso, el Cronómetro ocupa el lugar de Registrar serie y ofrece él mismo "Deshacer"; sin
+                    // descanso se vuelve a la sesión, que lo ofrece (D-86).
+                    onGuardada = { serieId, conDescanso ->
+                        if (conDescanso) {
+                            navController.navigate(AlumnoCronometro(entry.toRoute<AlumnoRegistrarSerie>().entrenamientoId)) {
+                                popUpTo<AlumnoRegistrarSerie> { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            sesionViewModel.onSerieGuardada(serieId)
+                            navController.popBackStack()
+                        }
                     },
                     onVolverAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            composable<AlumnoCronometro> { entry ->
+                // Atrás del sistema vuelve a la sesión sin detener el descanso. "Registrar serie" reemplaza al
+                // Cronómetro: Registrar serie queda sobre la sesión, como si se hubiera abierto desde ahí.
+                CronometroScreen(
+                    onVolver = { navController.popBackStack() },
+                    onRegistrarSerie = { ejercicioRutinaId ->
+                        navController.navigate(
+                            AlumnoRegistrarSerie(entry.toRoute<AlumnoCronometro>().entrenamientoId, ejercicioRutinaId),
+                        ) {
+                            popUpTo<AlumnoCronometro> { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
                     viewModel = hiltViewModel(entry),
                 )
             }

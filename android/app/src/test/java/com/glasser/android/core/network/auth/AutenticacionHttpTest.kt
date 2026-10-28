@@ -5,7 +5,9 @@ import com.glasser.android.core.datastore.SessionDataStore
 import com.glasser.android.core.network.clienteAutenticado
 import com.glasser.android.feature.auth.data.LimpiezaAlCerrarSesion
 import com.glasser.android.feature.auth.data.SesionRepositoryImpl
+import com.glasser.android.testutil.FakeAlarmaDeDescanso
 import com.glasser.android.testutil.FakeAlumnoDao
+import com.glasser.android.testutil.FakeDescansoDao
 import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
@@ -232,8 +234,9 @@ class AutenticacionHttpTest {
             .build()
             .create<MeApi>()
         val outboxDao = FakeOutboxDao()
+        val entrenamientoDao = FakeEntrenamientoDao(outboxDao)
         val datosLocales = DatosLocalesDeUsuarioRoom(
-            TransaccionDirecta(), FakeAlumnoDao(), FakeRutinaDao(), FakeEntrenamientoDao(outboxDao),
+            TransaccionDirecta(), FakeAlumnoDao(), FakeRutinaDao(), entrenamientoDao, FakeDescansoDao(entrenamientoDao),
         )
         val programador = FakeProgramadorSync()
         val repositorio = SesionRepositoryImpl(
@@ -242,7 +245,9 @@ class AutenticacionHttpTest {
             sesionLocal = sesionLocal,
             clienteAutenticado = cliente,
             datosLocales = datosLocales,
-            limpieza = LimpiezaAlCerrarSesion(sesionLocal, TransaccionDirecta(), datosLocales, programador, scope),
+            limpieza = LimpiezaAlCerrarSesion(
+                sesionLocal, TransaccionDirecta(), datosLocales, programador, FakeAlarmaDeDescanso(), scope,
+            ),
             programador = programador,
         )
         val fallo = CountDownLatch(1)

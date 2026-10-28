@@ -53,6 +53,15 @@ interface EntrenamientoDao {
     )
     fun observarSeriesConEnvio(entrenamientoId: String, alumnoId: String): Flow<List<SerieConEnvioFila>>
 
+    /** Lo mismo que [observarSeriesConEnvio], leído una vez (para usar dentro de una transacción). */
+    @Query(
+        "SELECT serie.*, (SELECT outbox.estado FROM outbox WHERE outbox.alumnoId = serie.alumnoId " +
+            "AND outbox.entidadId = serie.id ORDER BY outbox.estado = 'ERROR' DESC LIMIT 1) AS estadoEnvio " +
+            "FROM serie WHERE serie.entrenamientoId = :entrenamientoId AND serie.alumnoId = :alumnoId " +
+            "ORDER BY serie.orden",
+    )
+    suspend fun seriesConEnvio(entrenamientoId: String, alumnoId: String): List<SerieConEnvioFila>
+
     /** El mayor `orden` de la sesión, o `null` si todavía no tiene series. */
     @Query("SELECT MAX(orden) FROM serie WHERE entrenamientoId = :entrenamientoId AND alumnoId = :alumnoId")
     suspend fun maximoOrden(entrenamientoId: String, alumnoId: String): Int?

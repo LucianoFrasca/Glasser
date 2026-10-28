@@ -4,10 +4,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.glasser.android.feature.auth.domain.Conectividad
+import com.glasser.android.feature.entrenamiento.domain.DescansoRepository
 import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
+import com.glasser.android.feature.entrenamiento.domain.FaseDeDescanso
 import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.UltimaVez
+import com.glasser.android.feature.entrenamiento.domain.estadoEn
 import com.glasser.android.feature.entrenamiento.domain.progresoDeSesion
 import com.glasser.android.navigation.ARGUMENTO_ENTRENAMIENTO_ID
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -40,6 +43,7 @@ import kotlinx.coroutines.launch
  * pantalla ofrece deshacerla. Mientras [SesionUiState.Contenido.deshacer] no sea `null`, la serie
  * se puede deshacer desde la pantalla; qué tan tarde es demasiado lo decide el repositorio (la ventana
  * de [com.glasser.android.core.sync.VENTANA_DESHACER]) y la pantalla se limita a avisar si no se pudo.
+ * Con cronómetro de descanso, el aviso lo ofrece el Cronómetro y esta pantalla no lo recibe (D-86).
  *
  * Los textos "Sin enviar" salen de [marcaDeEnvio] con la hora de [reloj], y el estado se vuelve a armar
  * justo cuando alguna serie pendiente la cumple ([tiempoHastaLaProximaMarca]).
@@ -48,6 +52,7 @@ import kotlinx.coroutines.launch
 class SesionViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repositorio: EntrenamientoRepository,
+    private val descansos: DescansoRepository,
     private val conectividad: Conectividad,
     private val reloj: () -> Instant,
 ) : ViewModel() {
@@ -66,11 +71,12 @@ class SesionViewModel @Inject constructor(
         seriesConLaHora(),
         ultimaVezDeLosEjercicios(),
         acciones,
-    ) { sesion, (series, ahora), ultimaVez, acciones ->
+        descansoEnCurso(),
+    ) { sesion, (series, ahora), ultimaVez, acciones, descanso ->
         if (sesion == null || sesion.ejercicios.isEmpty()) {
             SesionUiState.NoDisponible
         } else {
-            armarContenido(sesion, series, ahora, ultimaVez, acciones)
+            armarContenido(sesion, series, ahora, ultimaVez, acciones, descanso)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SesionUiState.Cargando)
 
@@ -167,6 +173,34 @@ class SesionViewModel @Inject constructor(
             }
         }
 
+    /**
+     * El descanso para la tarjeta de Sesión (spec 5.4): el restante se vuelve a calcular justo cuando cambia de
+     * segundo ([milisHastaElProximoTic]). Al llegar a 00:00 queda como terminado, sin desaparecer: el descanso
+     * sigue existiendo hasta que se registra la serie siguiente o se lo omite. `null` si no hay descanso.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun descansoEnCurso(): Flow<DescansoVisto?> = descansos.observar()
+        .flatMapLatest { descanso ->
+            if (descanso == null) {
+                flowOf<DescansoVisto?>(null)
+            } else {
+                flow<DescansoVisto?> {
+                    while (true) {
+                        val ahora = reloj()
+                        val estado = descanso.estadoEn(ahora)
+                        val terminado = estado.fase == FaseDeDescanso.TERMINADO
+                        emit(DescansoVisto(descanso.serieId, estado.restante.seconds.toInt(), terminado))
+                        if (terminado) break
+                        delay(milisHastaElProximoTic(descanso, ahora)?.coerceAtLeast(1L) ?: break)
+                    }
+                }
+            }
+        }
+        .distinctUntilChanged()
+
+    /** El descanso tal como sale del reloj; [armarContenido] le suma qué serie sigue. */
+    private data class DescansoVisto(val serieId: String, val restanteSegundos: Int, val terminado: Boolean)
+
     /** "Última vez" de cada ejercicio de la copia del día (ids del catálogo). */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun ultimaVezDeLosEjercicios(): Flow<Map<String, UltimaVez>> =
@@ -181,6 +215,7 @@ class SesionViewModel @Inject constructor(
         ahora: Instant,
         ultimaVez: Map<String, UltimaVez>,
         acciones: Acciones,
+        descanso: DescansoVisto?,
     ): SesionUiState.Contenido {
         val progreso = progresoDeSesion(sesion.ejercicios, series)
         val ejercicios = sesion.ejercicios.mapIndexed { indice, ejercicio ->
@@ -235,6 +270,12 @@ class SesionViewModel @Inject constructor(
             deshacer = deshacer,
             confirmandoFinalizar = acciones.confirmandoFinalizar,
             finalizando = acciones.finalizando || sesion.finalizadoEn != null,
+            descanso = descanso?.let { visto ->
+                // El mismo "Siguiente" que el Cronómetro: la serie que abrió el descanso decide el ejercicio.
+                val origen = series.firstOrNull { it.id == visto.serieId }?.ejercicioRutinaId
+                val siguiente = origen?.let(progreso::siguienteTras) ?: progreso.siguiente
+                siguiente?.let { DescansoEnSesion(visto.restanteSegundos, it.numero, visto.terminado) }
+            },
         )
     }
 

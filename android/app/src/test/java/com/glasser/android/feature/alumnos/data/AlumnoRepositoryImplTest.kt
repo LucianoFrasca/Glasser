@@ -15,6 +15,7 @@ import com.glasser.android.feature.alumnos.domain.ErrorDeAlumno
 import com.glasser.android.testutil.FakeAlumnoApi
 import com.glasser.android.testutil.FakeAlumnoDao
 import com.glasser.android.testutil.FakeConsentimientoLocalDao
+import com.glasser.android.testutil.FakeDescansoDao
 import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
@@ -488,7 +489,10 @@ class AlumnoRepositoryImplTest {
         val rutinaDao = FakeRutinaDao()
 
         // La misma limpieza que hacen el logout y el login (D-57), sobre los fakes de este test.
-        DatosLocalesDeUsuarioRoom(TransaccionDirecta(), alumnoDao, rutinaDao, FakeEntrenamientoDao(outboxDao)).borrar()
+        val entrenamientoDao = FakeEntrenamientoDao(outboxDao)
+        DatosLocalesDeUsuarioRoom(
+            TransaccionDirecta(), alumnoDao, rutinaDao, entrenamientoDao, FakeDescansoDao(entrenamientoDao),
+        ).borrar()
 
         assertEquals(1, consentimientoLocalDao.contenido().size)
         repositorio.consentimientoAceptado().test {

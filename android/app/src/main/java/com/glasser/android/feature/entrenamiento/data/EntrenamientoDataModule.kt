@@ -3,6 +3,7 @@ package com.glasser.android.feature.entrenamiento.data
 import com.glasser.android.BuildConfig
 import com.glasser.android.core.network.ClienteAutenticado
 import com.glasser.android.core.sync.ManejadorDeOperacion
+import com.glasser.android.feature.entrenamiento.domain.DescansoRepository
 import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
 import com.glasser.android.feature.entrenamiento.domain.RutinaAlumnoRepository
 import dagger.Binds
@@ -30,6 +31,16 @@ abstract class EntrenamientoDataModule {
     @Binds
     @Singleton
     abstract fun entrenamientoRepository(impl: EntrenamientoRepositoryImpl): EntrenamientoRepository
+
+    @Binds
+    @Singleton
+    abstract fun descansoRepository(impl: DescansoRepositoryImpl): DescansoRepository
+
+    @Binds
+    abstract fun alarmaDeDescanso(impl: AlarmaDeDescansoAlarmManager): AlarmaDeDescanso
+
+    @Binds
+    abstract fun notificacionDeDescanso(impl: NotificacionDeDescansoSistema): NotificacionDeDescanso
 
     @Binds
     @IntoSet
