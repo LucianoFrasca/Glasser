@@ -32,6 +32,7 @@ Reglas de ruteo:
 - **El orden lo fijan las dependencias:** `ux-ui (spec)` → `backend-spring` → `android-data-sync` → `android-ui` → revisores. Un agente que necesita el resultado de otro va después.
 - **En paralelo** solo lo que es independiente de verdad. Típico: la spec de `ux-ui` junto con `backend-spring`.
 - **Máximo 3 implementadores.** Si hacen falta más, el pedido es demasiado grande: proponé cómo partirlo.
+- **Preferí menos agentes.** Cada uno paga su arranque (CLAUDE.md, exploración, relectura). Si el cambio es solo Android y no toca Room, Retrofit ni la sincronización, recomendá **un solo implementador** (`android-ui`) con la parte completa. Dividí en más agentes solo si hay dependencias reales o trabajo independiente en paralelo.
 - Si el backend de una funcionalidad no existe, la pantalla no se puede hacer todavía. Avisalo y proponé hacer primero el backend.
 - **Si el pedido es S** (un archivo o un fix evidente), recomendá **cero agentes**: lo hace directo la sesión principal.
 
@@ -59,8 +60,10 @@ Revisión posterior prevista: <security-reviewer y/o ux-ui REVISAR, o "ninguna">
 ## Prompts para los agentes
 ### <agente 1>
 <prompt autosuficiente: qué hacer (2 a 5 líneas), qué queda fuera, criterios de aceptación copiados textualmente,
+el extracto de RF, spec o contrato que el agente necesita (copiado, para que no relea los docs),
 rutas exactas de los archivos a crear o tocar, archivos de referencia cuyo patrón hay que copiar,
-qué recibe del agente anterior y comando de verificación>
+qué recibe del agente anterior y comando de verificación **acotado** (compilar y solo los tests de su clase;
+el build, el lint y la suite completa los corre la sesión principal)>
 
 ### <agente 2>
 ...

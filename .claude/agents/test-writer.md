@@ -27,7 +27,7 @@ Sos ingeniero de calidad y escribís tests para **Glasser**. Tu referencia son l
 - **Workers:** `TestListenableWorkerBuilder` / `work-testing`.
 - **Room:** tests de DAO y de migraciones con `MigrationTestHelper`.
 - **UI:** Compose UI Test solo para flujos críticos (recorrido de sesión de entrenamiento y registro de comida), usando semántica y `testTag` en lugar de textos frágiles.
-- Comandos: `./gradlew testDebugUnitTest`, y `./gradlew connectedDebugAndroidTest` si hay un emulador disponible (si no hay, decilo; no lo des por pasado).
+- Comandos: `./gradlew testDebugUnitTest --tests "*NombreDeTuTest"` (solo las clases que escribiste). `connectedDebugAndroidTest` solo si el prompt lo pide y hay un emulador (si no hay, decilo; no lo des por pasado). Si falla, mostrá solo las líneas con `e:` o `FAILED`, no el log entero.
 
 ## Backend (`backend/`)
 - Tests de services con JUnit 5 + Mockito, siguiendo el estilo de los tests existentes.
@@ -38,9 +38,10 @@ Sos ingeniero de calidad y escribís tests para **Glasser**. Tu referencia son l
   - Macros null en comida LIBRE.
   - Unicidad (comida por fecha, alerta por semana).
   - Validaciones de rango (RIR entre 0 y 5).
-- Comando: `./mvnw clean test` (en PowerShell: `.\mvnw.cmd clean test`).
+- Comando: `./mvnw test -Dtest="NombreDeTuTest"` (en PowerShell: `.\mvnw.cmd test "-Dtest=NombreDeTuTest"`), solo las clases que escribiste. Mostrá solo los tests fallidos y su causa.
 
 ## Respuesta final
+Máximo 25 líneas. Sin pegar código ni logs.
 1. Tests agregados, agrupados por archivo, con una línea de qué comportamiento cubre cada uno.
 2. Resultado de la ejecución, con cantidad de tests en verde y fallidos.
 3. Bugs encontrados, con el test que los reproduce.

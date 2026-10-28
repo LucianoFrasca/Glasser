@@ -23,6 +23,8 @@ Va a devolver: tamaño, RF que cubre, lo que ya existe, bloqueos, ruteo (quién 
 
 Revisá críticamente lo que devuelve:
 - Si recomienda más de 3 implementadores, o agentes cuyo "por qué" no te convence, recortalo.
+- Si la parte es solo Android y no toca Room, Retrofit ni sync, tiene que ser **un solo implementador**. Si recomienda varios, fusionalos.
+- Cada prompt tiene que traer el extracto de RF, spec o contrato y las rutas exactas, para que el agente no relea los docs. Si falta, completalo vos antes de lanzarlo.
 - Si encontró **bloqueos o preguntas**, frená y llevá esas preguntas al usuario antes de seguir.
 
 ## Paso 3 — Plan y aprobación
@@ -41,7 +43,7 @@ Mostrale al usuario un resumen del diagnóstico. Mostrá esto, no los prompts co
 - Si un agente devuelve algo que no compila o se sale del alcance, corregilo vos si es chico. Si no, relanzalo con instrucciones más precisas. No sigas con el siguiente agente sobre una base rota.
 
 ## Paso 5 — Verificar (vos, siempre)
-- Corré vos mismo el build y los tests del área. No alcanza con que el agente diga que pasaron.
+- Los agentes solo corren compilación y los tests de sus propias clases. **El build completo, el lint y la suite entera los corrés vos, una sola vez, acá.** No alcanza con que el agente diga que pasaron.
   - Android: `./gradlew assembleDebug testDebugUnitTest lintDebug` (desde `android/`).
   - Backend: `./mvnw clean test` (desde `backend/`).
 - Recorré los criterios de aceptación de la "Verificación final" del diagnóstico, uno por uno.
@@ -49,7 +51,7 @@ Mostrale al usuario un resumen del diagnóstico. Mostrá esto, no los prompts co
 
 ## Paso 6 — Revisión (solo la prevista y la que el diff justifique)
 - Corré la revisión que el diagnóstico dejó prevista. Confirmala contra el diff real: si el diff tocó auth, tokens, `SecurityConfig`, un endpoint con dueño, salud o consentimiento, red, almacenamiento sensible, permisos o archivos, va **`security-reviewer`** aunque no estuviera previsto. Si el diff tocó una pantalla del alumno o el recorrido crítico, va **`ux-ui` en modo REVISAR**.
-- Pasales **solo la lista de archivos del diff**.
+- Pasales **el diff mismo** (`git diff -U3 -- <archivos de la parte>`, sin incluir `docs/`, `strings.xml` ni archivos generados salvo que importen), no solo la lista de archivos. Así no releen archivos enteros.
 - Corregí los hallazgos BLOQUEANTE, CRÍTICO y ALTO. Los MEDIO y BAJO se los mostrás al usuario para que decida.
 
 ## Paso 7 — Cerrar
@@ -69,3 +71,5 @@ Mostrale al usuario un resumen del diagnóstico. Mostrá esto, no los prompts co
 - No relances el diagnóstico para cambios chicos de plan: ajustá vos.
 - No llames a un agente para buscar algo que se resuelve con un `grep`.
 - No relances un agente por un error chico: corregilo vos.
+- Menos agentes, no más: cada uno paga su arranque. Una parte solo Android va con un implementador.
+- Los agentes no releen docs que el prompt ya trae, no corren build ni lint completos y responden en 25 a 30 líneas como máximo.
