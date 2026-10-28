@@ -3,6 +3,7 @@ package com.glasser.android.feature.entrenamiento.data
 import com.glasser.android.core.sync.ConteoPorTipoYEstado
 import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.feature.entrenamiento.domain.ConteoEnCola
+import com.glasser.android.feature.entrenamiento.domain.Descanso
 import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
 import com.glasser.android.feature.entrenamiento.domain.OperacionEnCola
 import com.glasser.android.feature.entrenamiento.domain.SerieAnterior
@@ -10,6 +11,7 @@ import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
 import com.glasser.android.feature.rutinas.data.EjercicioRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.domain.EjercicioDeRutina
+import java.time.Duration
 import java.time.Instant
 
 /*
@@ -83,6 +85,24 @@ fun SerieAnteriorFila.toDomain(): SerieAnterior = SerieAnterior(
     repeticiones = repeticiones,
     rir = rir,
     sesionIniciadaEn = Instant.ofEpochMilli(sesionIniciadaEnMillis),
+)
+
+fun DescansoEntity.toDomain(): Descanso = Descanso(
+    entrenamientoId = entrenamientoId,
+    serieId = serieId,
+    finEn = Instant.ofEpochMilli(finEnMillis),
+    total = Duration.ofSeconds(totalSegundos.toLong()),
+    avisoDado = avisado,
+)
+
+/** El descanso como fila del alumno [alumnoId]. El total siempre es de segundos enteros. */
+fun Descanso.toEntity(alumnoId: String): DescansoEntity = DescansoEntity(
+    entrenamientoId = entrenamientoId,
+    alumnoId = alumnoId,
+    serieId = serieId,
+    finEnMillis = finEn.toEpochMilli(),
+    totalSegundos = total.seconds.toInt(),
+    avisado = avisoDado,
 )
 
 /** Una serie es una fila `SERIE_REGISTRADA`; cualquier otro tipo cuenta como otra operación. */

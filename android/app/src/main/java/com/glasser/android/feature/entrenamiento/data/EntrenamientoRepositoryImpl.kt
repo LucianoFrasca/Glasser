@@ -50,6 +50,8 @@ import kotlinx.serialization.json.Json
  *   transacción que encoló algo, y nunca dentro, programa el envío (D-55). Ninguna llama a la red.
  * - Los ids son UUID v4 del dispositivo (`UUID.randomUUID()`, D-44): la clave de idempotencia del
  *   backend. La hora se guarda en milisegundos, la misma en Room y en el payload.
+ * - Registrar la serie siguiente, deshacer la serie que abrió el descanso y finalizar borran el descanso
+ *   en curso en la misma transacción y, al terminar, cancelan su aviso (D-83).
  */
 class EntrenamientoRepositoryImpl @Inject constructor(
     private val dao: EntrenamientoDao,
@@ -58,6 +60,8 @@ class EntrenamientoRepositoryImpl @Inject constructor(
     private val transaccion: TransactionRunner,
     private val cola: ColaDeSalida,
     private val programador: ProgramadorSync,
+    private val descansoDao: DescansoDao,
+    private val alarma: AlarmaDeDescanso,
     private val sesion: SesionActual,
     private val json: Json,
     private val reloj: () -> Instant,
@@ -199,7 +203,8 @@ class EntrenamientoRepositoryImpl @Inject constructor(
                 ),
             )
             dao.insertarSerie(entidad)
-            Encolado(entidad.id)
+            // La serie siguiente corta el descanso anterior; el nuevo lo abre DescansoRepository.iniciar.
+            Encolado(entidad.id, cortoDescanso = descansoDao.borrar(alumnoId) > 0)
         }
     }
 
@@ -211,7 +216,7 @@ class EntrenamientoRepositoryImpl @Inject constructor(
         // borró nada, la cola ya la pudo haber tomado y la serie se queda.
         if (!cola.quitarRetenida(alumnoId, serieId, ahora)) throw ErrorDeEntrenamiento.NoSePuedeDeshacer()
         dao.borrarSerie(serieId, alumnoId)
-        SinEncolar(Unit)
+        SinEncolar(Unit, cortoDescanso = descansoDao.borrarDeSerie(serieId, alumnoId) > 0)
     }
 
     override suspend fun finalizar(entrenamientoId: String): Result<Unit> = escribir { alumnoId, ahora ->
@@ -235,17 +240,21 @@ class EntrenamientoRepositoryImpl @Inject constructor(
             ),
         )
         dao.finalizar(entrenamientoId, alumnoId, cierre.toEpochMilli())
-        Encolado(Unit)
+        Encolado(Unit, cortoDescanso = descansoDao.borrar(alumnoId) > 0)
     }
 
-    /** Lo que devuelve el bloque de [escribir]: el valor y si encoló una fila (y hay que programar el envío). */
+    /**
+     * Lo que devuelve el bloque de [escribir]: el valor, si encoló una fila (y hay que programar el envío)
+     * y si borró el descanso en curso (y hay que cancelar su aviso, D-83).
+     */
     private sealed interface Escritura<T> {
         val valor: T
+        val cortoDescanso: Boolean
     }
 
-    private data class Encolado<T>(override val valor: T) : Escritura<T>
+    private data class Encolado<T>(override val valor: T, override val cortoDescanso: Boolean = false) : Escritura<T>
 
-    private data class SinEncolar<T>(override val valor: T) : Escritura<T>
+    private data class SinEncolar<T>(override val valor: T, override val cortoDescanso: Boolean = false) : Escritura<T>
 
     /**
      * Corre [bloque] en una transacción con el alumnoId de la sesión y la hora actual (en milisegundos).
@@ -269,6 +278,7 @@ class EntrenamientoRepositoryImpl @Inject constructor(
             }
             // Al terminar la transacción, nunca dentro: si se hubiera revertido, no habría nada que enviar.
             if (escritura is Encolado) programador.sincronizarAhora()
+            if (escritura.cortoDescanso) alarma.cancelar()
             Result.success(escritura.valor)
         }
 }

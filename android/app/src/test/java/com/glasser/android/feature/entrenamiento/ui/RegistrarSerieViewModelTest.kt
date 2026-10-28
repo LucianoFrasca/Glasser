@@ -7,7 +7,9 @@ import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
 import com.glasser.android.feature.entrenamiento.domain.NuevaSerie
 import com.glasser.android.navigation.ARGUMENTO_EJERCICIO_RUTINA_ID
 import com.glasser.android.navigation.ARGUMENTO_ENTRENAMIENTO_ID
+import com.glasser.android.testutil.FakeDescansoRepository
 import com.glasser.android.testutil.FakeEntrenamientoRepository
+import com.glasser.android.testutil.descansoDePrueba
 import com.glasser.android.testutil.MainDispatcherRule
 import com.glasser.android.testutil.ejercicioDeSesionDePrueba
 import com.glasser.android.testutil.serieRegistradaDePrueba
@@ -34,6 +36,7 @@ class RegistrarSerieViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val repositorio = FakeEntrenamientoRepository()
+    private val descansos = FakeDescansoRepository()
 
     private val press = ejercicioDeSesionDePrueba("er1", nombre = "Press de banca", series = 3, repeticionesMin = 8, repeticionesMax = 12, pideRir = true)
 
@@ -45,6 +48,7 @@ class RegistrarSerieViewModelTest {
     private fun crearViewModel(ejercicioRutinaId: String = "er1") = RegistrarSerieViewModel(
         savedStateHandle = SavedStateHandle(mapOf(ARGUMENTO_ENTRENAMIENTO_ID to "e1", ARGUMENTO_EJERCICIO_RUTINA_ID to ejercicioRutinaId)),
         repositorio = repositorio,
+        descansos = descansos,
     )
 
     private fun RegistrarSerieViewModel.contenido() = uiState.value as RegistrarSerieUiState.Contenido
@@ -310,7 +314,7 @@ class RegistrarSerieViewModelTest {
             viewModel.onGuardar()
             advanceUntilIdle()
 
-            assertEquals("serie-1", awaitItem())
+            assertEquals(SerieGuardada("serie-1", conDescanso = false), awaitItem())
             expectNoEvents()
         }
         assertEquals(listOf("e1" to NuevaSerie("er1", 6_250, 9, 2)), repositorio.registradas)
@@ -411,7 +415,7 @@ class RegistrarSerieViewModelTest {
                 viewModel.onGuardar()
                 advanceUntilIdle()
 
-                assertEquals("serie-ok", awaitItem())
+                assertEquals(SerieGuardada("serie-ok", conDescanso = false), awaitItem())
             }
             assertEquals(2, repositorio.registradas.size)
         }
@@ -460,5 +464,39 @@ class RegistrarSerieViewModelTest {
         runCurrent()
 
         assertEquals(2, viewModel.contenido().numeroDeSerie)
+    }
+
+    @Test
+    fun `si la serie abre un descanso lo avisa para ir al cronometro`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesion()
+        descansos.alIniciar = { Result.success(descansoDePrueba(finEn = Instant.parse("2026-10-26T18:01:30Z"), serieId = it)) }
+        val viewModel = crearViewModel()
+        runCurrent()
+        viewModel.onPesoChange("60")
+
+        viewModel.serieGuardada.test {
+            viewModel.onGuardar()
+            advanceUntilIdle()
+
+            assertEquals(SerieGuardada("serie-1", conDescanso = true), awaitItem())
+        }
+        assertEquals(listOf("serie-1"), descansos.iniciadas)
+    }
+
+    @Test
+    fun `si el descanso no se pudo abrir la serie queda guardada y se vuelve a la sesion`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesion()
+        descansos.alIniciar = { Result.failure(IllegalStateException()) }
+        val viewModel = crearViewModel()
+        runCurrent()
+        viewModel.onPesoChange("60")
+
+        viewModel.serieGuardada.test {
+            viewModel.onGuardar()
+            advanceUntilIdle()
+
+            assertEquals(SerieGuardada("serie-1", conDescanso = false), awaitItem())
+        }
+        assertEquals(1, repositorio.registradas.size)
     }
 }

@@ -166,6 +166,22 @@ object Migraciones {
         }
     }
 
+    /**
+     * v5 -> v6: tabla `descanso` (D-83), vacía. Solo agrega la tabla y no toca datos. Referencia a
+     * `entrenamiento` sin cascada, como `serie`.
+     */
+    val DE_5_A_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `descanso` (`entrenamientoId` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, " +
+                    "`serieId` TEXT NOT NULL, `finEn` INTEGER NOT NULL, `totalSegundos` INTEGER NOT NULL, " +
+                    "`avisado` INTEGER NOT NULL, PRIMARY KEY(`entrenamientoId`), " +
+                    "FOREIGN KEY(`entrenamientoId`) REFERENCES `entrenamiento`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            )
+        }
+    }
+
     /** Todas las migraciones, en orden, para registrarlas en el builder de la base. */
-    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5)
+    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6)
 }

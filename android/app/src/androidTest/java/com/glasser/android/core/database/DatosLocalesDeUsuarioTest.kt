@@ -8,6 +8,7 @@ import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.feature.alumnos.data.AlumnoEntity
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalEntity
+import com.glasser.android.feature.entrenamiento.data.DescansoEntity
 import com.glasser.android.feature.entrenamiento.data.EstadoEntrenamiento
 import com.glasser.android.feature.rutinas.data.DiaRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.EjercicioEntity
@@ -85,11 +86,14 @@ class DatosLocalesDeUsuarioTest {
         entrenamientoDao.insertarSerie(serieDePrueba("s-enviada", "enviada", "a", orden = 1))
         entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("en-curso", "a", iniciadoEnMillis = 9_000L))
         entrenamientoDao.insertarSerie(serieDePrueba("s-en-curso", "en-curso", "a", orden = 1))
+        // El descanso de la sesión en curso, que sí se borra aunque la sesión se conserve (D-83).
+        db.descansoDao().guardar(DescansoEntity("en-curso", "a", "s-en-curso", 91_000L, totalSegundos = 90, avisado = false))
     }
 
     private suspend fun borrarDatosDeUsuario() {
-        DatosLocalesDeUsuarioRoom(RoomTransactionRunner(db), db.alumnoDao(), db.rutinaDao(), db.entrenamientoDao())
-            .borrar()
+        DatosLocalesDeUsuarioRoom(
+            RoomTransactionRunner(db), db.alumnoDao(), db.rutinaDao(), db.entrenamientoDao(), db.descansoDao(),
+        ).borrar()
     }
 
     private fun contarFilas(tabla: String): Int =
@@ -227,12 +231,13 @@ class DatosLocalesDeUsuarioTest {
     }
 
     private companion object {
-        /** Las que vacía [DatosLocalesDeUsuarioRoom] (D-57). */
+        /** Las que vacía [DatosLocalesDeUsuarioRoom] (D-57; `descanso`, D-83). */
         val TABLAS_QUE_BORRA_EL_LOGOUT = setOf(
             "alumno",
             "rutina_vigente",
             "dia_rutina_vigente",
             "ejercicio_rutina_vigente",
+            "descanso",
         )
 
         /** Las que sobreviven al logout: la cola (D-57), la marca del consentimiento (D-63) y el catálogo público. */

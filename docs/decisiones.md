@@ -22,11 +22,6 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Problema: el RF-04 pide notificar al coach cuando aparece una alerta nueva, y eso requiere un servicio de push. La preentrega no lo nombra.
 - Propuesta: Firebase Cloud Messaging (FCM). Se define en la parte 15.
 
-**D-06 — Implementación del cronómetro de descanso**
-- Estado: ABIERTA.
-- Problema: el cronómetro tiene que seguir corriendo con la pantalla bloqueada y avisar con vibración. Las opciones son un foreground service (con el tipo de servicio que exijan las versiones nuevas de Android) o una alarma.
-- Propuesta: se decide en la parte 10, con una prueba en un dispositivo real.
-
 **D-20 — Pendientes de auth (fuera de la parte 4)**
 - Estado: ABIERTA.
 - Pendientes: HTTPS obligatorio en el despliegue (el backend no termina TLS; lo hace el proxy o la plataforma); recuperación de contraseña; rate limiting en `/api/auth/**`, incluido `registro-coach` (hoy un atacante puede probar contraseñas sin límite). El logout se resolvió en la parte 5 (D-23).
@@ -38,6 +33,252 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Sumado en la parte 11b: el rate limiting también tiene que cubrir `PUT /api/alumnos/{alumnoId}/plan-alimentacion` (cada llamada agrega hasta 1.120 alimentos planificados más sus comidas y días, y no hay tope de versiones). El tamaño de cada request ya está acotado (D-43, ver D-56) y el lock del plan serializa los guardados de un mismo alumno (3 s de espera máxima).
 
 ## Cerradas
+
+**D-82 — Cronómetro de descanso: fin absoluto en Room, alarma del sistema y notificación, sin foreground service (cierra D-06, parte 10c)**
+- Estado: CERRADA (2026-10-27). Decisión del usuario: alarma exacta más notificación, sin foreground service.
+- Decisión: al guardar una serie se persiste el **instante absoluto de fin** del descanso (D-83), no un contador. La
+  pantalla arma su propio tic y deriva el estado con funciones puras (`Descanso.estadoEn(ahora)`), así la cuenta
+  atrás es fiel al reloj aunque la app se cierre, el sistema mate el proceso o la pantalla se bloquee. Para avisar
+  con la app en segundo plano se programa una alarma de `AlarmManager` (D-84) que dispara un `BroadcastReceiver`, y
+  este muestra una notificación con sonido y vibración cortos (D-85). No usa red ni la cola de salida.
+- Reglas de dominio (`feature/entrenamiento/domain/Descanso.kt`, Kotlin puro, la hora por parámetro):
+  - Fases `CORRIENDO` (más de 10 s), `POR_TERMINAR` (10 s o menos, sin llegar a 0) y `TERMINADO`. "Omitido" no es
+    una fase: al omitir, el descanso deja de existir.
+  - Restante en segundos enteros redondeado hacia arriba (00:00 solo al terminar), acotado entre 0 y el menor del
+    total y 10:00, también si el reloj del teléfono se atrasa. Progreso = fracción transcurrida, de 0 a 1.
+  - "+30 s" (`sumar30s`) corre el fin 30 s desde el restante actual (si ya terminó, quedan 30 s y vuelve a correr),
+    suma 30 s al total y deja el aviso pendiente otra vez. Con 9:30 o más de restante está deshabilitado, así el
+    restante nunca pasa de 10:00.
+  - No hay cronómetro (`descansoTrasSerie` devuelve `null`) con descanso de 0 s, después de la última serie del día
+    (`ProgresoDeSesion.indiceDelActual == null`) o con un ejercicio fuera de la copia del día. Un descanso cargado
+    de más de 600 s se acota a 600.
+  - La próxima serie sale de `ProgresoDeSesion.siguiente` (`SiguienteSerie`: ejercicio, número y total).
+- Motivo: el descanso dura como máximo 10 minutos y la pantalla no necesita un proceso vivo para contar, porque
+  calcula desde la hora. Una alarma sobrevive a que el sistema mate el proceso y no deja una notificación fija
+  durante todo el descanso.
+- Alternativa descartada: **foreground service**. Exige una notificación visible todo el descanso, los permisos
+  `FOREGROUND_SERVICE` y el de su tipo (Android 14+: `shortService` corta a los 3 minutos y `specialUse` hay que
+  justificarlo en Play), y desde Android 12 no se puede iniciar desde segundo plano. No da más precisión: la
+  cuenta atrás ya sale del reloj, y el aviso lo cubre la alarma.
+- Pendiente: D-06 pedía probarlo en un dispositivo real (pantalla bloqueada y Doze). En esta parte se verificó con
+  tests unitarios e instrumentados de la capa de datos; la prueba manual queda para cuando exista la pantalla
+  (10c, android-ui).
+
+**D-83 — Tabla `descanso` (Room v6) y su limpieza al cerrar sesión (parte 10c)**
+- Estado: CERRADA (2026-10-27).
+- Tabla (migración `DE_5_A_6`, que solo crea la tabla vacía): `entrenamientoId` (clave primaria y clave foránea a
+  `entrenamiento` sin cascada, como D-76), `alumnoId`, `serieId` (la serie que lo abrió, sin clave foránea),
+  `finEn` (epoch millis, el instante absoluto de fin), `totalSegundos` (con cada "+30 s") y `avisado` (ya se avisó
+  el fin; no se repite al reabrir). Una fila como máximo por sesión en curso, y como hay una sola sesión en curso por
+  alumno, una por alumno: por eso no lleva índice por `alumnoId`.
+- `avisado` se suma a las columnas pedidas: sin ella, al reabrir la app después del fin no se puede saber si el aviso
+  ya se dio, y el receptor y la apertura podrían avisar dos veces. `DescansoDao.marcarAvisado` es un solo `UPDATE`
+  (`avisado = 0 AND finEn <= ahora`) que devuelve las filas que cambió: quien obtiene 1 da el aviso.
+- Aislamiento (regla 3): todas las consultas filtran por el `alumnoId` de la sesión, y las lecturas hacen join con
+  `entrenamiento` y solo devuelven el descanso de una sesión `EN_CURSO`.
+- Corte: `EntrenamientoRepository` borra el descanso en la misma transacción al registrar la serie siguiente, al
+  deshacer la serie que lo abrió y al finalizar, y cancela la alarma al terminar la transacción. "Omitir" lo borra
+  desde `DescansoRepository`. `DescansoRepository.iniciar` exige que la serie sea la última de la sesión en curso y,
+  sin cronómetro, también borra el descanso anterior. Para calcular si hay cronómetro dentro de la transacción se
+  sumó `EntrenamientoDao.seriesConEnvio` (la versión `suspend` de `observarSeriesConEnvio`).
+- Logout (D-75, D-76): `descanso` va en `TABLAS_QUE_BORRA_EL_LOGOUT` y `DatosLocalesDeUsuarioRoom` la vacía entera,
+  antes de las sesiones por la clave foránea, **también la de la sesión en curso que se conserva**. Motivo: un
+  descanso dura como máximo 10 minutos y no sirve después de cerrar sesión: si el alumno vuelve, sigue la sesión y
+  registra la serie siguiente, que no depende del descanso. Conservarlo dejaría en el celular metadatos del alumno
+  anterior (horas y el id de su última serie) sin ningún uso. `LimpiezaAlCerrarSesion` cancela además la alarma y
+  quita la notificación cuando borra (logout o refresh rechazado). El login llama al mismo borrado.
+
+**D-84 — Alarma del descanso: exacta si hay permiso, inexacta si no, y sin `BOOT_COMPLETED` (parte 10c)**
+- Estado: CERRADA (2026-10-27).
+- `AlarmaDeDescanso` (interfaz) y `AlarmaDeDescansoAlarmManager` (Hilt): con `canScheduleExactAlarms()` (o Android
+  menor a 12) usa `setExactAndAllowWhileIdle`; si no, `setAndAllowWhileIdle`, que el sistema puede demorar algunos
+  minutos en reposo. Si el permiso se revoca entre la consulta y la llamada (`SecurityException`), cae a la
+  inexacta. `RTC_WAKEUP`, porque el fin es un instante del reloj de pared, el mismo con que la pantalla calcula.
+- Una sola alarma para la app (mismo receptor y código de `PendingIntent`, `FLAG_IMMUTABLE`): programar reemplaza la
+  anterior y cancelar la encuentra. Se programa al iniciar y en "+30 s", y se cancela al omitir, al registrar la
+  serie siguiente, al deshacer la serie que lo abrió, al finalizar y al cerrar sesión. Siempre al terminar la
+  transacción, nunca dentro.
+- Manifiesto: `SCHEDULE_EXACT_ALARM` y no `USE_EXACT_ALARM`, que Play reserva para apps de alarma y calendario. En
+  Android 14+ `SCHEDULE_EXACT_ALARM` no se concede solo a las instalaciones nuevas: la app no lleva al usuario a los
+  ajustes en esta parte, y sin él el aviso es inexacto. Ningún permiso de foreground service.
+- Receptor `DescansoTerminadoReceiver`, no exportado. Usa `goAsync` y el alcance de la app, y obtiene sus
+  dependencias con un `EntryPoint` de Hilt. La decisión está en `AvisoDeDescanso` (probado sin Android): sin sesión
+  de alumno, sin descanso de esa cuenta en una sesión en curso, o ya avisado, no hace nada; si la alarma llegó antes
+  del fin, la reprograma; si terminó, lo marca avisado y solo entonces se muestra la notificación. Una alarma que
+  quedara de más (dos operaciones que se cruzan) no avisa de más, porque siempre se relee Room.
+- Carrera con el logout (corrección de revisión): `AvisoDeDescanso` vuelve a leer la sesión antes de mostrar la
+  notificación y después de publicarla; si ya no es la del alumno del descanso, la quita (`NotificacionDeDescanso`
+  pasó a ser interfaz, con `mostrar()` y `quitar()`). Alcanza con eso porque `LimpiezaAlCerrarSesion` borra la
+  sesión antes de quitar la notificación: una publicada después de esa limpieza ve la sesión cambiada.
+- Fallas en el receptor (corrección de revisión): `atenderAlarma` captura cualquier `Exception` (Room, DataStore,
+  el sistema de notificaciones), no avisa y no registra nada, porque el mensaje puede traer datos del alumno
+  (regla 9); la `CancellationException` se propaga y `goAsync` se cierra siempre en el `finally`. Sin el aviso la
+  cuenta atrás no se pierde: al volver, la pantalla muestra "Terminado".
+- Pendiente de decisión del equipo: se pidió reemplazar la alarma por `AlarmManager.setAlarmClock` para tener
+  exactitud sin permiso, y no se aplicó porque la premisa no se cumple: desde Android 12 (target 31+)
+  `setAlarmClock` exige el mismo `SCHEDULE_EXACT_ALARM` (`@RequiresPermission` sin condición en el SDK 37) y sin él
+  lanza `SecurityException`. No resuelve Android 14+, obligaría a conservar el permiso y el camino inexacto, y
+  además deja el ícono de alarma en la barra de estado durante el descanso.
+- **Sin `BOOT_COMPLETED`**: se acepta perder el aviso si el teléfono se reinicia (o el usuario fuerza la detención de
+  la app) durante el descanso. Motivo: el descanso dura como máximo 10 minutos y un reinicio en ese intervalo es raro;
+  la cuenta atrás no se pierde porque el fin está en Room, y al volver a la app `DescansoRepository.reabrir()`
+  reprograma la alarma si todavía corre o lo muestra "Terminado" sin avisar. Escuchar el arranque sumaría el permiso
+  `RECEIVE_BOOT_COMPLETED` y un receptor que despierta la app en cada encendido, para cubrir ese caso.
+
+**D-85 — Notificación de fin del descanso y permiso `POST_NOTIFICATIONS` (parte 10c)**
+- Estado: CERRADA (2026-10-27).
+- Canal propio `descanso` ("Descanso entre series"), importancia alta (suena, vibra y aparece arriba aunque el alumno
+  esté en otra app), vibración de dos pulsos cortos, el sonido de notificación del sistema y visibilidad privada en la
+  pantalla de bloqueo. Título "Terminó el descanso" y texto "Tocá para seguir entrenando.": no dicen serie,
+  ejercicio, peso ni nada de salud (regla 9). Ícono `ic_dumbbell`. Tocarla abre la app como el ícono del lanzador y
+  se cierra sola; también se quita al cancelar la alarma.
+- Con APIs de la plataforma (`Notification.Builder`, `NotificationChannel`): con minSdk 26 no hace falta
+  `NotificationCompat` y no se agrega ninguna dependencia.
+- Permiso: `POST_NOTIFICATIONS` en el manifiesto. En Android 13+ lo pide la pantalla (android-ui), una vez y antes
+  del primer descanso; si el alumno lo niega no hay aviso fuera de la app, pero el cronómetro funciona igual y al
+  volver figura "Terminado". La notificación verifica el permiso antes de publicar.
+- Con la app a la vista la notificación también llega: su sonido y vibración son el aviso de fin que pide la spec
+  (§7.6), y la háptica de confirmación en pantalla la agrega la UI. Se descartó silenciarla en primer plano: hace
+  falta saber si la app está visible desde el receptor (`lifecycle-process`, otra dependencia) para evitar un sonido
+  que la spec igual pide.
+
+**D-86 — "Deshacer" con cronómetro: lo ofrece el Cronómetro durante la ventana real (parte 10c)**
+- Estado: CERRADA (2026-10-27). Decisión del usuario.
+- Decisión: cuando "Guardar serie" abre el Cronómetro, el aviso "Serie guardada · Deshacer" lo muestra el Cronómetro
+  y no Sesión. Dura la ventana real de la serie, `realizadaEn + VENTANA_DESHACER` (10 s), no 10 s desde que se abre
+  la pantalla: la cola retiene la fila 11 s (D-77) y el margen de 1 s no se ofrece. Deshacer llama a
+  `EntrenamientoRepository.deshacerSerie`, que ya corta el descanso (D-83), y vuelve a Sesión sin cronómetro. Si
+  ya no se puede, un `Snackbar` lo dice y el descanso sigue. El aviso se retira solo al vencer la ventana, aunque el
+  descanso siga o haya terminado.
+- Sesión **no** lo re-ofrece: `RegistrarSerieViewModel` abre el descanso (`DescansoRepository.iniciar`) al guardar y
+  avisa `SerieGuardada(serieId, conDescanso)`. Con descanso, la navegación va al Cronómetro y no llama a
+  `SesionViewModel.onSerieGuardada`; sin descanso (0 s, última serie del día, o `iniciar` falló) vuelve a Sesión
+  como en la 10b. Así no hace falta acotar el `Snackbar` de Sesión: nunca se le ofrece una serie que viene de un
+  Cronómetro. Si `iniciar` falla, la serie igual quedó guardada y se sigue sin cronómetro.
+- Motivo: ofrecerlo en Sesión después de pasar por el Cronómetro daría una oferta que vence a los pocos segundos o
+  una ventana que arranca de nuevo.
+- Costo aceptado: al vencer el aviso la pantalla se reacomoda una vez (el botón del pie baja), igual que en Sesión.
+
+**D-87 — Cronómetro: tic, háptica de fin y salida de la pantalla (parte 10c)**
+- Estado: CERRADA (2026-10-27).
+- El `CronometroViewModel` arma el estado con `Descanso.estadoEn(reloj())` y lo vuelve a armar justo cuando el
+  número cambia de segundo (`milisHastaElProximoTic`) o vence la ventana de deshacer, no a un ritmo fijo; frena
+  cuando nada va a cambiar solo. `stateIn` con `WhileSubscribed(5 s)`: en segundo plano deja de calcular y al volver
+  la pantalla relee con `reabrir()` (que reprograma la alarma o marca avisado, D-84).
+- Háptica de confirmación (`Confirm`) solo cuando el ViewModel ve pasar de CORRIENDO o POR_TERMINAR a TERMINADO
+  dentro de una misma suscripción. No se usa `avisoDado` para decidirlo: con la app a la vista, el receptor de la
+  alarma lo marca justo al fin y se perdería la háptica en el caso en vivo; abrir o volver ya en TERMINADO no la da
+  porque no hay transición vista.
+- La pantalla sale sola (evento `Volver`) cuando el descanso deja de existir, una sola vez y salvo que la salida
+  la haya pedido una acción (omitir, registrar serie, deshacer). Atrás del sistema es el `popBackStack` por defecto:
+  vuelve a Sesión sin detener el descanso.
+- "Registrar serie {k}" hace `omitir()` y, aunque falle, abre Registrar serie: registrar la serie siguiente corta el
+  descanso de todos modos. En la pila, Registrar serie reemplaza al Cronómetro y queda sobre Sesión.
+- Pantalla encendida (`MantenerPantallaEncendida`) solo con el descanso corriendo, no en TERMINADO.
+- Sesión (`SesionViewModel`) suma `DescansoRepository` para la tarjeta "Descanso mm:ss", que usa el mismo tic y solo
+  se muestra con el descanso corriendo. "Continuar" en Hoy y Entrenar sigue abriendo Sesión (la tarjeta lleva al
+  Cronómetro): la spec 10b decía que abriría el Cronómetro y se corrigió.
+
+**D-88 — Permiso `POST_NOTIFICATIONS`: se pide al abrir Registrar serie, una vez y sin insistir (parte 10c)**
+- Estado: CERRADA (2026-10-27). Cambiada por D-90: ahora se pide al abrir el Cronómetro y no en Registrar serie.
+- Decisión: `PedirPermisoDeAvisos` lo pide en Android 13+ al abrir Registrar serie, antes del primer descanso, solo
+  si no está concedido y si el sistema no informa un rechazo previo (`shouldShowRequestPermissionRationale`), así
+  que como mucho aparece un diálogo del sistema en la vida de la instalación. No lleva diálogo propio de
+  explicación ni guarda un "ya pedí" en DataStore. Rechazarlo no cambia nada: el cronómetro funciona y al volver
+  figura "Terminado".
+- Motivo: pedirlo al guardar la primera serie obligaba a esperar la respuesta antes de navegar y se perdía si se
+  recreaba la actividad; pedirlo al abrir Registrar serie no bloquea nada. El diálogo del sistema se suma una vez a
+  los toques de la primera serie y no cuenta como toque de Glasser.
+- Límite: si el alumno cierra el diálogo sin responder, el sistema lo cuenta como rechazo y no se vuelve a pedir.
+
+**D-89 — Cronómetro: composición de la pantalla (parte 10c)**
+- Estado: CERRADA (2026-10-27).
+- "+30 s", "Omitir descanso" y "Registrar serie {k}" van en el pie (mitad inferior, zona del pulgar), no entre el
+  contenido: el contenido scrollea encima, así que con fuente al 200 % a 320 dp los controles quedan siempre a la
+  vista. Los dos botones compactos van en un `FlowRow` con `weight(1f)`: pasan a dos filas si no entran.
+- TalkBack: solo el texto de estado es región viva (Polite) y su `contentDescription` cambia por fase ("Descansá",
+  "Quedan 10 segundos", "Descanso terminado, seguí con la serie {k}"). El tiempo se lee como duración al enfocarlo
+  ("Tiempo de descanso restante: 1 minuto 12 segundos") y no es región viva.
+- La tarjeta de Sesión usa `GlassCardVariant.Small` (48 dp mínimo), no `Normal` como decía el dibujo de 5.4.
+- Cambios de la revisión UX (D-90 a D-95): el pie lleva las tres acciones solo con fuente normal (D-93), el estado
+  "Ya casi" ya no es región viva y el tiempo se lee por decenas (D-92).
+
+**D-90 — Permiso de notificaciones: se pide al abrir el Cronómetro (cambia D-88; parte 10c, revisión UX)**
+- Estado: CERRADA (2026-10-27). Decisión del usuario, a partir de la revisión de `ux-ui`.
+- Decisión: `rememberAvisosDelSistema` (reemplaza a `PedirPermisoDeAvisos`) pide `POST_NOTIFICATIONS` la primera
+  vez que se abre el Cronómetro, con la misma lógica de D-88 (una sola vez, sin insistir, según
+  `shouldShowRequestPermissionRationale`). Registrar serie ya no lo pide. Si queda denegado, el Cronómetro muestra
+  una línea `bodySmall` no bloqueante: "Activá los avisos en Ajustes para enterarte cuando termine el descanso." Se
+  vuelve a leer al volver a la pantalla (ON_RESUME): si lo activó en Ajustes, la línea desaparece.
+- Motivo: el diálogo del sistema interrumpía el recorrido de la primera serie (ícono, "Empezá", "Guardar serie": 3
+  toques) justo donde el alumno tiene que registrar rápido. En el Cronómetro ya vio lo que hace la app y el
+  diálogo no está en el camino de la primera serie.
+- Límite: el primer aviso de fin con la app en segundo plano depende de que el alumno acepte en ese primer
+  Cronómetro. Si cierra el diálogo sin responder, el sistema lo cuenta como rechazo (igual que en D-88).
+
+**D-91 — Aviso puntual: acción para activar la alarma exacta, sin diálogos ni bloqueos (parte 10c, revisión UX)**
+- Estado: CERRADA (2026-10-27). Decisión del usuario.
+- Contexto: `setAlarmClock` se descartó porque también exige `SCHEDULE_EXACT_ALARM`. `AlarmaDeDescanso` queda como
+  está (D-84): exacta si hay permiso, inexacta si no. El permiso no se concede solo en Android 14 o más, así que sin
+  una vía para pedirlo el aviso con pantalla bloqueada podía demorarse sin que el alumno lo supiera.
+- Decisión: en Android 12 o más, si `AlarmManager.canScheduleExactAlarms()` es `false`, el Cronómetro muestra una
+  línea `bodySmall` ("Con la pantalla bloqueada, el aviso puede demorarse.") con la acción "Activar aviso puntual",
+  que abre `Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM` con el `Uri` del paquete. No hay diálogo propio ni se
+  bloquea nada; se vuelve a consultar al volver (ON_RESUME) y la línea desaparece sola al concederlo. El manifest
+  ya declaraba `SCHEDULE_EXACT_ALARM`; si el dispositivo no tiene esa pantalla de Ajustes, no pasa nada.
+
+**D-92 — Cronómetro: TalkBack sin relecturas por segundo (parte 10c, revisión UX)**
+- Estado: CERRADA (2026-10-27).
+- La barra de progreso es decorativa (`GlassProgressBar` acepta `stateDescription = null` y sale del árbol de
+  accesibilidad): el tiempo y el total ya dicen lo mismo y cambiaba por segundo.
+- La descripción del número del Cronómetro y de la tarjeta de Sesión cambia solo cada 10 s: "Tiempo de descanso
+  restante: unos 1 minuto 20 segundos" (decena hacia arriba, `segundosAproximados`); con 10 s o menos queda fija en
+  "10 segundos o menos" y en 00:00 dice "0 segundos". El valor exacto está en la acción de accesibilidad "Escuchar
+  el tiempo exacto", que lo anuncia al pedirlo. Se prefirió una acción a un `stateDescription` exacto porque
+  cualquiera de los dos que cambie por segundo se vuelve a leer.
+- "Ya casi": el nodo visible usa su texto natural, sin región viva ni descripción pisada. "Quedan 10 segundos" sale
+  una sola vez como anuncio puntual (`announceForAccessibility`) al verlo pasar de "Descansá" a "Ya casi", no al
+  abrir la pantalla ya en esa fase. "Descansá" y "Listo, seguí con la serie {k}" siguen siendo región viva.
+- "+30 s": el nombre accesible empieza por el texto visible ("+30 s, sumar 30 segundos al descanso") y, con el tope,
+  el `stateDescription` dice "Llegaste al máximo de 10 minutos".
+- El bloque "Serie {k} registrada" suma la acción "Deshacer serie {k} de {ejercicio}" mientras dura la ventana,
+  como la tarjeta de ejercicio en Sesión.
+
+**D-93 — Cronómetro con fuente grande: lo secundario al final del scroll (parte 10c, revisión UX)**
+- Estado: CERRADA (2026-10-27). Mismo criterio que D-69 y que Hoy, Registrar serie y Resumen.
+- Con `fontScale >= 1,5` "+30 s" y "Omitir descanso" pasan al final del scroll del cuerpo y el pie queda con
+  "Registrar serie {k}" y el aviso de Deshacer: con tres botones y el aviso el pie ocupaba más que el contenido en
+  320 × 568 dp. Con fuente normal siguen en el pie (D-89). Preview a 320 × 568 dp, 200 %, con el aviso visible.
+- "+30 s" y "Omitir descanso" se separan 12 dp en lugar de 8.
+- Pendiente (BAJO): reservar la altura del aviso de Deshacer mientras dure el descanso para que el botón del pie no
+  baje al vencer la ventana. Como la altura del aviso cambia con la fuente y el contenido, no es trivial; el costo
+  de D-86 sigue aceptado.
+
+**D-94 — "Siguiente" sigue al ejercicio de la serie que abrió el descanso (parte 10c, revisión UX)**
+- Estado: CERRADA (2026-10-27).
+- `ProgresoDeSesion.siguienteTras(ejercicioRutinaId)`: si el ejercicio de la serie que abrió el descanso sigue
+  incompleto, "Siguiente" es la próxima serie de ese ejercicio; si no, el primero incompleto. Antes era siempre el
+  primero incompleto, que mandaba a un ejercicio anterior si el alumno había saltado el orden de la rutina.
+  El Cronómetro y la tarjeta de Sesión usan la misma regla. El botón del pie de Sesión no cambia: sigue en el
+  primer ejercicio incompleto.
+
+**D-95 — Tarjeta de descanso de Sesión: fija y hasta registrar o omitir (parte 10c, revisión UX)**
+- Estado: CERRADA (2026-10-27).
+- La tarjeta sale del `LazyColumn` y queda fija sobre la lista, así que no se va con el scroll. Al llegar a 00:00 no
+  desaparece: pasa a "Listo, seguí con la serie {k}" y se queda hasta que se registre esa serie o se omita el
+  descanso (el repositorio ya conservaba el descanso terminado, así que no hubo cambio en la capa de datos). El
+  alto es el mismo en los dos estados (no hay saltos). `DescansoEnSesion` suma `siguienteNumero` y `terminado`.
+- `CronometroViewModel` conserva el último `Contenido` mientras la pantalla se va por una acción propia (omitir,
+  deshacer, registrar serie), sin pasar por `Cargando`.
+- Pendiente (BAJO): separar en `SesionViewModel` el flujo del descanso (un estado por segundo) del de la lista, que
+  hoy se vuelve a armar completa cada segundo con la tarjeta visible. Exige un segundo `StateFlow` y cambiar la
+  firma de `SesionContent`; no es barato, queda anotado.
+
+**D-06 — Implementación del cronómetro de descanso**
+- Estado: CERRADA (2026-10-27) con D-82: alarma del sistema más notificación, sin foreground service. El texto de
+  abajo es el original.
+- Problema: el cronómetro tiene que seguir corriendo con la pantalla bloqueada y avisar con vibración. Las opciones son un foreground service (con el tipo de servicio que exijan las versiones nuevas de Android) o una alarma.
+- Propuesta: se decide en la parte 10, con una prueba en un dispositivo real.
 
 **D-76 — Modelo local del entrenamiento: sesión, series y limpieza parcial al cerrar sesión (Room v5, parte 10b)**
 - Estado: CERRADA (2026-10-24). Decisión del usuario sobre la limpieza: al cerrar sesión se borran las sesiones

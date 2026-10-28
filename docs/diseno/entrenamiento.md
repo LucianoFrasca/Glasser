@@ -1,6 +1,6 @@
 # Entrenamiento — recorrido crítico del alumno (parte 10, RF-01)
 
-Alcance: Hoy → Entrenar → Sesión → Registrar serie → Cronómetro de descanso → Resumen, más el indicador de sincronización, el rechazo definitivo de una serie, "Deshacer" y el cierre de sesión con registros sin enviar. **No cubre** el mecanismo del cronómetro en segundo plano (D-06, se define aparte en la 10c), el reemplazo de ejercicios (D-37, parte 10d), Nutrición, Progreso ni Perfil.
+Alcance: Hoy → Entrenar → Sesión → Registrar serie → Cronómetro de descanso → Resumen, más el indicador de sincronización, el rechazo definitivo de una serie, "Deshacer" y el cierre de sesión con registros sin enviar. El mecanismo del cronómetro en segundo plano se cerró en la 10c (D-82 a D-85, cierra D-06). **No cubre** el reemplazo de ejercicios (D-37, parte 10d), Nutrición, Progreso ni Perfil.
 
 Referencias: `docs/producto.md` §2, §6, §7, RF-01, RNF-02, RNF-05 a RNF-08, RNF-15 a RNF-19; `docs/arquitectura.md` §3 (outbox); `docs/decisiones.md` D-06, D-34, D-37, D-38, D-40, D-44; `docs/diseno/sistema-de-diseno.md` ("el sistema"); `docs/diseno/rutinas.md` (formato de parámetros, `GlassDialog`); `docs/diseno/alumnos.md` (consentimiento, `GlassDestructiveButton`); `docs/diseno/auth.md` (Login). Contrato real: `GET /api/alumno/rutina` (`RutinaResponse`, `EjercicioRutinaResponse`: `series`, `repeticionesMin/Max`, `descansoSegundos`, `cargaSugeridaKg`, `pideRir`, `nota`) y `POST /api/alumno/entrenamientos`, `.../series`, `.../finalizar` (D-44: peso 0 a 999,99; repeticiones 1 a 100; RIR 0 a 5 o `null`; hasta 200 series por sesión).
 
@@ -23,6 +23,7 @@ De pie, una mano, pulgar, 60 a 180 s entre series, pantalla transpirada, música
 Un toque es una pulsación sobre un control (botón, chip, paso de un stepper, campo). **Escribir un número en el teclado no suma toques**: cuenta el toque que abre el campo. Mantener presionado un stepper cuenta como un toque. El ícono de la app cuenta como el primer toque; el login queda afuera (necesita red, `auth.md`).
 
 Criterios del producto, tal como se verifican:
+- **El diálogo del sistema de notificaciones no está en este recorrido** (D-90): se pide la primera vez que se abre el Cronómetro, después de guardar la primera serie, no al abrir Registrar serie. No suma toques a la primera serie y no cuenta como toque de Glasser.
 - **Registrar una serie lleva ≤ 3 toques.** Medido desde el cronómetro o la lista: abrir el registro (1) + cambiar un valor (1, opcional) + "Guardar serie" (1). Los valores llegan **precargados** (ver 6.3), así que el caso típico son **2 toques**.
 - **Del ícono a la primera serie en menos de 4 toques y sin red:** ícono (1) → "Empezá" (2) → "Guardar serie" (3) = **3 toques**. Requiere la rutina ya descargada (ver 0.3).
 - "Comí lo asignado" = 1 toque no aplica acá (Nutrición, parte 12).
@@ -87,7 +88,7 @@ Diálogo: título "¿Cerrar sesión?". El cuerpo se arma con los párrafos que a
 | `n` = 1 | "Tenés 1 registro sin enviar. No se pierde: queda guardado en este celular y se envía cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no lo ve ni se le envía." |
 | solo operaciones de la sesión | "Tenés datos de tu entrenamiento sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían." |
 
-**En 10a (D-67)** los párrafos de pendientes (`n` >= 2, `n` = 1 y solo operaciones de la sesión) y el de entrenamiento en curso no existían: se usaba uno solo, sin número: "Tenés datos sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían." **Desde 10b** (el conteo vuelve junto con la fila de 0.5, `estadoDeEnvio` de D-79) se usan las variantes de la tabla: "entrenamiento en curso", `n` >= 2, `n` = 1 y solo operaciones de la sesión. `n` cuenta series, también las que están en la ventana de deshacer (5.7). El aviso del Login (más abajo) sigue en 10c. El párrafo "Estás sin conexión..." sale de una consulta de conectividad hecha **al abrir el diálogo**, no del estado de la fila de sincronización (D-64).
+**En 10a (D-67)** los párrafos de pendientes (`n` >= 2, `n` = 1 y solo operaciones de la sesión) y el de entrenamiento en curso no existían: se usaba uno solo, sin número: "Tenés datos sin enviar. No se pierden: quedan guardados en este celular y se envían cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían." **Desde 10b** (el conteo vuelve junto con la fila de 0.5, `estadoDeEnvio` de D-79) se usan las variantes de la tabla: "entrenamiento en curso", `n` >= 2, `n` = 1 y solo operaciones de la sesión. `n` cuenta series, también las que están en la ventana de deshacer (5.7). El aviso del Login (más abajo) no entró en la 10c y todavía no tiene parte asignada. El párrafo "Estás sin conexión..." sale de una consulta de conectividad hecha **al abrir el diálogo**, no del estado de la fila de sincronización (D-64).
 
 **Si el cierre de sesión falla** (error al borrar la sesión local, raro), el botón "Cerrar sesión" vuelve a quedar disponible y un `Snackbar` dice "No pudimos cerrar tu sesión. Probá de nuevo." (D-70).
 
@@ -147,7 +148,7 @@ Login ─► (Consentimiento, ya existe) ─► HOY ◄────────�
 |---|---|
 | **10a** | **Hoy** y **Entrenar**, sin botón para empezar (no hay a dónde llevarlo: un botón sin destino sería un stub), con `GlassBottomNav` de dos destinos. Lectura de la rutina desde Room con su descarga y todos sus estados. Cierre de sesión desde Hoy con confirmación y limpieza de cachés (sin las variantes de pendientes de entrenamiento, que todavía no existen). |
 | **10b** | Sesión, Registrar serie, Resumen, "Empezá" y "Continuar" (Hoy) y "Empezá" por día (Entrenar), registro en Room + outbox, indicador de sincronización con datos reales. "Guardar serie" vuelve siempre a Sesión, con "Deshacer" 10 s (5.7). Rechazo definitivo como banner con conteo por serie y marca por serie (0.6). Variantes del diálogo de cierre de sesión con conteos y con entrenamiento en curso (0.7). **Del cronómetro, nada.** |
-| **10c** | Cronómetro entero: pantalla, estados y mecanismo (D-06), con "Guardar serie" abriéndolo y la tarjeta de descanso en Sesión. El aviso del Login (0.7). La cola y el `SyncWorker` ya envían desde la 10b. |
+| **10c** | Cronómetro entero: pantalla, estados y mecanismo (D-82 a D-85, cierra D-06), con "Guardar serie" abriéndolo y la tarjeta de descanso en Sesión. La cola y el `SyncWorker` (WorkManager) ya envían desde la 10b. El aviso del Login (0.7) **no** entra en la 10c: queda sin parte asignada. |
 | **10d** | Reemplazar o agregar ejercicios (D-37). En 10b y 10c la pantalla Sesión solo deja el lugar (ver 5.3). |
 
 ---
@@ -212,7 +213,7 @@ Reutilizados: `GlassScreen`, `GlassTopBar` (acción `GlassTextButton`), `GlassCa
 | **Sin conexión, nunca bajó la rutina** | Título "Todavía no bajamos tu rutina", cuerpo "Conectate una vez para descargarla. Después la vas a poder usar sin conexión." y `GlassPrimaryButton` "Reintentar", igual que el caso anterior. |
 | **Error al descargar** (5xx, timeout, 404) sin rutina en Room | Título "No pudimos bajar tu rutina", cuerpo "Probá de nuevo en un rato." y `GlassPrimaryButton` "Reintentar". Con rutina en Room, el error de refresco **no se muestra**. |
 | **Revisando** (después de tocar "Volver a revisar" o "Reintentar") | Es una acción de red (sistema 5.1): el botón pasa a `GlassPrimaryButton(loading = true)`, con spinner en vez de texto, y no se puede tocar. Lo que se ve alrededor no cambia. |
-| **Sesión en curso al reabrir la app** | Tarjeta `Active` con "Hiciste {a} de {b} series" y "Empezaste a las {HH:mm}", y botón **"Continuar"** (10b). La app abre en Hoy, no salta sola a la sesión. Desde la 10c, si el cronómetro sigue corriendo, "Continuar" abre el Cronómetro (7.7). |
+| **Sesión en curso al reabrir la app** | Tarjeta `Active` con "Hiciste {a} de {b} series" y "Empezaste a las {HH:mm}", y botón **"Continuar"** (10b). La app abre en Hoy, no salta sola a la sesión. Con el cronómetro corriendo, "Continuar" abre igual Sesión, que muestra arriba la tarjeta "Descanso" para volver al Cronómetro (5.4 y 7.7). |
 | **Sesión en curso de una versión anterior de la rutina** | Si `versionRutina` de la sesión difiere de la vigente (el coach publicó una versión nueva), Hoy **igual** muestra la sesión en curso con "Continuar": manda la copia del día de la sesión, no la rutina vigente (regla 4 y 0.3). La rutina nueva se ve en Entrenar, con todos los "Empezá" deshabilitados (4.6). |
 | **Sincronización** | Fila de 0.5: sincronizado, sin conexión, pendiente, pendiente sin conexión, pendiente sin serie. |
 | **Rechazo definitivo** | `GlassErrorBanner` con el conteo de series, sin acciones, sobre la tarjeta (0.6). |
@@ -254,7 +255,7 @@ Un alumno en BAJA no llega acá: su sesión se revoca y vuelve al Login (alumnos
 
 ### 3.10 Criterios de aceptación de UX
 1. Con la rutina en Room, Hoy se pinta sin red y sin spinner en menos de 2 s desde el arranque en frío (RNF-01).
-2. **Del ícono a la primera serie en menos de 4 toques y sin red** (ícono, "Empezá", "Guardar serie": 3).
+2. **Del ícono a la primera serie en menos de 4 toques y sin red** (ícono, "Empezá", "Guardar serie": 3). El diálogo de permiso de notificaciones no entra en esa cuenta: lo pide el Cronómetro después de la primera serie (D-90).
 3. "Sin rutina" muestra exactamente "Tu coach todavía no te asignó una rutina" y no se trata como error.
 4. Reabrir la app con una sesión en curso muestra "Continuar" sin pasos extra y sin perder series.
 5. El indicador cubre sincronizado, pendiente, sin conexión y error con **texto**, no solo color.
@@ -376,7 +377,7 @@ Alumno de pie, entre series o parado frente a la máquina. Mira de reojo, a vece
 │ ←   Día 1 · Pecho y tríceps               │  GlassTopBar, gradiente Training
 ├──────────────────────────────────────────┤
 │ ┌──────────────────────────────────────┐ │
-│ │ Descanso  01:12                      ›│ │  GlassCard Normal clickeable, solo con descanso corriendo (7.7)
+│ │ Descanso  01:12                      ›│ │  GlassCard Small clickeable, FIJA sobre la lista, mientras exista el descanso (7.7)
 │ └──────────────────────────────────────┘ │
 │ Sin conexión. Todo se guarda en tu celular│  bodySmall (solo sin red, 0.5)
 │ ┌─ Active ─────────────────────────────┐ │
@@ -407,6 +408,8 @@ Alumno de pie, entre series o parado frente a la máquina. Mira de reojo, a vece
 └──────────────────────────────────────────┘
 ```
 
+**Tarjeta de descanso (10c, D-95):** `GlassCard` `Small` (48 dp de alto mínimo) **fija sobre la lista**, fuera del `LazyColumn` (no se va con el scroll), antes del aviso de sin conexión. "Descanso" a la izquierda, "{mm:ss}" en lima y un chevron decorativo a la derecha; un toque abre el Cronómetro. Se actualiza una vez por segundo. **Al llegar a 00:00 no desaparece:** pasa a "Listo, seguí con la serie {k}" (el mismo {k} que el "Siguiente" del Cronómetro, 7.8) y se queda ahí, con el mismo alto (sin saltos de layout), hasta que se registre esa serie o se omita el descanso. TalkBack la lee como "Descanso, quedan unos 1 minuto 20 segundos. Volver al cronómetro, botón.": el tiempo cambia solo por decenas de segundos, con 10 s o menos dice "10 segundos o menos" y el valor exacto se pide con la acción "Escuchar el tiempo exacto" (7.9). Terminada: "Descanso terminado, seguí con la serie 3. Volver al cronómetro, botón." Sin región viva.
+
 Cuando no queda ninguna serie por hacer, el botón del pie pasa a **"Finalizar entrenamiento"** y el "Finalizar entrenamiento" del final del scroll desaparece (queda una sola vía).
 
 Después de guardar una serie, el `Snackbar` "Serie guardada · Deshacer" se apoya **encima del botón del pie, sin taparlo** (5.7):
@@ -435,7 +438,7 @@ Cada serie registrada es una línea de texto: "Serie {k} · {peso} kg × {reps}"
 - **Error:** si faltara la copia del día de la sesión (no debería pasar, ver 10), título "No pudimos abrir este entrenamiento" y `GlassTextButton` "Volver a Hoy".
 - **Sin conexión:** una línea `bodySmall` "Sin conexión. Todo se guarda en tu celular." arriba de la lista. No bloquea, no es banner de error.
 - **Pendiente de sincronizar:** marca por serie (arriba). La fila completa vive solo en Hoy.
-- **Descanso corriendo (10c):** tarjeta chica clickeable arriba, ver 7.7. En 10b no existe.
+- **Descanso corriendo (10c):** tarjeta chica clickeable arriba, ver 5.4 y 7.7. En 10b no existe.
 - **Serie recién guardada (10b):** `Snackbar` "Serie guardada" con "Deshacer" durante 10 s (5.7). La serie ya aparece en su tarjeta, con el progreso actualizado y sin marca de sincronización mientras dure la ventana (0.5).
 - **Series extra:** si un ejercicio ya cumplió su objetivo y el alumno toca la tarjeta, Registrar serie abre con "Serie 5 (extra)".
 - **Finalizar:** con series sin hacer, `GlassDialog` "¿Finalizar el entrenamiento?"; sin ninguna serie registrada, el cuerpo cambia (5.8). Con todo hecho, no pregunta.
@@ -446,6 +449,7 @@ Cada serie registrada es una línea de texto: "Serie {k} · {peso} kg × {reps}"
   - **Con un toque en "Deshacer"** la serie desaparece de la lista (se borra del celular y de la cola en una sola transacción), el progreso baja ("2 de 4 series" pasa a "1 de 4 series"), la tarjeta vuelve al estado que le corresponde y el `Snackbar` se cierra. La **precarga** de la próxima serie vuelve al valor anterior: como si la serie nunca se hubiera guardado (6.3: la serie anterior de la sesión o, si era la primera, la de la última vez, la carga sugerida o vacío). El número de serie también se reutiliza ("Serie 2" otra vez).
   - **Varias series seguidas:** cada "Guardar serie" **reemplaza** el `Snackbar` por uno nuevo y **solo se puede deshacer la última**. Deshacer una anterior desordenaría las series (el orden de cada una es el siguiente al máximo) y la próxima chocaría con un orden repetido. La anterior queda guardada; ya no ofrece "Deshacer".
   - **Si ya no se puede** (se tocó cuando la serie ya estaba saliendo, o el sistema alargó el `Snackbar` más de la ventana, o el reloj del celular se corrió): no se borra nada y un `Snackbar` corto, sin acción, dice "Ya no se puede deshacer esta serie."
+  - **Con cronómetro (10c, decisión del usuario, D-86):** si "Guardar serie" abre el Cronómetro, **el aviso lo ofrece el Cronómetro** (7.7) y Sesión **no** lo vuelve a mostrar al volver, aunque falten segundos: una oferta que vencería a la mitad no sirve. Esta pantalla ofrece "Deshacer" solo cuando se llega desde Registrar serie **sin** cronómetro (descanso de 0 s o última serie del día).
   - **Si se sale de Sesión** (abrir Registrar serie, atrás a Hoy) el `Snackbar` se descarta y la serie ya no se puede deshacer desde la pantalla, aunque falten segundos: el "Deshacer" siempre es de la serie que se acaba de guardar y de la pantalla donde se la ve.
   - **Costo aceptado:** la cola retiene la serie 10 s y suma 1 s de margen, así que **una serie puede tardar hasta 11 s más en llegar al backend** (D-77). Finalizar el entrenamiento espera detrás de ella (la cola respeta el orden), así que "Guardado y enviado." en Resumen puede tardar esos segundos más.
   - **Toques:** "Deshacer" es **opcional y posterior** a la tarea: no cuenta en el "Registrar serie ≤ 3 toques" (Sesión → Registrar serie (1) + cambio (0 o 1) + "Guardar serie" (1)) ni en los 3 del ícono a la primera serie.
@@ -591,10 +595,10 @@ Es una **pantalla completa** y no una hoja: no hay un componente de hoja en el s
 
 ## 7. Pantalla E — Cronómetro de descanso (parte 10c)
 
-**Entera en la 10c** (decisión del usuario): la pantalla, sus estados y el mecanismo (D-06) se construyen juntos. **En 10b no existe**: "Guardar serie" vuelve siempre a Sesión (6.7), y tampoco está la tarjeta de descanso de Sesión (5.4). Todo lo que sigue describe la 10c.
+**Entera en la 10c** (decisión del usuario): la pantalla, sus estados y el mecanismo (D-82 a D-85, cierra D-06) se construyen juntos. **En 10b no existe**: "Guardar serie" vuelve siempre a Sesión (6.7), y tampoco está la tarjeta de descanso de Sesión (5.4). Todo lo que sigue describe la 10c.
 
 ### 7.1 Objetivo
-Decirle al alumno cuánto le queda de descanso y qué viene después, sin que tenga que pensar. RF-01 paso 5. Lo visual y los estados están acá; cómo corre con la pantalla bloqueada y cómo avisa en segundo plano se define en la 10c (D-06).
+Decirle al alumno cuánto le queda de descanso y qué viene después, sin que tenga que pensar. RF-01 paso 5. Lo visual y los estados están acá; cómo corre con la pantalla bloqueada y cómo avisa en segundo plano lo resuelve el instante absoluto de fin en Room más una alarma del sistema y una notificación (D-82 a D-85).
 
 ### 7.2 Usuario y contexto
 Entre series, con 60 a 180 s, de pie, mirando de reojo a un metro de distancia, con ruido. El número tiene que leerse sin acercarse.
@@ -619,16 +623,20 @@ Entre series, con 60 a 180 s, de pie, mirando de reojo a un metro de distancia, 
 │  ▬▬▬▬▬▬▬▬▬▬▬▬░░░░░░░░                    │  GlassProgressBar
 │       Descanso total: 1 min 30 s          │  bodySmall
 │                                            │
+│ Activá los avisos en Ajustes para...      │  bodySmall, solo si rechazó las notificaciones (7.7)
+│ Con la pantalla bloqueada, el aviso puede  │  bodySmall + acción "Activar aviso puntual",
+│ demorarse.  [Activar aviso puntual]        │  solo sin alarma exacta (7.7)
 │ Siguiente: Serie 3 de 4                   │  bodyMedium
 │ Press de banca plano con barra            │
 │                                            │
-│ [   + 30 s   ]  [ Omitir descanso ]      │  GlassCompactButton x2 (fila de 48+)
+│ [   + 30 s   ]  [ Omitir descanso ]      │  GlassCompactButton x2 (fila de 48+, 12 dp entre áreas)
 │ [       Registrar serie 3        ]       │  GlassPrimaryButton (pie)
 └──────────────────────────────────────────┘
 ```
+**Fuente grande (D-93):** con `fontScale >= 1,5` "+30 s" y "Omitir descanso" pasan al **final del scroll del cuerpo** (después de "Siguiente" y de los avisos) y el pie queda solo con "Registrar serie {k}" y, mientras dure, el aviso "Serie guardada · Deshacer". Precedente: D-69 y §3.9. Hay un preview a 320 × 568 dp con 200 % y el aviso a la vista.
 
 ### 7.5 Componentes
-Reutilizados: `GlassScreen` (`Training`), `GlassTopBar`, `GlassNumeralDisplay`, `GlassProgressBar`, `GlassCompactButton`, `GlassPrimaryButton`. Nuevos: ninguno. Los botones compactos tienen 36 dp visuales y 48 dp de área, con 8 dp entre áreas; en la fila se reparten el ancho (`weight(1f)`) para que el área real sea grande.
+Reutilizados: `GlassScreen` (`Training`), `GlassTopBar`, `GlassNumeralDisplay`, `GlassProgressBar`, `GlassCompactButton`, `GlassPrimaryButton`. Nuevos: ninguno. Los botones compactos tienen 36 dp visuales y 48 dp de área, con 12 dp entre áreas; en la fila se reparten el ancho (`weight(1f)`) para que el área real sea grande.
 
 ### 7.6 Estados
 Es una máquina de estados; la pantalla no usa red.
@@ -644,32 +652,39 @@ Es una máquina de estados; la pantalla no usa red.
 - **No depende del color:** "Por terminar" y "Terminado" cambian además el texto de estado; la barra de progreso se acerca al final.
 - **Tope:** el restante no pasa de 10:00 (el máximo de descanso que carga el coach, 600 s); con 9:30 o más "+30 s" queda deshabilitado.
 - **Cuándo no hay cronómetro:** descanso de 0 s o última serie del día. Se vuelve a Sesión directo.
-- **Terminó mientras la app no estaba a la vista o se reabrió después:** al volver aparece en "Terminado", sin repetir el aviso (la 10c define cuándo avisó).
+- **Terminó mientras la app no estaba a la vista o se reabrió después:** al volver aparece en "Terminado", sin repetir el aviso ni la háptica (ya avisó la notificación, D-85, o `reabrir` lo marca avisado).
 - **Cargando, vacío, error, sin conexión, pendiente de sincronizar:** no aplican. El cronómetro no usa red y la serie ya quedó guardada. No muestra el indicador de sincronización.
-- **Aviso al terminar (la 10c define el mecanismo):** vibración y sonido cortos. En pantalla: el cambio a "Terminado" y, con la app a la vista, háptica de confirmación.
+- **Aviso al terminar:** vibración y sonido cortos de la notificación (D-85). En pantalla: el cambio a "Terminado" y, solo si se lo ve pasar de "Ya casi" a 00:00 con la pantalla a la vista, háptica de confirmación. Si se abre ya en "Terminado", no hay háptica.
 
 ### 7.7 Interacciones
-- **Se abre solo** al guardar una serie (no hay que tocar nada para que arranque, RF-01). Con el cronómetro, "Deshacer" (5.7) se ofrece al volver a Sesión, no en esta pantalla: la 10c define si el `Snackbar` sobrevive al paso por el Cronómetro.
+- **Se abre solo** al guardar una serie (no hay que tocar nada para que arranque, RF-01) y ocupa el lugar de Registrar serie en la pila.
+- **"Deshacer" en el Cronómetro (decisión del usuario, D-86).** Mientras dura la ventana real de 10 s de la serie recién guardada, contada desde que se registró (no desde que se abrió la pantalla), el Cronómetro muestra arriba del botón del pie "Serie guardada · Deshacer" (el mismo aviso de 5.7, con su acción de 48 dp y "Deshacer serie {k} de {ejercicio}" para TalkBack, anunciado una vez con región Polite). Un toque en "Deshacer" borra la serie, **corta el descanso** y vuelve a Sesión **sin cronómetro**, con "Serie {k} deshecha" para TalkBack y una vibración leve. Al vencer la ventana el aviso desaparece solo; si ya no se puede deshacer, un `Snackbar` corto dice "Ya no se puede deshacer esta serie." y el descanso sigue. Es una oferta propia del Cronómetro: **no se vuelve a ofrecer en Sesión**, y el aviso se acaba aunque el descanso siga o ya haya terminado. Al desaparecer el aviso la pantalla se reacomoda una vez (el botón del pie baja); se aceptó por consistencia con Sesión.
 - "+30 s": 1 toque. "Omitir descanso": 1 toque. "Registrar serie {k}": 1 toque; detiene el descanso y abre Registrar serie.
-- **Atrás del sistema:** vuelve a Sesión **sin detener** el descanso. Sesión muestra arriba una tarjeta chica "Descanso {mm:ss}" (1 toque la devuelve al Cronómetro). No se corta un descanso por un gesto accidental.
-- Cuenta atrás **fiel al reloj absoluto**, no a un contador en pantalla (lo garantiza la 10c).
-- Háptica: tic leve en "+30 s"; vibración y sonido de fin (10c). Sin sonido en el resto.
-- Pantalla siempre encendida mientras el descanso corre.
+- **Atrás del sistema:** vuelve a Sesión **sin detener** el descanso. Sesión muestra arriba una tarjeta chica "Descanso {mm:ss}" (5.4; 1 toque la devuelve al Cronómetro). No se corta un descanso por un gesto accidental. La barra superior **no** tiene flecha: la salida es Atrás, "Omitir descanso" o "Registrar serie {k}".
+- **"Omitir descanso":** corta el descanso y vuelve a Sesión. **"Registrar serie {k}":** corta lo que quede y abre Registrar serie del ejercicio que sigue, en 1 toque; Sesión queda debajo.
+- **Si el descanso deja de existir** mientras se mira la pantalla (se omitió, se finalizó la sesión), la pantalla vuelve a Sesión sola.
+- **Permiso de notificaciones (Android 13 o más, D-90, cambia D-88):** el sistema lo pide **la primera vez que se abre el Cronómetro**, una sola vez y sin insistir; ya no se pide en Registrar serie, para no sumar un diálogo al recorrido de la primera serie. Si el alumno lo rechaza, el cronómetro funciona igual y al volver figura "Terminado"; no se vuelve a pedir ni se bloquea nada, y el Cronómetro muestra una línea `bodySmall` debajo de "Siguiente": "Activá los avisos en Ajustes para enterarte cuando termine el descanso." Desaparece sola si lo activa.
+- **Aviso puntual (Android 12 o más, D-91):** si `canScheduleExactAlarms()` es falso, otra línea `bodySmall` ("Con la pantalla bloqueada, el aviso puede demorarse.") con la acción "Activar aviso puntual" (48 dp) que abre los Ajustes de alarmas y recordatorios de la app. Sin diálogos ni bloqueos; desaparece al concederlo.
+- Cuenta atrás **fiel al reloj absoluto**, no a un contador en pantalla: la pantalla recalcula desde el fin guardado cada vez que el número cambia de segundo.
+- Háptica: tic leve en "+30 s" y en "Deshacer"; confirmación al pasar a "Terminado" en vivo; vibración y sonido de fin de la notificación (D-85). Sin sonido en el resto.
+- Pantalla siempre encendida mientras el descanso corre (no una vez "Terminado").
 
 ### 7.8 Textos
 - Título de la barra: "Descanso".
 - Serie registrada: "Serie {k} registrada" y "{ejercicio} · {peso} kg × {reps}" (+ " · RIR {r}").
 - Estados: "Descansá", "Ya casi", "Listo, seguí con la serie {k}".
 - Total: "Descanso total: {descanso}" (formato de `rutinas.md` 6.8).
-- Siguiente: "Siguiente: Serie {k} de {n}" y el ejercicio. Si cambia de ejercicio: "Siguiente: {ejercicio}" y "Serie 1 de {n}".
+- Siguiente: "Siguiente: Serie {k} de {n}" y el ejercicio. Si cambia de ejercicio: "Siguiente: {ejercicio}" y "Serie 1 de {n}". **Qué es "siguiente" (D-94):** si el ejercicio de la serie que abrió el descanso sigue incompleto, es la próxima serie de ese ejercicio, aunque haya otro anterior sin terminar; si no, el primer ejercicio con series sin hacer. La tarjeta de Sesión usa la misma regla.
 - Botones: "+30 s", "Omitir descanso", "Registrar serie {k}".
-- Tarjeta en Sesión: "Descanso" y "{mm:ss}".
+- Tarjeta en Sesión: "Descanso" y "{mm:ss}"; al llegar a 00:00, "Listo, seguí con la serie {k}".
+- Avisos del sistema (7.7): "Activá los avisos en Ajustes para enterarte cuando termine el descanso.", "Con la pantalla bloqueada, el aviso puede demorarse." y "Activar aviso puntual".
 
 ### 7.9 Accesibilidad
 - **Orden de TalkBack:** título (heading) → serie registrada → estado ("Descansá") → tiempo → siguiente → "+30 s" → "Omitir descanso" → "Registrar serie {k}".
-- El tiempo **no es `liveRegion`** (leería cada segundo). Se anuncia con `liveRegion` Polite solo "Quedan 10 segundos" y "Descanso terminado, seguí con la serie 3". Al tocar el número, TalkBack lee "Quedan 1 minuto 12 segundos".
-- `contentDescription`: tiempo "Tiempo de descanso restante: 1 minuto 12 segundos"; "+30 s" → "Sumar 30 segundos al descanso"; "Omitir descanso" tal cual; barra: `stateDescription` "Pasó el 20 % del descanso". La tarjeta de Sesión: "Descanso, quedan 1 minuto 12 segundos. Volver al cronómetro, botón."
-- **Fuente al 200 % a 320 dp:** el número se limita a 1,3x (sistema 3: `maxLines = 1`, sin cortar; "10:00" en 72 sp a 1,3x queda ~258 dp, entra en 280 dp: verificar en 320 dp). El resto se apila; los dos botones compactos pasan a una columna si no entran.
+- El tiempo **no es `liveRegion`** (leería cada segundo). La región viva Polite anuncia "Descansá" y "Descanso terminado, seguí con la serie 3". "Quedan 10 segundos" sale **una sola vez, como anuncio puntual** al ver pasar de "Descansá" a "Ya casi" (no al abrir ya en esa fase); el texto visible "Ya casi" conserva su descripción natural, sin región viva ni descripción fija (D-92). El valor exacto se pide con la acción de accesibilidad "Escuchar el tiempo exacto" del número (y de la tarjeta de Sesión), que anuncia "Quedan 1 minuto 12 segundos".
+- `contentDescription` (D-92): el tiempo cambia solo **cada 10 s**: "Tiempo de descanso restante: unos 1 minuto 20 segundos" (decena hacia arriba); con 10 s o menos, fija: "Tiempo de descanso restante: 10 segundos o menos"; en 00:00, "0 segundos". "+30 s" → "+30 s, sumar 30 segundos al descanso" (el texto visible primero) y, con el tope, `stateDescription` "Llegaste al máximo de 10 minutos"; "Omitir descanso" tal cual. **La barra de progreso es decorativa y sale del árbol de accesibilidad.** La tarjeta de Sesión: "Descanso, quedan unos 1 minuto 20 segundos. Volver al cronómetro, botón."
+- **Deshacer para TalkBack (D-92):** mientras dura la ventana, el bloque "Serie {k} registrada" (un solo foco) ofrece la acción "Deshacer serie {k} de {ejercicio}", como la tarjeta de ejercicio en Sesión.
+- **Fuente al 200 % a 320 dp:** el número se limita a 1,3x (sistema 3: `maxLines = 1`, sin cortar; "10:00" en 72 sp a 1,3x queda ~258 dp, entra en 280 dp: verificar en 320 dp). El resto se apila. Con `fontScale >= 1,5`, "+30 s" y "Omitir descanso" van al final del scroll y el pie queda con "Registrar serie {k}" y el aviso de Deshacer (D-93); los dos botones compactos pasan a una columna si no entran.
 - Contraste: número blanco sobre `Training` (> 7:1); lima sobre `Training` ~6,5:1 (a mano).
 
 ### 7.10 Criterios de aceptación de UX
@@ -679,7 +694,8 @@ Es una máquina de estados; la pantalla no usa red.
 4. "Registrar serie {k}" está en la mitad inferior y salta el descanso restante en 1 toque.
 5. Atrás no corta el descanso.
 6. Sin descanso configurado (0 s) o con la última serie del día no aparece.
-7. TalkBack no anuncia cada segundo.
+7. TalkBack no anuncia cada segundo: el tiempo cambia de descripción cada 10 s, la barra no se lee y "Quedan 10 segundos" suena una sola vez.
+8. Con fuente al 200 % a 320 × 568 dp el pie no tapa el contenido: lleva solo "Registrar serie {k}" y el aviso de Deshacer.
 
 ---
 
@@ -809,6 +825,7 @@ Para `android-data-sync` y `android-ui` (la spec no escribe código):
 2. **"Registrar una serie lleva ≤ 3 toques": con peso y RIR cambiados a la vez son 4.** Se acepta como excepción porque el RIR se precarga. Si no se acepta, hay que precargar siempre el RIR (con el riesgo de guardar uno que el alumno no pensó) o sacar el RIR del caso.
 3. **RIR no bloqueante** aunque el coach lo pida. Es una decisión de diseño, no de producto: si el coach necesita el dato siempre, se vuelve obligatorio y el caso con RIR pasa a 3 toques.
 4. **DECIDIDO (2026-10-24, D-77 y D-79): "Deshacer" una serie durante 10 s.** Ya no es propuesta ni se confirma. Al guardar, Sesión muestra el `Snackbar` "Serie guardada" con "Deshacer" 10 s, solo para la última serie; la cola retiene la fila 11 s y por eso una serie puede tardar hasta 11 s más en llegar al backend (interacción completa en 5.7, 5.8 y 5.9). Lo que **sigue sin existir** es corregir o borrar una serie después de esa ventana: el backend no permite editar ni borrar series (D-44, "fuera de esta parte") y los valores precargados facilitan guardar una equivocada. Queda para una parte aparte.
+4b. **DECIDIDO (2026-10-27, D-86): "Deshacer" con cronómetro.** Lo ofrece el propio Cronómetro durante la ventana real de 10 s, y deshacer corta el descanso y vuelve a Sesión sin cronómetro; Sesión no lo re-ofrece (5.7 y 7.7).
 5. **Entrenamiento abandonado:** si el alumno finaliza horas después de su última serie, `finalizadoEn - iniciadoEn` da una duración absurda. Propuesta (decidida en D-79): si pasaron más de 3 h desde la última serie, "Finalizar" cierra la sesión en la hora de esa serie.
 6. **Datos de otra persona en un celular compartido o vendido:** sin opción de descartar (decisión del usuario), los registros de una cuenta que no vuelve quedan en el celular. Para `security-reviewer`; una limpieza explícita desde el Login sería una parte aparte.
 7. **DECIDIDO: mayúscula inicial en todos los botones** ("Empezá", "Guardar serie", "Seguir editando", "Descartar"), como Material 3 (sentence case). Los botones de `rutinas_*` en `strings.xml` ya se pasaron; los de `alumnos_*`, `auth_*` y la galería siguen en minúscula y se alinean aparte. "Continuar" (infinitivo, como se pidió) convive con "Empezá" (voseo), igual que "Guardar rutina" y "Armá la rutina" en `rutinas.md`.
@@ -822,7 +839,7 @@ Para `android-data-sync` y `android-ui` (la spec no escribe código):
 - Cierre de **D-34** con la decisión del usuario (0.7 y 10.6): los pendientes y la sesión en curso se conservan para el mismo alumno; el resto se borra; sin opción de descartar; la outbox tiene dueño.
 - Decisiones de la spec 10.0: Registrar serie como pantalla completa; "Empezá" abre Registrar serie; el peso nunca arranca en 0; RIR no bloqueante; cierre de sesión siempre con confirmación (el login necesita red); unidad de conteo "serie"; rechazo definitivo solo como banner con el conteo por serie y marca por serie, sin "Ver detalle", "Entendido", reintento ni estado "revisado" (D-79); "Deshacer" 10 s sobre la última serie (D-77); en 10b "Guardar serie" vuelve siempre a Sesión.
 
-**Para `docs/ESTADO.md` al cerrar cada sub-parte:** 10a deja Hoy, Entrenar y `GlassBottomNav`; 10b, Sesión, Registrar serie y Resumen, con "Deshacer", el rechazo como banner y marca por serie, y las variantes del cierre de sesión con conteos; 10c, el Cronómetro entero (pantalla y mecanismo), WorkManager y el aviso del Login.
+**Para `docs/ESTADO.md` al cerrar cada sub-parte:** 10a deja Hoy, Entrenar y `GlassBottomNav` (y la cola con WorkManager); 10b, Sesión, Registrar serie y Resumen, con "Deshacer", el rechazo como banner y marca por serie, y las variantes del cierre de sesión con conteos; 10c, el Cronómetro entero (pantalla y mecanismo) y la tarjeta de descanso de Sesión. El aviso del Login (0.7) no entró en la 10c.
 
 **Nutrición:** no hay pantallas de Nutrición en esta parte, así que el disclaimer permanente de RNF-28 no aplica acá.
 

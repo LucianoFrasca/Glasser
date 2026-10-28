@@ -57,13 +57,13 @@ private const val TOPE_DE_ESCALA_NUMERICA = 1.3f
 
 /**
  * Pantalla Registrar serie del alumno (spec §6): peso, repeticiones y RIR precargados, y "Guardar serie" al
- * pie, sobre el teclado. [onGuardada] recibe el id de la serie guardada y cierra la pantalla; [onCerrar]
- * vuelve sin guardar; [onVolverAHoy] es la salida del estado de error.
+ * pie, sobre el teclado. [onGuardada] recibe el id de la serie guardada y si abrió un descanso (hay que ir al
+ * Cronómetro) y cierra la pantalla; [onCerrar] vuelve sin guardar; [onVolverAHoy] es la salida del estado de error.
  */
 @Composable
 fun RegistrarSerieScreen(
     onCerrar: () -> Unit,
-    onGuardada: (serieId: String) -> Unit,
+    onGuardada: (serieId: String, conDescanso: Boolean) -> Unit,
     onVolverAHoy: () -> Unit,
     viewModel: RegistrarSerieViewModel,
 ) {
@@ -73,9 +73,9 @@ fun RegistrarSerieScreen(
 
     MantenerPantallaEncendida()
     LaunchedEffect(viewModel) {
-        viewModel.serieGuardada.collect { serieId ->
+        viewModel.serieGuardada.collect { guardada ->
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            alGuardar(serieId)
+            alGuardar(guardada.serieId, guardada.conDescanso)
         }
     }
 

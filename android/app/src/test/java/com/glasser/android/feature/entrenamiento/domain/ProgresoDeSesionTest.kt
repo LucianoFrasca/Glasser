@@ -85,4 +85,62 @@ class ProgresoDeSesionTest {
 
         assertEquals(2, progresoDeSesion(ejercicios, series).ejercicios[0].seriesHechas)
     }
+
+    @Test
+    fun `la siguiente es la proxima serie del ejercicio actual`() {
+        val series = List(2) { serieRegistradaDePrueba("a$it", "er1", orden = it + 1) }
+
+        assertEquals(SiguienteSerie("er1", numero = 3, de = 3), progresoDeSesion(ejercicios, series).siguiente)
+    }
+
+    @Test
+    fun `al completar un ejercicio la siguiente es la primera del que sigue`() {
+        val series = List(3) { serieRegistradaDePrueba("a$it", "er1", orden = it + 1) }
+
+        assertEquals(SiguienteSerie("er2", numero = 1, de = 2), progresoDeSesion(ejercicios, series).siguiente)
+    }
+
+    @Test
+    fun `con todo hecho no hay siguiente`() {
+        val series = List(3) { serieRegistradaDePrueba("a$it", "er1", orden = it + 1) } +
+            List(2) { serieRegistradaDePrueba("b$it", "er2", orden = it + 4) } +
+            serieRegistradaDePrueba("c1", "er3", orden = 6)
+
+        assertNull(progresoDeSesion(ejercicios, series).siguiente)
+    }
+
+    @Test
+    fun `tras una serie la siguiente es la de ese mismo ejercicio si sigue incompleto aunque haya uno anterior sin terminar`() {
+        // El alumno hizo una serie de er1 y una de er2: los dos siguen incompletos y la última fue de er2.
+        val series = listOf(serieRegistradaDePrueba("a1", "er1", orden = 1)) +
+            serieRegistradaDePrueba("b1", "er2", orden = 2)
+
+        val progreso = progresoDeSesion(ejercicios, series)
+
+        assertEquals(SiguienteSerie("er1", numero = 2, de = 3), progreso.siguiente)
+        assertEquals(SiguienteSerie("er2", numero = 2, de = 2), progreso.siguienteTras("er2"))
+    }
+
+    @Test
+    fun `tras completar un ejercicio la siguiente es el primero incompleto`() {
+        val series = List(2) { serieRegistradaDePrueba("b$it", "er2", orden = it + 1) }
+
+        val progreso = progresoDeSesion(ejercicios, series)
+
+        assertEquals(SiguienteSerie("er1", numero = 1, de = 3), progreso.siguienteTras("er2"))
+    }
+
+    @Test
+    fun `tras una serie de un ejercicio que no es de la copia del dia la siguiente es el primero incompleto`() {
+        assertEquals(SiguienteSerie("er1", numero = 1, de = 3), progresoDeSesion(ejercicios, emptyList()).siguienteTras("otro"))
+    }
+
+    @Test
+    fun `con todo hecho no hay siguiente tras ninguna serie`() {
+        val series = List(3) { serieRegistradaDePrueba("a$it", "er1", orden = it + 1) } +
+            List(2) { serieRegistradaDePrueba("b$it", "er2", orden = it + 4) } +
+            serieRegistradaDePrueba("c1", "er3", orden = 6)
+
+        assertNull(progresoDeSesion(ejercicios, series).siguienteTras("er2"))
+    }
 }

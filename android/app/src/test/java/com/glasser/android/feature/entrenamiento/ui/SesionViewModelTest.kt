@@ -5,6 +5,8 @@ import app.cash.turbine.test
 import com.glasser.android.feature.entrenamiento.domain.ErrorDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
 import com.glasser.android.testutil.FakeConectividad
+import com.glasser.android.testutil.FakeDescansoRepository
+import com.glasser.android.testutil.descansoDePrueba
 import com.glasser.android.navigation.ARGUMENTO_ENTRENAMIENTO_ID
 import com.glasser.android.testutil.FakeEntrenamientoRepository
 import com.glasser.android.testutil.MainDispatcherRule
@@ -34,6 +36,7 @@ class SesionViewModelTest {
     private val inicio = Instant.parse("2026-10-26T18:00:00Z")
     private val repositorio = FakeEntrenamientoRepository(ahora = { inicio })
     private val conectividad = FakeConectividad()
+    private val descansos = FakeDescansoRepository()
 
     private val press = ejercicioDeSesionDePrueba("er1", nombre = "Press de banca", series = 3, cargaSugeridaKg = 60.0, nota = "Pausa abajo")
     private val aperturas = ejercicioDeSesionDePrueba("er2", nombre = "Aperturas", series = 2)
@@ -46,6 +49,7 @@ class SesionViewModelTest {
     private fun crearViewModel() = SesionViewModel(
         savedStateHandle = SavedStateHandle(mapOf(ARGUMENTO_ENTRENAMIENTO_ID to "e1")),
         repositorio = repositorio,
+        descansos = descansos,
         conectividad = conectividad,
         reloj = reloj(),
     )
@@ -472,5 +476,57 @@ class SesionViewModelTest {
             runCurrent()
 
             assertFalse(viewModel.contenido().sinConexion)
+        }
+
+    @Test
+    fun `con un descanso corriendo la tarjeta muestra lo que queda, baja con el reloj y al terminar queda hasta omitir`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            ponerSesionConTresEjercicios()
+            descansos.poner(descansoDePrueba(finEn = inicio.plusSeconds(30), total = 90))
+            val viewModel = crearViewModel()
+            runCurrent()
+            assertEquals(DescansoEnSesion(30, siguienteNumero = 1), viewModel.contenido().descanso)
+
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(DescansoEnSesion(25, siguienteNumero = 1), viewModel.contenido().descanso)
+
+            advanceTimeBy(25_000)
+            runCurrent()
+            // Al llegar a 00:00 la tarjeta no desaparece: queda en "Listo, seguí con la serie 1".
+            assertEquals(DescansoEnSesion(0, siguienteNumero = 1, terminado = true), viewModel.contenido().descanso)
+
+            descansos.omitir()
+            runCurrent()
+            assertNull(viewModel.contenido().descanso)
+        }
+
+    @Test
+    fun `sin descanso no hay tarjeta y si se corta desaparece`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesionConTresEjercicios()
+        val viewModel = crearViewModel()
+        runCurrent()
+        assertNull(viewModel.contenido().descanso)
+
+        descansos.poner(descansoDePrueba(finEn = inicio.plusSeconds(90)))
+        runCurrent()
+        assertEquals(DescansoEnSesion(90, siguienteNumero = 1), viewModel.contenido().descanso)
+
+        descansos.omitir()
+        runCurrent()
+        assertNull(viewModel.contenido().descanso)
+    }
+
+    @Test
+    fun `la tarjeta dice la serie que sigue del ejercicio de la serie que abrio el descanso`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            ponerSesionConTresEjercicios()
+            // Se hizo una serie de aperturas (er2) con press (er1) sin empezar: sigue aperturas, serie 2.
+            repositorio.ponerSeries(listOf(serieRegistradaDePrueba("s1", "er2", realizadaEn = inicio)))
+            descansos.poner(descansoDePrueba(finEn = inicio.plusSeconds(60), serieId = "s1"))
+            val viewModel = crearViewModel()
+            runCurrent()
+
+            assertEquals(2, viewModel.contenido().descanso?.siguienteNumero)
         }
 }

@@ -15,6 +15,8 @@ import com.glasser.android.feature.entrenamiento.domain.NuevaSerie
 import com.glasser.android.feature.rutinas.data.DiaRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.EjercicioRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
+import com.glasser.android.testutil.FakeAlarmaDeDescanso
+import com.glasser.android.testutil.FakeDescansoDao
 import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
@@ -49,6 +51,8 @@ class EntrenamientoRepositoryImplTest {
     private val rutinaDao = FakeRutinaDao()
     private val transaccion = TransaccionRegistrada()
     private val programador = FakeProgramadorSync()
+    private val descansoDao = FakeDescansoDao(dao)
+    private val alarma = FakeAlarmaDeDescanso()
     private val sesion = FakeSesionActual(alumnoId = ID_ALUMNO)
     private val cifrador = cifradorDeColaDePrueba()
     private val json = Json { ignoreUnknownKeys = true }
@@ -68,6 +72,8 @@ class EntrenamientoRepositoryImplTest {
         transaccion = transaccion,
         cola = ColaDeSalida(OutboxDaoQueExigeTransaccion(outboxDao, this.transaccion), cifrador),
         programador = programador,
+        descansoDao = descansoDao,
+        alarma = alarma,
         sesion = sesion,
         json = json,
         reloj = { ahora },
@@ -720,6 +726,85 @@ class EntrenamientoRepositoryImplTest {
             sesion.establecer(alumnoId = ID_OTRO_ALUMNO)
             assertTrue(repositorio.observarUltimaVez(listOf("ej-press")).first().isEmpty())
         }
+
+    // ---- corte del descanso (D-83) ----
+
+    /** Un descanso en curso de la sesión [entrenamientoId], abierto por la serie [serieId]. */
+    private suspend fun descansoEnCurso(entrenamientoId: String, serieId: String) {
+        descansoDao.guardar(
+            DescansoEntity(entrenamientoId, ID_ALUMNO, serieId, finEnMillis = ahora.toEpochMilli() + 90_000, totalSegundos = 90, avisado = false),
+        )
+    }
+
+    /** Llamadas a la alarma hechas con una transacción abierta: siempre tiene que quedar vacía. */
+    private fun alarmaFueraDeLaTransaccion(): MutableList<String> {
+        val dentro = mutableListOf<String>()
+        alarma.alLlamar = { if (transaccion.abiertas > 0) dentro += "alarma dentro" }
+        return dentro
+    }
+
+    @Test
+    fun `registrar la serie siguiente corta el descanso anterior y cancela su aviso al terminar la transaccion`() =
+        runTest(dispatcher) {
+            val dentro = alarmaFueraDeLaTransaccion()
+            val id = iniciar()
+            val primera = repositorio.registrarSerie(id, nueva()).getOrThrow()
+            descansoEnCurso(id, primera)
+
+            repositorio.registrarSerie(id, nueva()).getOrThrow()
+
+            assertTrue(descansoDao.filas().isEmpty())
+            assertEquals(listOf(FakeAlarmaDeDescanso.CANCELAR), alarma.llamadas)
+            assertTrue(dentro.isEmpty())
+        }
+
+    @Test
+    fun `registrar una serie sin descanso en curso no toca la alarma`() = runTest(dispatcher) {
+        val id = iniciar()
+
+        repositorio.registrarSerie(id, nueva()).getOrThrow()
+
+        assertTrue(alarma.llamadas.isEmpty())
+    }
+
+    @Test
+    fun `deshacer la serie que abrio el descanso lo corta y cancela su aviso`() = runTest(dispatcher) {
+        val id = iniciar()
+        val serie = repositorio.registrarSerie(id, nueva()).getOrThrow()
+        descansoEnCurso(id, serie)
+
+        repositorio.deshacerSerie(serie).getOrThrow()
+
+        assertTrue(descansoDao.filas().isEmpty())
+        assertEquals(listOf(FakeAlarmaDeDescanso.CANCELAR), alarma.llamadas)
+    }
+
+    @Test
+    fun `si no se puede deshacer la serie el descanso sigue`() = runTest(dispatcher) {
+        val id = iniciar()
+        val serie = repositorio.registrarSerie(id, nueva()).getOrThrow()
+        descansoEnCurso(id, serie)
+        ahora = ahora.plusSeconds(30)
+
+        assertTrue(repositorio.deshacerSerie(serie).exceptionOrNull() is ErrorDeEntrenamiento.NoSePuedeDeshacer)
+
+        assertEquals(1, descansoDao.filas().size)
+        assertTrue(alarma.llamadas.isEmpty())
+    }
+
+    @Test
+    fun `finalizar corta el descanso y cancela su aviso al terminar la transaccion`() = runTest(dispatcher) {
+        val dentro = alarmaFueraDeLaTransaccion()
+        val id = iniciar()
+        val serie = repositorio.registrarSerie(id, nueva()).getOrThrow()
+        descansoEnCurso(id, serie)
+
+        repositorio.finalizar(id).getOrThrow()
+
+        assertTrue(descansoDao.filas().isEmpty())
+        assertEquals(listOf(FakeAlarmaDeDescanso.CANCELAR), alarma.llamadas)
+        assertTrue(dentro.isEmpty())
+    }
 
     /** [FakeEntrenamientoDao] que falla si se escribe fuera de una transacción. */
     private class EntrenamientoDaoQueExigeTransaccion(

@@ -73,7 +73,7 @@ internal object AlumnoHoy
 @Serializable
 internal object AlumnoEntrenar
 
-/** Nombres de los argumentos de las rutas del entrenamiento: son los de las propiedades de [AlumnoSesion], [AlumnoRegistrarSerie] y [AlumnoResumen]. */
+/** Nombres de los argumentos de las rutas del entrenamiento: son los de las propiedades de [AlumnoSesion], [AlumnoRegistrarSerie], [AlumnoCronometro] y [AlumnoResumen]. */
 internal const val ARGUMENTO_ENTRENAMIENTO_ID = "entrenamientoId"
 internal const val ARGUMENTO_EJERCICIO_RUTINA_ID = "ejercicioRutinaId"
 
@@ -88,3 +88,7 @@ internal data class AlumnoRegistrarSerie(val entrenamientoId: String, val ejerci
 /** El resumen del entrenamiento recién finalizado. Va fuera de la barra inferior y reemplaza a la sesión en la pila. */
 @Serializable
 internal data class AlumnoResumen(val entrenamientoId: String)
+
+/** El cronómetro de descanso de la sesión [entrenamientoId] (parte 10c). Va fuera de la barra inferior, sobre la sesión. */
+@Serializable
+internal data class AlumnoCronometro(val entrenamientoId: String)

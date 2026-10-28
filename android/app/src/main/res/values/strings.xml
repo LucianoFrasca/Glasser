@@ -191,6 +191,12 @@
     <string name="alumnos_consentimiento_dialogo_cuerpo">Usamos tus datos de salud y alimentación (restricciones, peso, fotos de progreso y lo que registrás en Nutrición) solo para que tu coach te arme la rutina y el plan de alimentación. No los compartimos con nadie más. Podés pedir que te exportemos o eliminemos tus datos cuando quieras, escribiéndole a tu coach. Esto no reemplaza una consulta profesional.</string>
     <string name="alumnos_consentimiento_dialogo_cerrar">cerrar</string>
 
+    <!-- Aviso de fin del descanso (D-85). Sin datos de la serie ni de salud: se ve en la barra de notificaciones. -->
+    <string name="descanso_canal_nombre">Descanso entre series</string>
+    <string name="descanso_canal_descripcion">Te avisa cuando termina el descanso.</string>
+    <string name="descanso_notificacion_titulo">Terminó el descanso</string>
+    <string name="descanso_notificacion_texto">Tocá para seguir entrenando.</string>
+
     <!-- Entrenamiento del alumno: Hoy y Entrenar (docs/diseno/entrenamiento.md §3 y §4) -->
     <string name="alumno_nav_hoy">Hoy</string>
     <string name="alumno_nav_entrenar">Entrenar</string>
@@ -313,6 +319,12 @@
     <string name="entrenamiento_deshacer_cd">Deshacer serie %1$d de %2$s</string>
     <string name="entrenamiento_deshacer_no_se_puede">Ya no se puede deshacer esta serie.</string>
     <string name="entrenamiento_serie_deshecha">Serie %1$d deshecha</string>
+    <!-- Tarjeta de descanso en Sesión (§5.4 y 7.7) -->
+    <string name="entrenamiento_sesion_descanso_titulo">Descanso</string>
+    <string name="entrenamiento_sesion_descanso_cd">Descanso, quedan unos %1$s. Volver al cronómetro</string>
+    <string name="entrenamiento_sesion_descanso_poco_cd">Descanso, quedan 10 segundos o menos. Volver al cronómetro</string>
+    <string name="entrenamiento_sesion_descanso_terminado_cd">Descanso terminado, seguí con la serie %1$d. Volver al cronómetro</string>
+
     <string name="entrenamiento_finalizar_titulo">¿Finalizar el entrenamiento?</string>
     <plurals name="entrenamiento_finalizar_cuerpo_faltan">
         <item quantity="one">Te falta %1$d serie de las que planificó tu coach. Si finalizás ahora, no vas a poder sumar más series a este entrenamiento.</item>
@@ -321,6 +333,32 @@
     <string name="entrenamiento_finalizar_cuerpo_ninguna">Todavía no registraste ninguna serie. Si finalizás ahora, no vas a poder sumar series a este entrenamiento.</string>
     <string name="entrenamiento_finalizar_seguir">Seguir entrenando</string>
     <string name="entrenamiento_finalizar_confirmar">Finalizar</string>
+
+    <!-- Cronómetro de descanso (docs/diseno/entrenamiento.md §7) -->
+    <string name="entrenamiento_cronometro_titulo">Descanso</string>
+    <string name="entrenamiento_cronometro_serie_registrada">Serie %1$d registrada</string>
+    <string name="entrenamiento_cronometro_serie_detalle">%1$s · %2$s kg × %3$d</string>
+    <string name="entrenamiento_cronometro_estado_corriendo">Descansá</string>
+    <string name="entrenamiento_cronometro_estado_por_terminar">Ya casi</string>
+    <string name="entrenamiento_cronometro_estado_terminado">Listo, seguí con la serie %1$d</string>
+    <string name="entrenamiento_cronometro_aviso_por_terminar">Quedan 10 segundos</string>
+    <string name="entrenamiento_cronometro_aviso_terminado">Descanso terminado, seguí con la serie %1$d</string>
+    <string name="entrenamiento_cronometro_tiempo_cd">Tiempo de descanso restante: %1$s</string>
+    <string name="entrenamiento_cronometro_tiempo_aproximado_cd">Tiempo de descanso restante: unos %1$s</string>
+    <string name="entrenamiento_cronometro_tiempo_poco_cd">Tiempo de descanso restante: 10 segundos o menos</string>
+    <string name="entrenamiento_tiempo_exacto_accion">Escuchar el tiempo exacto</string>
+    <string name="entrenamiento_tiempo_exacto_anuncio">Quedan %1$s</string>
+    <string name="entrenamiento_cronometro_avisos_denegados">Activá los avisos en Ajustes para enterarte cuando termine el descanso.</string>
+    <string name="entrenamiento_cronometro_aviso_puntual">Con la pantalla bloqueada, el aviso puede demorarse.</string>
+    <string name="entrenamiento_cronometro_aviso_puntual_accion">Activar aviso puntual</string>
+    <string name="entrenamiento_cronometro_total">Descanso total: %1$s</string>
+    <string name="entrenamiento_cronometro_siguiente_serie">Siguiente: Serie %1$d de %2$d</string>
+    <string name="entrenamiento_cronometro_siguiente_ejercicio">Siguiente: %1$s</string>
+    <string name="entrenamiento_cronometro_serie_de">Serie %1$d de %2$d</string>
+    <string name="entrenamiento_cronometro_sumar">+30 s</string>
+    <string name="entrenamiento_cronometro_sumar_cd">+30 s, sumar 30 segundos al descanso</string>
+    <string name="entrenamiento_cronometro_sumar_maximo">Llegaste al máximo de 10 minutos</string>
+    <string name="entrenamiento_cronometro_omitir">Omitir descanso</string>
 
     <!-- Lo que lee TalkBack de una tarjeta de ejercicio de la sesión -->
     <plurals name="entrenamiento_kilos_hablado">

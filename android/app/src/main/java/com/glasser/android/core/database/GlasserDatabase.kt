@@ -10,6 +10,8 @@ import com.glasser.android.feature.alumnos.data.AlumnoEntity
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalDao
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalEntity
 import com.glasser.android.feature.entrenamiento.data.CopiaDiaConverter
+import com.glasser.android.feature.entrenamiento.data.DescansoDao
+import com.glasser.android.feature.entrenamiento.data.DescansoEntity
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoEntity
 import com.glasser.android.feature.entrenamiento.data.SerieEntity
@@ -30,7 +32,8 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
  * (D-46); v3 rutina vigente por alumno (D-47); v4 cola de salida genérica `outbox`, que reemplaza a la
  * del consentimiento (D-55, D-56), rutina vigente también para el propio alumno (D-58) y marca local
  * del consentimiento aceptado (D-63); v5 sesiones y series del entrenamiento (D-76) y retención de
- * filas de la cola para deshacer, con `outbox.elegibleDesde` (D-77).
+ * filas de la cola para deshacer, con `outbox.elegibleDesde` (D-77); v6 descanso en curso entre series
+ * (D-83).
  */
 @Database(
     entities = [
@@ -44,8 +47,9 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
         EjercicioRutinaVigenteEntity::class,
         EntrenamientoEntity::class,
         SerieEntity::class,
+        DescansoEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(CopiaDiaConverter::class)
@@ -62,6 +66,8 @@ abstract class GlasserDatabase : RoomDatabase() {
     abstract fun rutinaDao(): RutinaDao
 
     abstract fun entrenamientoDao(): EntrenamientoDao
+
+    abstract fun descansoDao(): DescansoDao
 
     companion object {
         const val NOMBRE = "glasser.db"

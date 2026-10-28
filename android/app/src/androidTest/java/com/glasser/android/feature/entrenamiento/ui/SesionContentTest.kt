@@ -108,6 +108,7 @@ class SesionContentTest {
         deshacer: DeshacerDisponible? = null,
         confirmandoFinalizar: Boolean = false,
         finalizando: Boolean = false,
+        descanso: DescansoEnSesion? = null,
     ) = SesionUiState.Contenido(
         posicionDelDia = 1,
         nombreDelDia = "Pecho y tríceps",
@@ -119,6 +120,7 @@ class SesionContentTest {
         deshacer = deshacer,
         confirmandoFinalizar = confirmandoFinalizar,
         finalizando = finalizando,
+        descanso = descanso,
     )
 
     private val todoHecho = contenido(
@@ -131,6 +133,7 @@ class SesionContentTest {
         val registrar = mutableListOf<String>()
         val descartados = mutableListOf<String>()
         var deshacer = 0
+        var cronometro = 0
         var finalizar = 0
         var seguir = 0
         var confirmar = 0
@@ -148,6 +151,7 @@ class SesionContentTest {
             onVolver = { llamados.volver++ },
             onVolverAHoy = { llamados.volverAHoy++ },
             onRegistrarSerie = { llamados.registrar += it },
+            onAbrirCronometro = { llamados.cronometro++ },
             onDeshacer = { llamados.deshacer++ },
             onDeshacerDescartado = { llamados.descartados += it },
             onFinalizar = { llamados.finalizar++ },
@@ -545,5 +549,48 @@ class SesionContentTest {
         // La lista es perezosa: con fuente grande el final no está compuesto hasta que se llega con el scroll.
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Finalizar entrenamiento"))
         rule.onNodeWithText("Finalizar entrenamiento").assertIsDisplayed()
+    }
+
+    @Test
+    fun conUnDescansoCorriendoUnaTarjetaChicaArribaVuelveAlCronometro() {
+        mostrar(contenido(descanso = DescansoEnSesion(72, siguienteNumero = 3), sinConexion = true))
+
+        rule.onNodeWithText("01:12").assertIsDisplayed()
+        val tarjeta = rule.onNodeWithContentDescription("Descanso, quedan unos 1 minuto 20 segundos. Volver al cronómetro")
+        tarjeta.assertIsDisplayed().assertAreaTactilDe48dp().performClick()
+        assertEquals(1, llamados.cronometro)
+        // Va arriba de todo: antes del aviso de sin conexión y de los ejercicios.
+        val arribaDeLaTarjeta = tarjeta.fetchSemanticsNode().boundsInRoot.top
+        assertTrue(arribaDeLaTarjeta < rule.onNodeWithText("1. Press de banca plano con barra").fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(arribaDeLaTarjeta < rule.onNodeWithText("Sin conexión. Todo se guarda en tu celular.").fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    @Test
+    fun alLlegarACeroLaTarjetaSigueFijaYDiceQueSigueLaSerie() {
+        mostrar(contenido(descanso = DescansoEnSesion(0, siguienteNumero = 3, terminado = true)))
+
+        rule.onNodeWithText("Listo, seguí con la serie 3").assertIsDisplayed()
+        rule.onNodeWithText("00:00").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Descanso terminado, seguí con la serie 3. Volver al cronómetro")
+            .assertIsDisplayed()
+            .assertAreaTactilDe48dp()
+            .performClick()
+        assertEquals(1, llamados.cronometro)
+    }
+
+    @Test
+    fun sinDescansoNoHayTarjeta() {
+        mostrar(contenido())
+
+        rule.onNodeWithText("Descanso").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Volver al cronómetro", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun conFuenteAl200ALaTarjetaDeDescansoSeLeeEntera() {
+        mostrar(contenido(descanso = DescansoEnSesion(600, siguienteNumero = 3)), fontScale = 2f, anchoDp = 320)
+
+        rule.onNodeWithText("Descanso").assertIsDisplayed()
+        rule.onNodeWithText("10:00").assertIsDisplayed()
     }
 }

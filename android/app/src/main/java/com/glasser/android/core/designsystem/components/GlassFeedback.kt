@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -63,12 +64,13 @@ fun GlassErrorBanner(
 
 /**
  * Barra de progreso de 0 a 1 con extremos redondeados. Una pista vacía es "sin datos".
- * [stateDescription] lo arma quien la usa ("1 de 4 comidas cargadas") para TalkBack.
+ * [stateDescription] lo arma quien la usa ("1 de 4 comidas cargadas") para TalkBack; con `null` la barra es
+ * decorativa y no entra al árbol de accesibilidad (el dato ya está en un texto cercano).
  */
 @Composable
 fun GlassProgressBar(
     progress: Float,
-    stateDescription: String,
+    stateDescription: String?,
     modifier: Modifier = Modifier,
     height: Dp = 4.dp,
 ) {
@@ -79,10 +81,16 @@ fun GlassProgressBar(
             .height(height)
             .clip(GlassPill)
             .background(GlasserTheme.colors.progressTrack)
-            .semantics {
-                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-                this.stateDescription = stateDescription
-            },
+            .then(
+                if (stateDescription == null) {
+                    Modifier.clearAndSetSemantics {}
+                } else {
+                    Modifier.semantics {
+                        progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                        this.stateDescription = stateDescription
+                    }
+                },
+            ),
     ) {
         Box(
             modifier = Modifier

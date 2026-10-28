@@ -1,6 +1,7 @@
 package com.glasser.android.testutil
 
 import com.glasser.android.core.sync.EstadoOutbox
+import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoEntity
 import com.glasser.android.feature.entrenamiento.data.EstadoEntrenamiento
@@ -31,6 +32,9 @@ class FakeEntrenamientoDao(private val outboxDao: FakeOutboxDao) : Entrenamiento
 
     fun entrenamientos(): List<EntrenamientoEntity> = tablas.value.entrenamientos
     fun series(): List<SerieEntity> = tablas.value.series
+
+    /** Las sesiones como flujo, para los fakes que hacen join con `entrenamiento` (`FakeDescansoDao`). */
+    fun observarEntrenamientos(): Flow<List<EntrenamientoEntity>> = tablas.map { it.entrenamientos }
 
     override suspend fun insertarEntrenamiento(entrenamiento: EntrenamientoEntity) {
         val t = tablas.value
@@ -63,15 +67,25 @@ class FakeEntrenamientoDao(private val outboxDao: FakeOutboxDao) : Entrenamiento
         tablas.value.series.singleOrNull { it.id == id && it.alumnoId == alumnoId }
 
     override fun observarSeriesConEnvio(entrenamientoId: String, alumnoId: String): Flow<List<SerieConEnvioFila>> =
-        combine(tablas, outboxDao.observarFilas()) { t, cola ->
-            t.series.filter { it.entrenamientoId == entrenamientoId && it.alumnoId == alumnoId }
-                .sortedBy { it.orden }
-                .map { serie ->
-                    val estados = cola.filter { it.alumnoId == serie.alumnoId && it.entidadId == serie.id }.map { it.estado }
-                    val estado = if (EstadoOutbox.ERROR in estados) EstadoOutbox.ERROR else estados.firstOrNull()
-                    SerieConEnvioFila(serie, estado)
-                }
-        }.distinctUntilChanged()
+        combine(tablas, outboxDao.observarFilas()) { t, cola -> seriesConEnvioDe(t, cola, entrenamientoId, alumnoId) }
+            .distinctUntilChanged()
+
+    override suspend fun seriesConEnvio(entrenamientoId: String, alumnoId: String): List<SerieConEnvioFila> =
+        seriesConEnvioDe(tablas.value, outboxDao.filas(), entrenamientoId, alumnoId)
+
+    private fun seriesConEnvioDe(
+        t: Tablas,
+        cola: List<OutboxEntity>,
+        entrenamientoId: String,
+        alumnoId: String,
+    ): List<SerieConEnvioFila> =
+        t.series.filter { it.entrenamientoId == entrenamientoId && it.alumnoId == alumnoId }
+            .sortedBy { it.orden }
+            .map { serie ->
+                val estados = cola.filter { it.alumnoId == serie.alumnoId && it.entidadId == serie.id }.map { it.estado }
+                val estado = if (EstadoOutbox.ERROR in estados) EstadoOutbox.ERROR else estados.firstOrNull()
+                SerieConEnvioFila(serie, estado)
+            }
 
     override suspend fun maximoOrden(entrenamientoId: String, alumnoId: String): Int? =
         seriesDe(entrenamientoId, alumnoId).maxOfOrNull { it.orden }
