@@ -47,21 +47,30 @@ data class ProgresoDeSesion(
      * El "Siguiente" del cronómetro tras registrar una serie del ejercicio [ejercicioEnSesionId] (spec 7.8,
      * D-94): si ese ejercicio sigue incompleto, la que le toca a él, aunque haya otro anterior sin terminar; si
      * es un extra, su serie siguiente, porque no tiene objetivo que lo dé por terminado (D-96); si no, o si no es
-     * de la sesión, el primero incompleto ([siguiente]).
+     * de la sesión, el primero incompleto ([siguiente]). Si no queda nada por hacer y ese ejercicio ya pasó su
+     * objetivo (la serie fue una serie extra), su serie siguiente sin total, como en un extra (spec 13.5, D-100).
+     * `null` solo cuando la serie cumplió el último objetivo pendiente del día.
      */
     fun siguienteTras(ejercicioEnSesionId: String?): SiguienteSerie? {
         val propio = ejercicios.firstOrNull { it.ejercicioEnSesionId == ejercicioEnSesionId }
-        return propio?.takeIf { it.seriesObjetivo == null || it.faltan > 0 }?.proximaSerie() ?: siguiente
+        return propio?.takeIf { it.seriesObjetivo == null || it.faltan > 0 }?.proximaSerie()
+            ?: siguiente
+            ?: propio?.takeIf { it.pasoElObjetivo }?.proximaSerie()?.copy(de = null)
     }
 }
+
+/** Ya hizo más series que las que pide su objetivo: la última fue una serie extra (spec 5.6). */
+private val ProgresoDeEjercicio.pasoElObjetivo: Boolean
+    get() = seriesObjetivo != null && seriesHechas > seriesObjetivo
 
 private fun ProgresoDeEjercicio.proximaSerie() =
     SiguienteSerie(ejercicioEnSesionId, numero = seriesHechas + 1, de = seriesObjetivo)
 
 /**
  * La serie [numero] (desde 1) del ejercicio de la sesión [ejercicioEnSesionId], de [de] que pide su objetivo, o
- * `null` en un extra, que no tiene objetivo. Si [ejercicioEnSesionId] no es el de la serie recién registrada,
- * cambia de ejercicio ("Siguiente: {ejercicio}" y "Serie 1 de {n}").
+ * `null` si no hay un total que mostrar: en un extra, que no tiene objetivo, y en la serie extra de un planificado
+ * cuando ya no queda nada pendiente. Si [ejercicioEnSesionId] no es el de la serie recién registrada, cambia de
+ * ejercicio ("Siguiente: {ejercicio}" y "Serie 1 de {n}").
  */
 data class SiguienteSerie(
     val ejercicioEnSesionId: String,

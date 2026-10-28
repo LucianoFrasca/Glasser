@@ -94,6 +94,72 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Se descarga una vez por apertura del grafo del alumno, no en cada "Reintentar": el catálogo cambia poco y cada
   descarga recorre todas sus páginas.
 
+**D-98 — Reemplazar o sumar ejercicios en la sesión: las pantallas y sus reglas de UX (parte 10d-2, D-37, D-96)**
+- Estado: CERRADA (2026-10-28). Confirma como decisiones los siete puntos de `docs/diseno/entrenamiento.md` §13.15 y
+  registra lo que la implementación resolvió.
+- Confirmadas de la spec: (1) el reemplazo no hereda nota ni carga sugerida pero sí `pideRir`, y el extra no pide RIR;
+  (2) un extra existe recién con su primera serie y un reemplazo con 0 series queda guardado en la sesión sin
+  enviarse; (3) al cambiar, el chip de grupo viene con el del ejercicio que se cambia; (4) si falla escribir el
+  reemplazo, `Snackbar` "No pudimos cambiar el ejercicio. Probá de nuevo." sin acción y el selector sigue abierto;
+  (5) toda serie de un extra abre el Cronómetro con sus 90 s; (6) cambiar y registrar la primera serie son 4 toques en
+  dos tareas, porque elegir al cambiar vuelve a Sesión; (7) el selector del alumno no muestra banner de sin conexión.
+- **El extra se crea al guardar su primera serie, no al elegirlo.** Elegir un ejercicio al sumar abre
+  `AlumnoRegistrarExtra(entrenamientoId, ejercicioId)` con el id del catálogo; `RegistrarSerieViewModel` toma el
+  nombre y la última vez del catálogo en Room y recién al guardar crea el extra con su primera serie en una sola
+  operación (`registrarSerieDeExtraNuevo`, D-100). Salir sin guardar no deja nada.
+- **"Ya está en tu entrenamiento"** cuenta planificados, reemplazos y extras, en los dos modos. Un extra sin series ya
+  no existe en la base (D-100: se borra al deshacer su única serie), así que no hace falta tratarlo aparte: lo que
+  devuelve la sesión es lo que cuenta.
+- **"Siguiente" del descanso (13.5).** `ProgresoDeSesion.siguienteTras` devuelve la serie siguiente del propio extra
+  aunque falten planificados, y la spec pide el primer planificado incompleto. La regla de la spec vive en
+  `siguienteDelDescanso` (`ui/SiguienteDelDescanso.kt`), que usan el Cronómetro y la tarjeta de Sesión; con un extra y
+  nada pendiente, `SiguienteSerie.de` es `null` y el Cronómetro ofrece "Registrar serie {k} (extra)" o finalizar.
+- Resumen cuenta reemplazos y extras con al menos una serie; Hoy pasa de "Hiciste {a} de {b} series" a "Hiciste {a}
+  series" cuando `a > b`.
+- Registrar serie: las repeticiones vacías dejaron de ser un error y pasaron a ser una ayuda ("Cargá las repeticiones
+  para guardar."), porque un extra sin historial arranca con peso y repeticiones vacíos; fuera de 1 a 100 sigue siendo
+  error y guardar sigue deshabilitado mientras falten.
+- Pendiente para `android-data-sync` (sin tocar en esta parte): (a) y (b) quedaron resueltos en D-100 (el extra se
+  crea y se borra junto con sus series; una serie por encima del objetivo con el día completo abre Cronómetro);
+  (c) un `EjercicioRepository.ejercicio(id)` evitaría recorrer el catálogo para buscar el nombre del extra nuevo.
+
+**D-99 — Selector de ejercicios del alumno: propio, atado a la sesión y sin esperar la red (parte 10d-2, D-46, D-97)**
+- Estado: CERRADA (2026-10-28).
+- No se reutiliza `SelectorEjerciciosScreen` del coach: su ViewModel vive en el grafo del constructor, sincroniza el
+  catálogo al abrir, muestra banners de sin conexión y habla de "día". El del alumno
+  (`SelectorDeEjercicioScreen`/`SelectorDeEjercicioViewModel`, en `feature/entrenamiento/ui`) copia su patrón (búsqueda
+  sin acentos contra Room con 300 ms de espera, chips de selección única, anuncio de cantidad) con sus textos
+  `entrenamiento_selector_*`.
+- El ViewModel está atado a la entrada de Sesión del grafo, como `SesionViewModel`: el texto y el grupo de "Agregar un
+  ejercicio" se recuerdan entre aperturas mientras dure la visita a la sesión y cada "Cambiar ejercicio" parte del
+  grupo del original (se resuelve por nombre contra los grupos del catálogo). Se abre con `abrir(modo)`.
+- Lee solo de Room. Con copia local no descarga nada; sin ella intenta `EjercicioRepository.sincronizar()` con un tope
+  de 10 s, que se toma como sin conexión. "Reintentar" sin red avisa al instante con un `Snackbar` (consulta puntual a
+  `Conectividad`, D-64) y con red descarga; mientras tanto el mensaje sigue a la vista y el botón pasa a cargando.
+- El cambio del ejercicio se avisa a Sesión con `SesionViewModel.onEjercicioCambiado`, que lleva la lista a la
+  tarjeta, le da el foco y anuncia "Cambiaste X por Y." una sola vez.
+- Mantiene la pantalla encendida, como Sesión y Registrar serie: se elige en medio del entrenamiento (la spec 13.2
+  no lo decía).
+- `GlassTextButton` suma un `icon` opcional y decorativo (lo usa "Agregar un ejercicio" con `ic_plus`).
+
+**D-100 — Un extra existe solo con series: se crea con su primera serie y se va con la última (parte 10d-2, D-96, D-98)**
+- Estado: CERRADA (2026-10-28). Resuelve el pendiente de D-98 y reemplaza su punto "son dos escrituras separadas".
+- `EntrenamientoRepository.agregarEjercicio` se reemplaza por `registrarSerieDeExtraNuevo(entrenamientoId, ejercicioId,
+  peso, repeticiones, rir)`: en una sola transacción crea la fila del extra (UUID v4) y registra su primera serie
+  (UUID v4, fila de la cola en la misma transacción, mismos chequeos que `registrarSerie` y que sumar un extra). Si
+  algo falla no queda nada, así que el reintento de Registrar serie vuelve a pedir la operación entera y desaparece el
+  caso "reutilizar el extra ya creado". No queda ningún llamador que cree un extra sin serie.
+- `deshacerSerie` de la última serie de un extra borra su fila en la misma transacción
+  (`EntrenamientoDao.borrarExtraSinSeries`, un solo `DELETE … NOT EXISTS`). Un reemplazo con 0 series se conserva (D-98).
+- `reemplazarEjercicio` y `registrarSerieDeExtraNuevo` descartan un extra sin series del mismo ejercicio antes de
+  chequear `EjercicioYaEnLaSesion`: cubre filas que hayan quedado de versiones anteriores. El esquema no cambia.
+- Cronómetro (spec 13.5): `ProgresoDeSesion.siguienteTras`, si no queda nada pendiente y el ejercicio ya pasó su objetivo,
+  devuelve su serie siguiente con `de = null`, como un extra; así una serie por encima del objetivo de un planificado
+  descansa lo suyo aunque el día esté completo. Siguen sin cronómetro el descanso de 0 s y la serie que cumple el último
+  objetivo pendiente.
+- `EjercicioRepository.ejercicio(id)` lee un ejercicio del catálogo en Room; Registrar serie lo usa para el nombre del
+  extra nuevo en vez de recorrer `buscar("")`.
+
 **D-82 — Cronómetro de descanso: fin absoluto en Room, alarma del sistema y notificación, sin foreground service (cierra D-06, parte 10c)**
 - Estado: CERRADA (2026-10-27). Decisión del usuario: alarma exacta más notificación, sin foreground service.
 - Decisión: al guardar una serie se persiste el **instante absoluto de fin** del descanso (D-83), no un contador. La

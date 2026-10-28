@@ -56,23 +56,32 @@ interface EntrenamientoRepository {
      * ejercicio del catálogo [ejercicioId] (D-37, D-96). Solo si todavía no tiene series
      * ([ErrorDeEntrenamiento.EjercicioConSeries]). El reemplazo conserva el [EjercicioEnSesion.id] y hereda
      * las series, el descanso y el rango del planificado. Elegir el ejercicio que planificó el coach deshace
-     * el reemplazo. Falla si [ejercicioId] no está en el catálogo guardado o ya está en la sesión. Solo
-     * escribe en el celular: no hay nada que enviar hasta que se registre una serie, y la rutina no cambia.
+     * el reemplazo. Falla si [ejercicioId] no está en el catálogo guardado o ya está en la sesión (un extra sin
+     * series no cuenta: se descarta, D-100). Solo escribe en el celular: no hay nada que enviar hasta que se
+     * registre una serie, y la rutina no cambia.
      */
     suspend fun reemplazarEjercicio(entrenamientoId: String, ejercicioRutinaId: String, ejercicioId: String): Result<Unit>
 
     /**
      * Suma a la sesión en curso [entrenamientoId] el ejercicio del catálogo [ejercicioId] como extra, después
-     * de los demás (D-37, D-96): sin objetivo de series, con [DESCANSO_DE_UN_EXTRA] y sin carga sugerida.
-     * Devuelve su [EjercicioEnSesion.id]. Falla si no está en el catálogo guardado o ya está en la sesión.
-     * Solo escribe en el celular, como [reemplazarEjercicio].
+     * de los demás (D-37, D-96): sin objetivo de series, con [DESCANSO_DE_UN_EXTRA] y sin carga sugerida. En la
+     * misma escritura registra su primera serie, como [registrarSerie] (D-100): un extra existe recién con su
+     * primera serie, así que si algo falla no queda nada. Devuelve el id de la serie. Falla si la serie no es
+     * válida, si [ejercicioId] no está en el catálogo guardado o si ya está en la sesión (un extra sin series no
+     * cuenta: se descarta).
      */
-    suspend fun agregarEjercicio(entrenamientoId: String, ejercicioId: String): Result<String>
+    suspend fun registrarSerieDeExtraNuevo(
+        entrenamientoId: String,
+        ejercicioId: String,
+        pesoCentesimasKg: Int,
+        repeticiones: Int,
+        rir: Int?,
+    ): Result<String>
 
     /**
      * Borra la serie [serieId] y su envío pendiente, solo mientras siga dentro de la ventana para
      * deshacer y la sesión siga en curso. Si no, falla con [ErrorDeEntrenamiento.NoSePuedeDeshacer] y
-     * no borra nada.
+     * no borra nada. Si era la última serie de un extra, también saca el extra de la sesión (D-100).
      */
     suspend fun deshacerSerie(serieId: String): Result<Unit>
 

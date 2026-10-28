@@ -49,6 +49,8 @@ class ResumenContentTest {
         duracion: DuracionDelResumen = DuracionDelResumen.Minutos(52),
         seriesRechazadas: Int = 0,
         envio: EnvioDelResumen? = EnvioDelResumen.ENVIADO,
+        ejerciciosCambiados: Int = 0,
+        ejerciciosExtra: Int = 0,
     ) = ResumenUiState.Contenido(
         nombre = nombre,
         posicionDelDia = 1,
@@ -58,6 +60,8 @@ class ResumenContentTest {
         duracion = duracion,
         seriesRechazadas = seriesRechazadas,
         envio = envio,
+        ejerciciosCambiados = ejerciciosCambiados,
+        ejerciciosExtra = ejerciciosExtra,
     )
 
     private var listos = 0
@@ -277,5 +281,56 @@ class ResumenContentTest {
         rule.onNode(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText("Entrenamiento terminado"),
         ).assertIsDisplayed()
+    }
+
+    // Ejercicios cambiados y extra (spec 13.6)
+
+    @Test
+    fun conSoloEjerciciosCambiadosLaLineaDiceCuantosYQueLaRutinaSigueIgual() {
+        mostrar(contenido(ejerciciosCambiados = 1))
+        rule.onNodeWithText("Hiciste 1 ejercicio cambiado. Tu rutina sigue igual.").assertIsDisplayed()
+    }
+
+    @Test
+    fun conVariosEjerciciosCambiadosUsaElPlural() {
+        mostrar(contenido(ejerciciosCambiados = 2))
+
+        rule.onNodeWithText("Hiciste 2 ejercicios cambiados. Tu rutina sigue igual.").assertIsDisplayed()
+    }
+
+    @Test
+    fun conSoloExtrasLaLineaDiceCuantos() {
+        mostrar(contenido(ejerciciosExtra = 3))
+
+        rule.onNodeWithText("Hiciste 3 ejercicios extra. Tu rutina sigue igual.").assertIsDisplayed()
+    }
+
+    @Test
+    fun conAmbosLaLineaLosJuntaEnUnaSolaFrase() {
+        mostrar(contenido(ejerciciosCambiados = 1, ejerciciosExtra = 2))
+
+        rule.onNodeWithText("Hiciste 1 ejercicio cambiado y 2 ejercicios extra. Tu rutina sigue igual.").assertIsDisplayed()
+    }
+
+    @Test
+    fun sinCambiosNiExtrasNoHayLineaYLosNumerosSiguenSiendoDeTodasLasSeries() {
+        mostrar(contenido())
+
+        rule.onNodeWithText("Tu rutina sigue igual.", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("12").assertIsDisplayed()
+    }
+
+    @Test
+    fun laLineaVaEntreLaTarjetaYLaSincronizacionYConFuenteGrandeSeLeeEntera() {
+        mostrar(contenido(ejerciciosCambiados = 1, ejerciciosExtra = 2), fontScale = 2f, anchoDp = 320)
+
+        val linea = rule.onNodeWithText("Hiciste 1 ejercicio cambiado y 2 ejercicios extra. Tu rutina sigue igual.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val envio = rule.onNodeWithText("Guardado y enviado.").performScrollTo()
+        assertTrue(
+            "la línea va antes de la sincronización",
+            linea.fetchSemanticsNode().boundsInRoot.top < envio.fetchSemanticsNode().boundsInRoot.top,
+        )
     }
 }

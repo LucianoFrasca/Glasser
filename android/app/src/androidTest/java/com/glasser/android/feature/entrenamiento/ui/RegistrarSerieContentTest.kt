@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.glasser.android.core.designsystem.GlasserTheme
+import com.glasser.android.feature.entrenamiento.domain.ObjetivoDeEjercicio
+import com.glasser.android.feature.entrenamiento.domain.OrigenDeEjercicio
 import com.glasser.android.testutil.assertAreaTactilDe48dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,9 +57,7 @@ class RegistrarSerieContentTest {
     private val precargada = RegistrarSerieUiState.Contenido(
         ejercicioNombre = "Press de banca plano con barra",
         numeroDeSerie = 3,
-        seriesPlanificadas = 4,
-        repeticionesMin = 8,
-        repeticionesMax = 12,
+        objetivo = ObjetivoDeEjercicio(series = 4, repeticionesMin = 8, repeticionesMax = 12),
         ultimaVez = UltimaVezDeEjercicio(6_000, 10),
         nota = "Pausa de un segundo abajo",
         pideRir = true,
@@ -125,7 +125,7 @@ class RegistrarSerieContentTest {
 
     @Test
     fun conRepeticionesFijasElObjetivoNoMuestraUnRango() {
-        mostrar(precargada.copy(repeticionesMin = 10, repeticionesMax = 10))
+        mostrar(precargada.copy(objetivo = ObjetivoDeEjercicio(series = 4, repeticionesMin = 10, repeticionesMax = 10)))
 
         rule.onNodeWithText("Objetivo: 10 repeticiones").assertIsDisplayed()
     }
@@ -441,5 +441,86 @@ class RegistrarSerieContentTest {
         rule.onNodeWithText("Guardar serie").assertIsDisplayed().assertHeightIsAtLeast(56.dp)
         (0..5).forEach { valor -> rule.onNodeWithContentDescription("RIR $valor").performScrollTo().assertIsDisplayed() }
         rule.onNodeWithContentDescription("Sumar 2,5 kilos").performScrollTo().assertIsDisplayed()
+    }
+
+    // Reemplazo y extra (spec 13.4 y 13.7)
+
+    private val reemplazo = precargada.copy(
+        ejercicioNombre = "Fondos en banco",
+        origen = OrigenDeEjercicio.REEMPLAZO,
+        reemplazaA = "Press de banca plano con barra",
+        numeroDeSerie = 1,
+        nota = null,
+    )
+
+    private val extraSinHistorial = precargada.copy(
+        ejercicioNombre = "Face pull",
+        origen = OrigenDeEjercicio.EXTRA,
+        objetivo = null,
+        numeroDeSerie = 1,
+        ultimaVez = null,
+        nota = null,
+        pideRir = false,
+        pesoTexto = "",
+        repeticionesTexto = "",
+        rir = null,
+        enfocarPeso = true,
+    )
+
+    @Test
+    fun unReemplazoMuestraSuObjetivoHeredadoAQuienReemplazaYNiNotaNiCarga() {
+        mostrar(reemplazo)
+
+        rule.onNodeWithText("Serie 1 de 4").assertIsDisplayed()
+        rule.onNodeWithText("Objetivo: 8-12 repeticiones").assertIsDisplayed()
+        rule.onNodeWithText("Reemplaza a Press de banca plano con barra solo en este entrenamiento.").assertIsDisplayed()
+        rule.onNodeWithText("Última vez: 60 kg × 10").assertIsDisplayed()
+        rule.onNodeWithText("Nota:", substring = true).assertDoesNotExist()
+        // Hereda lo que el planificado pedía: el RIR sigue disponible.
+        rule.onNodeWithContentDescription("RIR 2").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun unExtraNoTieneObjetivoNiSerieDeNDiceQueNoCambiaLaRutinaYNoPideRir() {
+        mostrar(extraSinHistorial.copy(ultimaVez = UltimaVezDeEjercicio(1_500, 12)))
+
+        rule.onNodeWithText("Serie 1 (extra)").assertIsDisplayed()
+        rule.onNodeWithText("Ejercicio extra. No cambia tu rutina.").assertIsDisplayed()
+        rule.onNodeWithText("Última vez: 15 kg × 12").assertIsDisplayed()
+        rule.onNodeWithText("Objetivo:", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Reemplaza a", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("RIR 2").assertDoesNotExist()
+    }
+
+    @Test
+    fun unExtraSinHistorialArrancaConPesoYRepeticionesVaciosYGuardarSeHabilitaAlCargarAmbos() {
+        mostrar(extraSinHistorial)
+        rule.waitForIdle()
+
+        camposDeTexto[0].assertIsFocused()
+        rule.onNodeWithText("Todavía no lo hiciste").assertIsDisplayed()
+        rule.onNodeWithText("Guardar serie").assertIsNotEnabled()
+        rule.onNodeWithText("Cargá el peso para guardar. Si entrenás con tu propio peso, poné 0.").assertIsDisplayed()
+        // Sin repeticiones todavía no se las pide: la ayuda aparece cuando el peso ya está.
+        rule.onNodeWithText("Cargá las repeticiones para guardar.").assertDoesNotExist()
+        rule.onNodeWithText("Ingresá entre 1 y 100 repeticiones.").assertDoesNotExist()
+    }
+
+    @Test
+    fun conElPesoCargadoYSinRepeticionesLaAyudaPideLasRepeticionesYElMasCargaUno() {
+        mostrar(extraSinHistorial.copy(pesoTexto = "40", enfocarPeso = false))
+
+        rule.onNodeWithText("Guardar serie").assertIsNotEnabled()
+        // La ayuda está en el campo y en el estado del botón, que TalkBack lee.
+        rule.onNodeWithText("Cargá las repeticiones para guardar.").performScrollTo().assertIsDisplayed()
+        rule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Cargá las repeticiones para guardar."),
+        ).assertExists()
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Sin repeticiones"))
+            .performScrollTo()
+            .assertIsDisplayed()
+        rule.onNodeWithContentDescription("Sumar 1 repetición").performScrollTo().assertIsEnabled().performClick()
+
+        assertEquals(listOf(1), llamados.pasosDeRepeticiones)
     }
 }

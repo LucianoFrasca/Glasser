@@ -172,6 +172,11 @@ private fun CuerpoDelResumen(contenido: ResumenUiState.Contenido, apilar: Boolea
         }
     }
 
+    textoDeVariaciones(contenido.ejerciciosCambiados, contenido.ejerciciosExtra)?.let { texto ->
+        Spacer(Modifier.height(GlassSpacing.m))
+        Text(text = texto, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+    }
+
     if (contenido.seriesRechazadas > 0) {
         Spacer(Modifier.height(GlassSpacing.m))
         GlassErrorBanner(
@@ -203,6 +208,31 @@ private fun Metrica(etiqueta: String, valor: String, descripcion: String, grande
             style = if (grande) GlasserTheme.typography.numeralLarge else GlasserTheme.typography.numeralMedium,
             color = colors.textPrimary,
         )
+    }
+}
+
+/**
+ * "Hiciste 1 ejercicio cambiado y 2 ejercicios extra. Tu rutina sigue igual." (spec 13.6): solo menciona lo que
+ * hubo y deja claro que la rutina no cambió. `null` si no hubo ninguno de los dos.
+ */
+@Composable
+private fun textoDeVariaciones(cambiados: Int, extras: Int): String? {
+    val textoCambiados = if (cambiados > 0) {
+        pluralStringResource(R.plurals.entrenamiento_resumen_cambiados, cambiados, cambiados)
+    } else {
+        null
+    }
+    val textoExtras = if (extras > 0) {
+        pluralStringResource(R.plurals.entrenamiento_resumen_extras, extras, extras)
+    } else {
+        null
+    }
+    return when {
+        textoCambiados != null && textoExtras != null ->
+            stringResource(R.string.entrenamiento_resumen_variaciones_ambas, textoCambiados, textoExtras)
+        textoCambiados != null -> stringResource(R.string.entrenamiento_resumen_variaciones_una, textoCambiados)
+        textoExtras != null -> stringResource(R.string.entrenamiento_resumen_variaciones_una, textoExtras)
+        else -> null
     }
 }
 
@@ -238,6 +268,8 @@ private fun resumenDeEjemplo(
     duracion: DuracionDelResumen = DuracionDelResumen.Minutos(52),
     seriesRechazadas: Int = 0,
     envio: EnvioDelResumen? = EnvioDelResumen.GUARDADO_SIN_CONEXION,
+    ejerciciosCambiados: Int = 1,
+    ejerciciosExtra: Int = 2,
 ) = ResumenUiState.Contenido(
     nombre = "Tomás",
     posicionDelDia = 1,
@@ -247,6 +279,8 @@ private fun resumenDeEjemplo(
     duracion = duracion,
     seriesRechazadas = seriesRechazadas,
     envio = envio,
+    ejerciciosCambiados = ejerciciosCambiados,
+    ejerciciosExtra = ejerciciosExtra,
 )
 
 @Preview(name = "Resumen — contenido", widthDp = 360, heightDp = 640)
@@ -280,6 +314,8 @@ private fun ResumenSinSeriesPreview() {
                 volumenKg = 0,
                 duracion = DuracionDelResumen.MenosDeUnMinuto,
                 envio = EnvioDelResumen.ENVIADO,
+                ejerciciosCambiados = 0,
+                ejerciciosExtra = 0,
             ),
             onListo = {},
         )

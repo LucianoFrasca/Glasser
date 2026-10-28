@@ -19,6 +19,9 @@ interface EjercicioRepository {
      */
     fun buscar(texto: String, grupoMuscularId: String?): Flow<List<Ejercicio>>
 
+    /** El ejercicio [id] del catálogo local, leído una vez, o `null` si no está (nunca va a la red). */
+    suspend fun ejercicio(id: String): Ejercicio?
+
     /**
      * Trae del backend los grupos y todos los ejercicios y reemplaza la copia local en una sola
      * transacción. Si falla, la copia local queda como estaba. Fallos: [ErrorDeCatalogo].

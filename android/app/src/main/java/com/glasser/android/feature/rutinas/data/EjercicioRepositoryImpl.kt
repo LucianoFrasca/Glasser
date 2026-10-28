@@ -34,6 +34,8 @@ class EjercicioRepositoryImpl @Inject constructor(
         dao.buscar(normalizarBusqueda(texto.trim()), grupoMuscularId)
             .map { filas -> filas.map { it.toDomain() } }
 
+    override suspend fun ejercicio(id: String): Ejercicio? = withContext(io) { dao.ejercicio(id)?.toDomain() }
+
     override suspend fun sincronizar(): Result<Unit> = withContext(io) {
         try {
             val grupos = api.gruposMusculares()

@@ -46,6 +46,8 @@ import com.glasser.android.core.designsystem.components.GlassSelectionChip
 import com.glasser.android.core.designsystem.components.GlassStepper
 import com.glasser.android.core.designsystem.components.GlassTopBar
 import com.glasser.android.feature.entrenamiento.domain.LimitesEntrenamiento
+import com.glasser.android.feature.entrenamiento.domain.ObjetivoDeEjercicio
+import com.glasser.android.feature.entrenamiento.domain.OrigenDeEjercicio
 import com.glasser.android.feature.rutinas.ui.rememberResources
 import kotlin.math.roundToInt
 
@@ -153,6 +155,7 @@ private fun BotonGuardar(contenido: RegistrarSerieUiState.Contenido, onGuardar: 
         contenido.pesoVacio -> stringResource(R.string.entrenamiento_registrar_peso_ayuda)
         contenido.pesoConError -> stringResource(R.string.entrenamiento_registrar_peso_error)
         contenido.repeticionesConError -> stringResource(R.string.entrenamiento_registrar_repeticiones_error)
+        contenido.faltanRepeticiones -> stringResource(R.string.entrenamiento_registrar_ayuda_repeticiones)
         else -> null
     }
     GlassPrimaryButton(
@@ -200,28 +203,45 @@ private fun Formulario(
             modifier = Modifier.semantics { invisibleToUser() },
         )
     }
+    val objetivo = contenido.objetivo
     Text(
-        text = if (contenido.esExtra) {
+        text = if (objetivo == null || contenido.esSerieExtra) {
             stringResource(R.string.entrenamiento_registrar_serie_extra, contenido.numeroDeSerie)
         } else {
             stringResource(
                 R.string.entrenamiento_registrar_serie_titulo,
                 contenido.numeroDeSerie,
-                contenido.seriesPlanificadas,
+                objetivo.series,
             )
         },
         style = MaterialTheme.typography.headlineSmall,
         color = colors.textPrimary,
     )
-    Text(
-        text = pluralStringResource(
-            R.plurals.entrenamiento_registrar_objetivo,
-            contenido.repeticionesMax,
-            resources.repeticionesCorto(contenido.repeticionesMin, contenido.repeticionesMax),
-        ),
-        style = MaterialTheme.typography.bodyMedium,
-        color = colors.textPrimary,
-    )
+    if (objetivo != null) {
+        Text(
+            text = pluralStringResource(
+                R.plurals.entrenamiento_registrar_objetivo,
+                objetivo.repeticionesMax,
+                resources.repeticionesCorto(objetivo.repeticionesMin, objetivo.repeticionesMax),
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textPrimary,
+        )
+    }
+    contenido.reemplazaA?.let { original ->
+        Text(
+            text = stringResource(R.string.entrenamiento_sesion_reemplaza_a, original),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+    }
+    if (contenido.esEjercicioExtra) {
+        Text(
+            text = stringResource(R.string.entrenamiento_registrar_extra_aviso),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+    }
     Text(
         text = contenido.ultimaVez?.let {
             stringResource(R.string.entrenamiento_ultima_vez, formatearPeso(it.pesoCentesimasKg), it.repeticiones)
@@ -300,6 +320,14 @@ private fun Formulario(
             placeholder = null,
             maxFontScale = TOPE_DE_ESCALA_NUMERICA,
         )
+        if (contenido.faltanRepeticiones) {
+            Spacer(Modifier.height(GlassSpacing.s))
+            Text(
+                text = stringResource(R.string.entrenamiento_registrar_ayuda_repeticiones),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+        }
         Spacer(Modifier.height(GlassSpacing.m))
         // Con el campo vacío el stepper parte de uno menos que el mínimo del rango y ese es también su piso:
         // el "-" queda deshabilitado y el "+" carga el mínimo.
@@ -377,9 +405,7 @@ private fun contenidoDeEjemplo(
 ) = RegistrarSerieUiState.Contenido(
     ejercicioNombre = "Press de banca plano con barra",
     numeroDeSerie = 3,
-    seriesPlanificadas = 4,
-    repeticionesMin = 8,
-    repeticionesMax = 12,
+    objetivo = ObjetivoDeEjercicio(series = 4, repeticionesMin = 8, repeticionesMax = 12),
     ultimaVez = UltimaVezDeEjercicio(6000, 10),
     nota = "Pausa de un segundo abajo",
     pideRir = pideRir,
@@ -432,6 +458,80 @@ private fun RegistrarSerieFuenteGrandePreview() {
     GlasserTheme {
         RegistrarSerieContent(
             state = contenidoDeEjemplo(pesoTexto = "1000"),
+            onCerrar = {},
+            onVolverAHoy = {},
+            onPesoChange = {},
+            onPesoPaso = {},
+            onRepeticionesChange = {},
+            onRepeticionesPaso = {},
+            onRirChange = {},
+            onGuardar = {},
+        )
+    }
+}
+
+@Preview(name = "Registrar serie — reemplazo", widthDp = 360, heightDp = 780)
+@Composable
+private fun RegistrarSerieReemplazoPreview() {
+    GlasserTheme {
+        RegistrarSerieContent(
+            state = contenidoDeEjemplo().copy(
+                ejercicioNombre = "Fondos en banco",
+                origen = OrigenDeEjercicio.REEMPLAZO,
+                reemplazaA = "Press de banca plano con barra",
+                numeroDeSerie = 1,
+                nota = null,
+            ),
+            onCerrar = {},
+            onVolverAHoy = {},
+            onPesoChange = {},
+            onPesoPaso = {},
+            onRepeticionesChange = {},
+            onRepeticionesPaso = {},
+            onRirChange = {},
+            onGuardar = {},
+        )
+    }
+}
+
+@Preview(name = "Registrar serie — extra sin historial", widthDp = 360, heightDp = 780)
+@Composable
+private fun RegistrarSerieExtraPreview() {
+    GlasserTheme {
+        RegistrarSerieContent(
+            state = contenidoDeEjemplo(pesoTexto = "40", repeticionesTexto = "", pideRir = false).copy(
+                ejercicioNombre = "Face pull",
+                origen = OrigenDeEjercicio.EXTRA,
+                objetivo = null,
+                numeroDeSerie = 1,
+                ultimaVez = null,
+                nota = null,
+            ),
+            onCerrar = {},
+            onVolverAHoy = {},
+            onPesoChange = {},
+            onPesoPaso = {},
+            onRepeticionesChange = {},
+            onRepeticionesPaso = {},
+            onRirChange = {},
+            onGuardar = {},
+        )
+    }
+}
+
+@Preview(name = "Registrar serie — extra, fuente 200 % a 320 dp", widthDp = 320, heightDp = 780, fontScale = 2f)
+@Composable
+private fun RegistrarSerieExtraFuenteGrandePreview() {
+    GlasserTheme {
+        RegistrarSerieContent(
+            state = contenidoDeEjemplo(pesoTexto = "40", repeticionesTexto = "", pideRir = false).copy(
+                ejercicioNombre = "Face pull",
+                origen = OrigenDeEjercicio.EXTRA,
+                objetivo = null,
+                numeroDeSerie = 1,
+                ultimaVez = null,
+                nota = null,
+            ),
             onCerrar = {},
             onVolverAHoy = {},
             onPesoChange = {},

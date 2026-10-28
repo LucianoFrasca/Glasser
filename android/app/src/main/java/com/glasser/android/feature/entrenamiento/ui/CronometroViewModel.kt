@@ -160,10 +160,8 @@ class CronometroViewModel @Inject constructor(
         val sesion = lectura.sesion ?: return null
         val serie = lectura.series.firstOrNull { it.id == descanso.serieId } ?: return null
         val ejercicio = sesion.ejercicios.deLaSerie(serie) ?: return null
-        val siguiente = progresoDeSesion(sesion.ejercicios, lectura.series).siguienteTras(ejercicio.id) ?: return null
+        val siguiente = progresoDeSesion(sesion.ejercicios, lectura.series).siguienteDelDescanso(ejercicio) ?: return null
         val ejercicioSiguiente = sesion.ejercicios.firstOrNull { it.id == siguiente.ejercicioEnSesionId } ?: return null
-        // Un extra no tiene "de {n}": el Cronómetro lo muestra con la pantalla de la 10d (D-96).
-        val de = siguiente.de ?: return null
         val estado = descanso.estadoEn(ahora)
         val numeroDeLaSerie = lectura.series.count { ejercicio.incluye(it) && it.orden <= serie.orden }
         return CronometroUiState.Contenido(
@@ -183,7 +181,7 @@ class CronometroViewModel @Inject constructor(
                 ejercicioRutinaId = siguiente.ejercicioEnSesionId,
                 ejercicioNombre = ejercicioSiguiente.nombre,
                 numero = siguiente.numero,
-                de = de,
+                de = siguiente.de,
                 cambiaDeEjercicio = siguiente.ejercicioEnSesionId != ejercicio.id,
             ),
             deshacer = if (lectura.acciones.deshacerDescartado || !dentroDeLaVentana(serie, ahora)) {

@@ -105,8 +105,9 @@ fun Descanso.sumar30s(ahora: Instant): Descanso? {
 /**
  * Cuánto descansa el alumno después de registrar [serie], o `null` si no hay cronómetro (spec 7.6): su
  * ejercicio tiene descanso de 0 s, no queda ninguna serie por hacer después de ella
- * ([ProgresoDeSesion.siguienteTras]: era la última del día) o no es de un ejercicio de la sesión. Un extra
- * siempre tiene serie siguiente, así que descansa lo suyo (D-96). [ejercicios] son los de la sesión
+ * ([ProgresoDeSesion.siguienteTras]: cumplió el último objetivo pendiente del día) o no es de un ejercicio de la
+ * sesión. Un extra y una serie por encima del objetivo de un planificado siempre tienen serie siguiente, así que
+ * descansan lo suyo aunque el día esté completo (D-96, spec 13.5, D-100). [ejercicios] son los de la sesión
  * ([ejerciciosDeLaSesion]) y [series] ya incluye [serie]. Nunca pasa de [LimitesDescanso.MAXIMO].
  */
 fun descansoTrasSerie(

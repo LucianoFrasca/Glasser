@@ -312,6 +312,13 @@ private fun TarjetaEnCurso(entrenamiento: EntrenamientoEnCurso) {
     val dia = etiquetaDia(entrenamiento.posicionDelDia + 1, entrenamiento.nombreDelDia)
     val progreso = if (entrenamiento.seriesHechas == 0) {
         stringResource(R.string.entrenamiento_hoy_sin_series)
+    } else if (entrenamiento.seriesHechas > entrenamiento.seriesTotales) {
+        // Con series o ejercicios extra no tiene sentido "14 de 12" (spec 13.6).
+        pluralStringResource(
+            R.plurals.entrenamiento_hoy_hiciste_mas,
+            entrenamiento.seriesHechas,
+            entrenamiento.seriesHechas,
+        )
     } else {
         pluralStringResource(
             R.plurals.entrenamiento_hoy_progreso,

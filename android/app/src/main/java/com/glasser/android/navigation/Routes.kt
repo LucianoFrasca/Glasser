@@ -5,10 +5,11 @@ import kotlinx.serialization.Serializable
 /**
  * Rutas tipadas del grafo de navegación raíz (Navigation Compose). Ninguna lleva datos del usuario como
  * argumento: una ruta se puede abrir con un Intent armado desde afuera, así que las pantallas leen la
- * sesión de la fuente local y nunca autorizan ni filtran con argumentos. Las tres del entrenamiento
- * ([AlumnoSesion], [AlumnoRegistrarSerie] y [AlumnoResumen]) llevan ids de la sesión como argumento y son la
- * excepción: el repositorio los resuelve siempre contra el alumno de la sesión actual y, si no son suyos,
- * responde como si no existieran.
+ * sesión de la fuente local y nunca autorizan ni filtran con argumentos. Las del entrenamiento
+ * ([AlumnoSesion], [AlumnoRegistrarSerie], [AlumnoRegistrarExtra], [AlumnoSelectorEjercicio],
+ * [AlumnoCronometro] y [AlumnoResumen]) llevan ids de la sesión como argumento y son la excepción: el
+ * repositorio los resuelve siempre contra el alumno de la sesión actual y, si no son suyos, responde como si no
+ * existieran.
  */
 @Serializable
 internal object Splash
@@ -81,7 +82,11 @@ internal const val ARGUMENTO_EJERCICIO_RUTINA_ID = "ejercicioRutinaId"
 @Serializable
 internal data class AlumnoSesion(val entrenamientoId: String)
 
-/** Registrar la próxima serie de un ejercicio de la sesión. Va fuera de la barra inferior. */
+/**
+ * Registrar la próxima serie de un ejercicio de la sesión: planificado, reemplazo o extra que ya tiene series.
+ * [ejercicioRutinaId] es el id del ejercicio dentro de la sesión (`EjercicioEnSesion.id`). Va fuera de la barra
+ * inferior.
+ */
 @Serializable
 internal data class AlumnoRegistrarSerie(val entrenamientoId: String, val ejercicioRutinaId: String)
 
@@ -92,3 +97,22 @@ internal data class AlumnoResumen(val entrenamientoId: String)
 /** El cronómetro de descanso de la sesión [entrenamientoId] (parte 10c). Va fuera de la barra inferior, sobre la sesión. */
 @Serializable
 internal data class AlumnoCronometro(val entrenamientoId: String)
+
+/** Nombre del argumento de [AlumnoRegistrarExtra]: el ejercicio del catálogo que se va a sumar como extra. */
+internal const val ARGUMENTO_EJERCICIO_ID = "ejercicioId"
+
+/**
+ * El selector de ejercicios del alumno (parte 10d). Con [ejercicioRutinaId] cambia ese ejercicio planificado por
+ * otro del catálogo; sin él, suma un ejercicio extra a la sesión [entrenamientoId]. Va fuera de la barra inferior,
+ * sobre la sesión.
+ */
+@Serializable
+internal data class AlumnoSelectorEjercicio(val entrenamientoId: String, val ejercicioRutinaId: String? = null)
+
+/**
+ * Registrar la primera serie de un ejercicio extra que todavía no existe en la sesión: se crea al guardar esa
+ * serie (parte 10d). [ejercicioId] es del catálogo. Las series siguientes del extra se registran con
+ * [AlumnoRegistrarSerie], que lleva el id del extra.
+ */
+@Serializable
+internal data class AlumnoRegistrarExtra(val entrenamientoId: String, val ejercicioId: String)

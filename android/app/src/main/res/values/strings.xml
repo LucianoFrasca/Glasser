@@ -439,6 +439,77 @@
     </plurals>
     <string name="entrenamiento_resumen_horas_y_minutos_hablado">%1$s y %2$s</string>
 
+    <!-- Reemplazar o sumar ejercicios (docs/diseno/entrenamiento.md §13) -->
+    <string name="entrenamiento_sesion_cambiar">Cambiar ejercicio</string>
+    <string name="entrenamiento_sesion_cambiar_cd">Cambiar ejercicio: %1$s</string>
+    <string name="entrenamiento_sesion_agregar">Agregar un ejercicio</string>
+    <string name="entrenamiento_sesion_reemplaza_a">Reemplaza a %1$s solo en este entrenamiento.</string>
+    <string name="entrenamiento_sesion_extra_aviso">Extra de este entrenamiento. No cambia tu rutina.</string>
+    <string name="entrenamiento_chip_extra">Extra</string>
+    <plurals name="entrenamiento_sesion_extra_series">
+        <item quantity="one">1 serie</item>
+        <item quantity="other">%d series</item>
+    </plurals>
+    <string name="entrenamiento_sesion_extra_descanso">Descanso %1$s</string>
+    <string name="entrenamiento_sesion_otra_serie">Registrar otra serie</string>
+    <string name="entrenamiento_sesion_otra_serie_cd">Registrar otra serie de %1$s</string>
+    <string name="entrenamiento_sesion_cambiado_anuncio">Cambiaste %1$s por %2$s.</string>
+    <string name="entrenamiento_sesion_cambiar_error">No pudimos cambiar el ejercicio. Probá de nuevo.</string>
+    <string name="entrenamiento_sesion_descanso_terminado_extra_cd">Descanso terminado, podés sumar otra serie o finalizar. Volver al cronómetro</string>
+
+    <!-- Selector de ejercicios del alumno (§13.2) -->
+    <string name="entrenamiento_selector_titulo_cambiar">Cambiar ejercicio</string>
+    <string name="entrenamiento_selector_titulo_agregar">Agregar un ejercicio</string>
+    <string name="entrenamiento_selector_cambiando">Vas a cambiar: %1$s</string>
+    <string name="entrenamiento_selector_aviso_rutina">Tu rutina no cambia. Esto vale solo para este entrenamiento.</string>
+    <string name="entrenamiento_selector_buscar">Buscar ejercicio</string>
+    <string name="entrenamiento_selector_borrar_cd">Borrar búsqueda</string>
+    <string name="entrenamiento_selector_todos">Todos</string>
+    <string name="entrenamiento_selector_ya_esta">Ya está en tu entrenamiento</string>
+    <string name="entrenamiento_selector_ya_esta_cd">%1$s, %2$s, ya está en tu entrenamiento</string>
+    <string name="entrenamiento_selector_item_cd">%1$s, %2$s</string>
+    <string name="entrenamiento_selector_cargando">Buscando ejercicios…</string>
+    <plurals name="entrenamiento_selector_resultados">
+        <item quantity="one">1 ejercicio</item>
+        <item quantity="other">%d ejercicios</item>
+    </plurals>
+    <string name="entrenamiento_selector_sin_resultados_titulo">No encontramos ejercicios</string>
+    <string name="entrenamiento_selector_sin_resultados_cuerpo">Probá con otra palabra o con otro grupo muscular.</string>
+    <string name="entrenamiento_selector_limpiar">Limpiar filtros</string>
+    <string name="entrenamiento_selector_sin_conexion_titulo">Todavía no bajamos los ejercicios</string>
+    <string name="entrenamiento_selector_sin_conexion_cuerpo">Conectate una vez para verlos. Después los vas a poder usar sin conexión.</string>
+    <string name="entrenamiento_selector_error_titulo">No pudimos bajar los ejercicios</string>
+    <string name="entrenamiento_selector_error_cuerpo">Probá de nuevo en un rato.</string>
+    <string name="entrenamiento_selector_vacio_titulo">El catálogo está vacío</string>
+    <string name="entrenamiento_selector_vacio_cuerpo">Todavía no hay ejercicios para elegir.</string>
+    <string name="entrenamiento_selector_reintentar">Reintentar</string>
+    <string name="entrenamiento_selector_snackbar_sin_conexion">Sin conexión. No pudimos revisar los ejercicios.</string>
+
+    <!-- Registrar serie y Cronómetro con ejercicios cambiados o extra (§13.4 y §13.5) -->
+    <string name="entrenamiento_registrar_extra_aviso">Ejercicio extra. No cambia tu rutina.</string>
+    <string name="entrenamiento_registrar_ayuda_repeticiones">Cargá las repeticiones para guardar.</string>
+    <string name="entrenamiento_cronometro_siguiente_extra">Siguiente: Serie %1$d (extra)</string>
+    <string name="entrenamiento_cronometro_sin_siguiente_ayuda">Si no querés sumar más, omití el descanso y finalizá.</string>
+    <string name="entrenamiento_cronometro_registrar_extra">Registrar serie %1$d (extra)</string>
+    <string name="entrenamiento_cronometro_listo_extra">Listo, sumá otra serie o finalizá.</string>
+    <string name="entrenamiento_cronometro_listo_extra_cd">Descanso terminado, podés sumar otra serie o finalizar.</string>
+
+    <!-- Resumen y Hoy con ejercicios cambiados o extra (§13.6) -->
+    <plurals name="entrenamiento_resumen_cambiados">
+        <item quantity="one">1 ejercicio cambiado</item>
+        <item quantity="other">%d ejercicios cambiados</item>
+    </plurals>
+    <plurals name="entrenamiento_resumen_extras">
+        <item quantity="one">1 ejercicio extra</item>
+        <item quantity="other">%d ejercicios extra</item>
+    </plurals>
+    <string name="entrenamiento_resumen_variaciones_una">Hiciste %1$s. Tu rutina sigue igual.</string>
+    <string name="entrenamiento_resumen_variaciones_ambas">Hiciste %1$s y %2$s. Tu rutina sigue igual.</string>
+    <plurals name="entrenamiento_hoy_hiciste_mas">
+        <item quantity="one">Hiciste 1 serie</item>
+        <item quantity="other">Hiciste %d series</item>
+    </plurals>
+
     <!-- Rutinas: constructor del coach (docs/diseno/rutinas.md) -->
     <string name="rutinas_volver_cd">Volver</string>
     <string name="rutinas_entrada_titulo">Rutina</string>

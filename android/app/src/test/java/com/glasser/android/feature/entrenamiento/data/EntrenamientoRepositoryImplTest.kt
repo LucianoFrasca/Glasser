@@ -873,49 +873,155 @@ class EntrenamientoRepositoryImplTest {
             assertEquals(serieId, payload.serie.id)
         }
 
-    @Test
-    fun `agregar un extra lo guarda despues de los del dia, sin objetivo y sin cola`() = runTest(dispatcher) {
-        val sesionId = iniciar()
-        val filasAntes = outboxDao.filas()
-        val llamadasAntes = programador.llamadas.toList()
-
-        val primero = repositorio.agregarEjercicio(sesionId, "ej-dominadas").getOrThrow()
-        val segundo = repositorio.agregarEjercicio(sesionId, "ej-aperturas").getOrThrow()
-
-        assertEquals(4, UUID.fromString(primero).version())
-        val filas = dao.ejerciciosDeSesion()
-        assertEquals(listOf(primero, segundo), filas.map { it.id })
-        assertEquals(listOf(2, 3), filas.map { it.orden })
-        assertTrue(filas.all { it.ejercicioRutinaId == null && it.seriesObjetivo == null && it.descansoSegundos == 90 })
-        assertEquals(filasAntes, outboxDao.filas())
-        assertEquals(llamadasAntes, programador.llamadas)
-
-        val ejercicios = repositorio.observarSesion(sesionId).first()!!.ejercicios
-        assertEquals(listOf("er-press", "er-remo", primero, segundo), ejercicios.map { it.id })
-        val extra = ejercicios[2]
-        assertEquals(OrigenDeEjercicio.EXTRA, extra.origen)
-        assertEquals("Dominadas", extra.nombre)
-        assertEquals("Espalda", extra.grupoMuscular)
-        assertNull(extra.objetivo)
-        assertNull(extra.cargaSugeridaKg)
+    /** Suma el extra [ejercicioId] con su primera serie (D-100) y devuelve su id en la sesión. */
+    private suspend fun sumarExtra(sesionId: String, ejercicioId: String): String {
+        repositorio.registrarSerieDeExtraNuevo(sesionId, ejercicioId, pesoCentesimasKg = 4_000, repeticiones = 12, rir = null)
+            .getOrThrow()
+        return dao.ejerciciosDeSesion().single { it.ejercicioId == ejercicioId && it.ejercicioRutinaId == null }.id
     }
 
     @Test
-    fun `la serie de un extra se encola con su ejercicio y sin planificado`() = runTest(dispatcher) {
+    fun `sumar un extra lo guarda despues de los del dia, sin objetivo, con su primera serie en una sola transaccion`() =
+        runTest(dispatcher) {
+            val sesionId = iniciar()
+            val transaccionesAntes = transaccion.cantidad
+            val llamadasAntes = programador.llamadas.size
+
+            val primeraSerie = repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-dominadas", 4_000, 12, null).getOrThrow()
+            val segundaSerie = repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-aperturas", 2_000, 10, null).getOrThrow()
+
+            assertEquals(transaccionesAntes + 2, transaccion.cantidad)
+            val filas = dao.ejerciciosDeSesion()
+            assertEquals(listOf(2, 3), filas.map { it.orden })
+            assertTrue(filas.all { it.ejercicioRutinaId == null && it.seriesObjetivo == null && it.descansoSegundos == 90 })
+            assertTrue(filas.all { UUID.fromString(it.id).version() == 4 })
+            assertEquals(4, UUID.fromString(primeraSerie).version())
+            val serie = dao.series().single { it.id == primeraSerie }
+            assertEquals("ej-dominadas", serie.ejercicioId)
+            assertNull(serie.ejercicioRutinaId)
+            assertEquals(4_000, serie.pesoCentesimasKg)
+            // A la cola van solo las series, retenidas para deshacer; el extra vive en el celular.
+            assertEquals(
+                setOf(primeraSerie, segundaSerie),
+                outboxDao.filas().filter { it.tipoOperacion == OperacionDeEntrenamiento.TIPO_SERIE_REGISTRADA }.map { it.entidadId }.toSet(),
+            )
+            assertTrue(outboxDao.filas().none { fila -> filas.any { it.id == fila.entidadId } })
+            assertTrue(filaDe(primeraSerie).elegibleDesdeMillis != null)
+            assertEquals(llamadasAntes + 2, programador.llamadas.size)
+            assertTrue(programadoDentro.isEmpty())
+
+            val ejercicios = repositorio.observarSesion(sesionId).first()!!.ejercicios
+            assertEquals(listOf("er-press", "er-remo") + filas.map { it.id }, ejercicios.map { it.id })
+            val extra = ejercicios[2]
+            assertEquals(OrigenDeEjercicio.EXTRA, extra.origen)
+            assertEquals("Dominadas", extra.nombre)
+            assertEquals("Espalda", extra.grupoMuscular)
+            assertNull(extra.objetivo)
+            assertNull(extra.cargaSugeridaKg)
+            assertTrue(extra.incluye(repositorio.observarSeries(sesionId).first().single { it.id == primeraSerie }))
+        }
+
+    @Test
+    fun `la serie de un extra se encola con su ejercicio y sin planificado, y las siguientes van al mismo extra`() =
+        runTest(dispatcher) {
+            val sesionId = iniciar()
+            val serieId = repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-dominadas", 4_000, 12, null).getOrThrow()
+            val extraId = dao.ejerciciosDeSesion().single().id
+
+            repositorio.registrarSerie(sesionId, nueva(ejercicio = extraId, rir = null)).getOrThrow()
+
+            // El null va explícito en el cuerpo (D-78): el backend lo toma como ejercicio extra.
+            assertTrue(payloadDe(serieId).contains("\"ejercicioRutinaId\":null"))
+            val payload = json.decodeFromString<SerieRegistradaPayload>(payloadDe(serieId))
+            assertEquals("ej-dominadas", payload.serie.ejercicioId)
+            assertEquals(serieId, payload.serie.id)
+            assertEquals(listOf("ej-dominadas", "ej-dominadas"), dao.series().map { it.ejercicioId })
+            assertTrue(dao.series().all { it.ejercicioRutinaId == null })
+            assertEquals(listOf(extraId), dao.ejerciciosDeSesion().map { it.id })
+            assertEquals(EstadoEnvioSerie.PENDIENTE, repositorio.observarSeries(sesionId).first().first().envio)
+        }
+
+    @Test
+    fun `si la serie del extra nuevo no se puede guardar no queda el extra y reintentar no lo duplica`() =
+        runTest(dispatcher) {
+            val sesionId = iniciar()
+            val filasAntes = outboxDao.filas()
+            val conKeystoreRoto = crearRepositorio(cifrador = CifradorDeCola(CifradorAesGcm { throw ProviderException("keystore") }))
+
+            assertTrue(
+                repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-dominadas", 4_000, 0, null).exceptionOrNull()
+                    is ErrorDeEntrenamiento.RepeticionesFueraDeRango,
+            )
+            assertTrue(
+                repositorio.registrarSerieDeExtraNuevo(sesionId, "no-esta", 4_000, 12, null).exceptionOrNull()
+                    is ErrorDeEntrenamiento.EjercicioNoEncontrado,
+            )
+            assertTrue(
+                conKeystoreRoto.registrarSerieDeExtraNuevo(sesionId, "ej-dominadas", 4_000, 12, null).exceptionOrNull()
+                    is ErrorDeEntrenamiento.NoSePudoGuardar,
+            )
+            assertTrue(dao.ejerciciosDeSesion().isEmpty())
+            assertTrue(dao.series().isEmpty())
+            assertEquals(filasAntes, outboxDao.filas())
+
+            val serieId = repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-dominadas", 4_000, 12, null).getOrThrow()
+
+            assertEquals(1, dao.ejerciciosDeSesion().size)
+            assertEquals(listOf(serieId), dao.series().map { it.id })
+            assertEquals(1, outboxDao.filas().count { it.entidadId == serieId })
+        }
+
+    @Test
+    fun `deshacer la unica serie de un extra lo saca de la sesion en la misma transaccion`() = runTest(dispatcher) {
         val sesionId = iniciar()
-        val extraId = repositorio.agregarEjercicio(sesionId, "ej-dominadas").getOrThrow()
+        val serieId = repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-dominadas", 4_000, 12, null).getOrThrow()
+        val transaccionesAntes = transaccion.cantidad
 
-        val serieId = repositorio.registrarSerie(sesionId, nueva(ejercicio = extraId, rir = null)).getOrThrow()
+        repositorio.deshacerSerie(serieId).getOrThrow()
 
-        val serie = dao.series().single()
-        assertEquals("ej-dominadas", serie.ejercicioId)
-        assertNull(serie.ejercicioRutinaId)
-        // El null va explícito en el cuerpo (D-78): el backend lo toma como ejercicio extra.
-        assertTrue(payloadDe(serieId).contains("\"ejercicioRutinaId\":null"))
-        assertEquals("ej-dominadas", json.decodeFromString<SerieRegistradaPayload>(payloadDe(serieId)).serie.ejercicioId)
-        assertEquals(EstadoEnvioSerie.PENDIENTE, repositorio.observarSeries(sesionId).first().single().envio)
-        assertTrue(programadoDentro.isEmpty())
+        assertEquals(transaccionesAntes + 1, transaccion.cantidad)
+        assertTrue(dao.ejerciciosDeSesion().isEmpty())
+        assertTrue(dao.series().isEmpty())
+        assertEquals(listOf("er-press", "er-remo"), repositorio.observarSesion(sesionId).first()!!.ejercicios.map { it.id })
+        // Ya no está en la sesión: se puede elegir para cambiar un planificado.
+        assertTrue(repositorio.reemplazarEjercicio(sesionId, "er-press", "ej-dominadas").isSuccess)
     }
+
+    @Test
+    fun `deshacer una serie de un extra que tiene otras o de un reemplazo no saca el ejercicio`() = runTest(dispatcher) {
+        val sesionId = iniciar()
+        val extraId = sumarExtra(sesionId, "ej-dominadas")
+        val segunda = repositorio.registrarSerie(sesionId, nueva(ejercicio = extraId, rir = null)).getOrThrow()
+        repositorio.reemplazarEjercicio(sesionId, "er-remo", "ej-aperturas").getOrThrow()
+        val delReemplazo = repositorio.registrarSerie(sesionId, nueva(ejercicio = "er-remo", rir = null)).getOrThrow()
+
+        repositorio.deshacerSerie(segunda).getOrThrow()
+        repositorio.deshacerSerie(delReemplazo).getOrThrow()
+
+        // El reemplazo con 0 series sigue guardado en la sesión (D-98).
+        assertEquals(setOf(extraId, "er-remo"), dao.ejerciciosDeSesion().map { it.ejercicioRutinaId ?: it.id }.toSet())
+    }
+
+    @Test
+    fun `un extra sin series que quedo de antes no impide cambiar ni sumar su ejercicio y se descarta`() =
+        runTest(dispatcher) {
+            val sesionId = iniciar()
+            fun huerfano(id: String, ejercicioId: String) = EjercicioDeSesionEntity(
+                id = id, entrenamientoId = sesionId, alumnoId = ID_ALUMNO, ejercicioId = ejercicioId, nombre = "Viejo",
+                grupoMuscular = "Espalda", ejercicioRutinaId = null, orden = 2, seriesObjetivo = null, descansoSegundos = 90,
+            )
+            dao.insertarEjercicioDeSesion(huerfano("huerfano-1", "ej-dominadas"))
+            dao.insertarEjercicioDeSesion(huerfano("huerfano-2", "ej-aperturas"))
+
+            repositorio.reemplazarEjercicio(sesionId, "er-press", "ej-dominadas").getOrThrow()
+            repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-aperturas", 2_000, 10, null).getOrThrow()
+
+            val filas = dao.ejerciciosDeSesion()
+            assertEquals(listOf("ej-dominadas"), filas.filter { it.ejercicioRutinaId == "er-press" }.map { it.ejercicioId })
+            val extra = filas.single { it.ejercicioRutinaId == null }
+            assertEquals("ej-aperturas", extra.ejercicioId)
+            assertTrue(extra.id !in setOf("huerfano-1", "huerfano-2"))
+        }
 
     @Test
     fun `con series no se puede reemplazar y no cambia nada`() = runTest(dispatcher) {
@@ -933,20 +1039,22 @@ class EntrenamientoRepositoryImplTest {
     @Test
     fun `un ejercicio que ya esta en la sesion no se repite`() = runTest(dispatcher) {
         val sesionId = iniciar()
-        val extraId = repositorio.agregarEjercicio(sesionId, "ej-dominadas").getOrThrow()
+        val extraId = sumarExtra(sesionId, "ej-dominadas")
         val filasAntes = dao.ejerciciosDeSesion()
+        val seriesAntes = dao.series()
 
         val casos = listOf(
             // Reemplazar por otro planificado del día o por un extra.
             repositorio.reemplazarEjercicio(sesionId, "er-press", "ej-remo"),
             repositorio.reemplazarEjercicio(sesionId, "er-press", "ej-dominadas"),
             // Sumar como extra uno del día o un extra que ya está.
-            repositorio.agregarEjercicio(sesionId, "ej-press").map { },
-            repositorio.agregarEjercicio(sesionId, "ej-dominadas").map { },
+            repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-press", 4_000, 12, null).map { },
+            repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-dominadas", 4_000, 12, null).map { },
         )
 
         for (resultado in casos) assertTrue("$resultado", resultado.exceptionOrNull() is ErrorDeEntrenamiento.EjercicioYaEnLaSesion)
         assertEquals(filasAntes, dao.ejerciciosDeSesion())
+        assertEquals(seriesAntes, dao.series())
         assertEquals(extraId, dao.ejerciciosDeSesion().single().id)
     }
 
@@ -969,7 +1077,7 @@ class EntrenamientoRepositoryImplTest {
     @Test
     fun `solo se reemplaza un planificado del dia por un ejercicio del catalogo guardado`() = runTest(dispatcher) {
         val sesionId = iniciar()
-        val extraId = repositorio.agregarEjercicio(sesionId, "ej-dominadas").getOrThrow()
+        val extraId = sumarExtra(sesionId, "ej-dominadas")
 
         assertTrue(
             repositorio.reemplazarEjercicio(sesionId, "er-sentadilla", "ej-aperturas").exceptionOrNull()
@@ -983,7 +1091,6 @@ class EntrenamientoRepositoryImplTest {
             repositorio.reemplazarEjercicio(sesionId, "er-press", "no-esta").exceptionOrNull()
                 is ErrorDeEntrenamiento.EjercicioNoEncontrado,
         )
-        assertTrue(repositorio.agregarEjercicio(sesionId, "no-esta").exceptionOrNull() is ErrorDeEntrenamiento.EjercicioNoEncontrado)
         assertEquals(listOf(extraId), dao.ejerciciosDeSesion().map { it.id })
     }
 
@@ -999,22 +1106,25 @@ class EntrenamientoRepositoryImplTest {
             repositorio.reemplazarEjercicio(propia, "er-press", "ej-aperturas").exceptionOrNull()
                 is ErrorDeEntrenamiento.EntrenamientoFinalizado,
         )
-        assertTrue(repositorio.agregarEjercicio(propia, "ej-aperturas").exceptionOrNull() is ErrorDeEntrenamiento.EntrenamientoFinalizado)
+        suspend fun sumar(sesionId: String) = repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-aperturas", 4_000, 12, null)
+        assertTrue(sumar(propia).exceptionOrNull() is ErrorDeEntrenamiento.EntrenamientoFinalizado)
         assertTrue(
             repositorio.reemplazarEjercicio(ajena, "otro-er-press", "ej-aperturas").exceptionOrNull()
                 is ErrorDeEntrenamiento.EntrenamientoNoEncontrado,
         )
-        assertTrue(repositorio.agregarEjercicio(ajena, "ej-aperturas").exceptionOrNull() is ErrorDeEntrenamiento.EntrenamientoNoEncontrado)
+        // La sesión de otro alumno no se encuentra aunque el id sea el correcto (regla 3).
+        assertTrue(sumar(ajena).exceptionOrNull() is ErrorDeEntrenamiento.EntrenamientoNoEncontrado)
         sesion.establecer(alumnoId = null)
-        assertTrue(repositorio.agregarEjercicio(propia, "ej-aperturas").exceptionOrNull() is ErrorDeEntrenamiento.SinSesion)
+        assertTrue(sumar(propia).exceptionOrNull() is ErrorDeEntrenamiento.SinSesion)
         assertTrue(dao.ejerciciosDeSesion().isEmpty())
+        assertTrue(dao.series().isEmpty())
     }
 
     @Test
     fun `los cambios de la sesion de otro alumno no se ven`() = runTest(dispatcher) {
         sesion.establecer(alumnoId = ID_OTRO_ALUMNO)
         val ajena = repositorio.iniciar("otro-dia-1").getOrThrow()
-        repositorio.agregarEjercicio(ajena, "ej-dominadas").getOrThrow()
+        repositorio.registrarSerieDeExtraNuevo(ajena, "ej-dominadas", 4_000, 12, null).getOrThrow()
         sesion.establecer(alumnoId = ID_ALUMNO)
 
         assertNull(repositorio.observarSesion(ajena).first())
@@ -1027,7 +1137,7 @@ class EntrenamientoRepositoryImplTest {
 
         repositorio.observarEnCurso().test {
             assertEquals(2, awaitItem()!!.ejercicios.size)
-            repositorio.agregarEjercicio(sesionId, "ej-dominadas").getOrThrow()
+            repositorio.registrarSerieDeExtraNuevo(sesionId, "ej-dominadas", 4_000, 12, null).getOrThrow()
             assertEquals("ej-dominadas", awaitItem()!!.ejercicios.last().ejercicioId)
         }
     }
@@ -1049,6 +1159,8 @@ class EntrenamientoRepositoryImplTest {
             exigir().also { real.insertarEjercicioDeSesion(ejercicio) }
         override suspend fun borrarReemplazo(entrenamientoId: String, alumnoId: String, ejercicioRutinaId: String): Int =
             exigir().let { real.borrarReemplazo(entrenamientoId, alumnoId, ejercicioRutinaId) }
+        override suspend fun borrarExtraSinSeries(entrenamientoId: String, alumnoId: String, ejercicioId: String): Int =
+            exigir().let { real.borrarExtraSinSeries(entrenamientoId, alumnoId, ejercicioId) }
     }
 
     /** [FakeOutboxDao] que falla si la cola se escribe fuera de una transacción. */

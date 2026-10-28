@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.glasser.android.feature.auth.domain.Conectividad
 import com.glasser.android.feature.entrenamiento.domain.DescansoRepository
+import com.glasser.android.feature.entrenamiento.domain.EjercicioEnSesion
 import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
 import com.glasser.android.feature.entrenamiento.domain.FaseDeDescanso
+import com.glasser.android.feature.entrenamiento.domain.OrigenDeEjercicio
 import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.UltimaVez
@@ -87,6 +89,19 @@ class SesionViewModel @Inject constructor(
      */
     fun onSerieGuardada(serieId: String) {
         acciones.update { it.copy(deshacerSerieId = serieId) }
+    }
+
+    /**
+     * El selector cambió [nombreAnterior] por [nombreNuevo] en el ejercicio [ejercicioRutinaId]: al volver, la lista
+     * va a esa tarjeta, la enfoca y lo anuncia ([onCambioAtendido]).
+     */
+    fun onEjercicioCambiado(ejercicioRutinaId: String, nombreAnterior: String, nombreNuevo: String) {
+        acciones.update { it.copy(cambiado = EjercicioCambiado(ejercicioRutinaId, nombreAnterior, nombreNuevo)) }
+    }
+
+    /** La pantalla ya llevó el foco a la tarjeta cambiada y lo anunció: no se repite. */
+    fun onCambioAtendido() {
+        acciones.update { it.copy(cambiado = null) }
     }
 
     /** Se volvió a mostrar la pantalla: se vuelve a consultar si hay red (es una consulta puntual, D-64). */
@@ -219,11 +234,23 @@ class SesionViewModel @Inject constructor(
         descanso: DescansoVisto?,
     ): SesionUiState.Contenido {
         val progreso = progresoDeSesion(sesion.ejercicios, series)
-        // Los extras van al final y no tienen objetivo: esta lista muestra los del día (con sus reemplazos), y la
-        // tarjeta de un extra se suma con la pantalla de la 10d (D-96).
+        fun seriesDe(ejercicio: EjercicioEnSesion) = series.filter(ejercicio::incluye).sortedBy { it.orden }
+            .mapIndexed { posicion, serie ->
+                SerieDeSesion(
+                    numero = posicion + 1,
+                    pesoCentesimasKg = serie.pesoCentesimasKg,
+                    repeticiones = serie.repeticiones,
+                    rir = serie.rir,
+                    marca = marcaDeEnvio(serie, ahora),
+                )
+            }
+        fun ultimaVezDe(ejercicio: EjercicioEnSesion) = ultimaVez[ejercicio.ejercicioId]?.primera?.let {
+            UltimaVezDeEjercicio(it.pesoCentesimasKg, it.repeticiones)
+        }
+        // Los del día (con sus reemplazos) tienen objetivo y numeran por su posición. Los extras van al final
+        // (spec 13.3) y solo se muestran con series: antes de la primera todavía no existen para el alumno.
         val ejercicios = sesion.ejercicios.mapIndexedNotNull { indice, ejercicio ->
             val objetivo = ejercicio.objetivo ?: return@mapIndexedNotNull null
-            val delEjercicio = series.filter(ejercicio::incluye).sortedBy { it.orden }
             val progresoDelEjercicio = progreso.ejercicios[indice]
             EjercicioDeSesion(
                 ejercicioRutinaId = ejercicio.id,
@@ -238,46 +265,54 @@ class SesionViewModel @Inject constructor(
                 repeticionesMin = objetivo.repeticionesMin,
                 repeticionesMax = objetivo.repeticionesMax,
                 descansoSegundos = ejercicio.descansoSegundos,
-                ultimaVez = ultimaVez[ejercicio.ejercicioId]?.primera?.let {
-                    UltimaVezDeEjercicio(it.pesoCentesimasKg, it.repeticiones)
-                },
+                ultimaVez = ultimaVezDe(ejercicio),
                 cargaSugeridaKg = ejercicio.cargaSugeridaKg,
                 nota = ejercicio.nota,
-                series = delEjercicio.mapIndexed { posicion, serie ->
-                    SerieDeSesion(
-                        numero = posicion + 1,
-                        pesoCentesimasKg = serie.pesoCentesimasKg,
-                        repeticiones = serie.repeticiones,
-                        rir = serie.rir,
-                        marca = marcaDeEnvio(serie, ahora),
-                    )
-                },
+                series = seriesDe(ejercicio),
+                reemplazaA = ejercicio.reemplazaA,
             )
         }
+        val extras = sesion.ejercicios
+            .filter { it.origen == OrigenDeEjercicio.EXTRA }
+            .map { it to seriesDe(it) }
+            .filter { (_, deEste) -> deEste.isNotEmpty() }
+            .mapIndexed { posicion, (extra, deEste) ->
+                ExtraDeSesion(
+                    ejercicioRutinaId = extra.id,
+                    numero = ejercicios.size + posicion + 1,
+                    nombre = extra.nombre,
+                    descansoSegundos = extra.descansoSegundos,
+                    ultimaVez = ultimaVezDe(extra),
+                    series = deEste,
+                )
+            }
         val actual = progreso.indiceDelActual?.let { ejercicios.firstOrNull { e -> e.numero == it + 1 } }
         val deshacer = acciones.deshacerSerieId?.let { serieId ->
             val serie = series.firstOrNull { it.id == serieId } ?: return@let null
             val enSesion = sesion.ejercicios.deLaSerie(serie) ?: return@let null
-            val ejercicio = ejercicios.firstOrNull { it.ejercicioRutinaId == enSesion.id } ?: return@let null
             val numero = series.count { enSesion.incluye(it) && it.orden <= serie.orden }
-            DeshacerDisponible(serieId, ejercicio.ejercicioRutinaId, ejercicio.nombre, numero)
+            DeshacerDisponible(serieId, enSesion.id, enSesion.nombre, numero)
         }
         return SesionUiState.Contenido(
             posicionDelDia = sesion.posicionDelDia + 1,
             nombreDelDia = sesion.nombreDelDia,
             ejercicios = ejercicios,
+            extras = extras,
             sinConexion = acciones.sinConexion,
             proxima = actual?.let { ProximaSerie(it.ejercicioRutinaId, it.nombre, it.seriesHechas + 1) },
             seriesQueFaltan = progreso.seriesQueFaltan,
             hayAlgunaSerie = progreso.seriesRegistradas > 0,
             deshacer = deshacer,
+            cambiado = acciones.cambiado,
             confirmandoFinalizar = acciones.confirmandoFinalizar,
             finalizando = acciones.finalizando || sesion.finalizadoEn != null,
             descanso = descanso?.let { visto ->
                 // El mismo "Siguiente" que el Cronómetro: la serie que abrió el descanso decide el ejercicio.
-                val origen = series.firstOrNull { it.id == visto.serieId }?.let { sesion.ejercicios.deLaSerie(it)?.id }
-                val siguiente = origen?.let(progreso::siguienteTras) ?: progreso.siguiente
-                siguiente?.let { DescansoEnSesion(visto.restanteSegundos, it.numero, visto.terminado) }
+                val origen = series.firstOrNull { it.id == visto.serieId }?.let { sesion.ejercicios.deLaSerie(it) }
+                val siguiente = origen?.let(progreso::siguienteDelDescanso) ?: progreso.siguiente
+                siguiente?.let {
+                    DescansoEnSesion(visto.restanteSegundos, it.numero, visto.terminado, siguienteSinTotal = it.de == null)
+                }
             },
         )
     }
@@ -286,6 +321,7 @@ class SesionViewModel @Inject constructor(
     private data class Acciones(
         val sinConexion: Boolean,
         val deshacerSerieId: String? = null,
+        val cambiado: EjercicioCambiado? = null,
         val confirmandoFinalizar: Boolean = false,
         val finalizando: Boolean = false,
     )

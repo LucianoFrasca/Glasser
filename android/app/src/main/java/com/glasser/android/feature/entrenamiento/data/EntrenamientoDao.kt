@@ -111,6 +111,19 @@ interface EntrenamientoDao {
     )
     suspend fun borrarReemplazo(entrenamientoId: String, alumnoId: String, ejercicioRutinaId: String): Int
 
+    /**
+     * Borra el extra del ejercicio del catálogo [ejercicioId] en la sesión solo si no le queda ninguna serie (D-100):
+     * un extra existe con su primera serie. Las series de un extra no llevan planificado y se reconocen por el
+     * ejercicio. Devuelve las filas borradas.
+     */
+    @Query(
+        "DELETE FROM ejercicio_de_sesion WHERE entrenamientoId = :entrenamientoId AND alumnoId = :alumnoId " +
+            "AND ejercicioId = :ejercicioId AND ejercicioRutinaId IS NULL " +
+            "AND NOT EXISTS (SELECT 1 FROM serie WHERE serie.entrenamientoId = :entrenamientoId " +
+            "AND serie.alumnoId = :alumnoId AND serie.ejercicioId = :ejercicioId AND serie.ejercicioRutinaId IS NULL)",
+    )
+    suspend fun borrarExtraSinSeries(entrenamientoId: String, alumnoId: String, ejercicioId: String): Int
+
     /** `diaOrden` del último entrenamiento finalizado del alumno, para "Te toca"; `null` si no hay. */
     @Query(
         "SELECT diaOrden FROM entrenamiento WHERE alumnoId = :alumnoId AND estado = 'FINALIZADO' " +

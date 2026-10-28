@@ -124,13 +124,14 @@ internal fun ColumnScope.EstadoSinRutina(
 }
 
 @Composable
-private fun ColumnScope.MensajeConAccion(
+internal fun ColumnScope.MensajeConAccion(
     titulo: String,
     cuerpo: String,
     accion: String,
     revisando: Boolean,
     onAccion: () -> Unit,
     alFinal: @Composable ColumnScope.() -> Unit,
+    alInicio: @Composable ColumnScope.() -> Unit = {},
 ) {
     val colors = GlasserTheme.colors
     // El scroll va después del peso: la columna interna recibe como alto mínimo todo el espacio
@@ -143,6 +144,7 @@ private fun ColumnScope.MensajeConAccion(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        alInicio()
         Text(
             text = titulo,
             style = MaterialTheme.typography.titleMedium,

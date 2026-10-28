@@ -212,6 +212,29 @@ class DescansoTest {
         assertEquals(Duration.ofSeconds(DESCANSO_DE_UN_EXTRA.toLong()), descansoTrasLaUltima(series, conExtra))
     }
 
+    /** El día completo: er1 2 de 2, er2 1 de 1 y er3 1 de 1. */
+    private val diaCompleto = listOf(
+        serieRegistradaDePrueba("a1", "er1", orden = 1),
+        serieRegistradaDePrueba("a2", "er1", orden = 2),
+        serieRegistradaDePrueba("b1", "er2", orden = 3),
+        serieRegistradaDePrueba("c1", "er3", orden = 4),
+    )
+
+    @Test
+    fun `una serie por encima del objetivo de un planificado descansa lo suyo aunque el dia ya este completo`() {
+        // Como una serie de extra (spec 13.5): no hay forma de saber si va a hacer otra.
+        val series = diaCompleto + serieRegistradaDePrueba("a3", "er1", orden = 5)
+
+        assertEquals(Duration.ofSeconds(90), descansoTrasLaUltima(series))
+    }
+
+    @Test
+    fun `una serie por encima del objetivo de un ejercicio sin descanso no abre cronometro`() {
+        val series = diaCompleto + serieRegistradaDePrueba("b2", "er2", orden = 5)
+
+        assertNull(descansoTrasLaUltima(series))
+    }
+
     @Test
     fun `un reemplazo descansa lo que heredo del planificado`() {
         val conReemplazo = listOf(

@@ -908,7 +908,7 @@ SESIÓN ──[Agregar un ejercicio]──► SELECTOR (Todos) ──[tocar un e
 
 **Usuario y contexto.** Alumno de pie, a mitad del entrenamiento, con una mano y a veces con el equipo ocupado: busca "algo parecido" rápido. Es la inversa del coach (sentado, con red y tiempo): acá prima **menos toques y cero espera**.
 
-**Jerarquía.** Primario: la lista de ejercicios. Secundario: el chip de grupo y el buscador. Contexto fijo arriba: qué se está cambiando y que la rutina no cambia. Oculto: nada.
+**Jerarquía.** Primario: la lista de ejercicios. Secundario: el chip de grupo y el buscador. Contexto arriba: qué se está cambiando y que la rutina no cambia (fijo con la lista; con sin conexión o error y con fuente grande va dentro del scroll para no quitar lugar). Oculto: nada.
 
 **Decisión de diseño:** en "Cambiar ejercicio" el chip de grupo viene **preseleccionado con el grupo del ejercicio original** (equipo ocupado: lo normal es buscar otro del mismo músculo); "Todos" lo amplía con 1 toque. En "Agregar un ejercicio" viene en "Todos".
 
@@ -939,7 +939,7 @@ SESIÓN ──[Agregar un ejercicio]──► SELECTOR (Todos) ──[tocar un e
 
 **Componentes.** Todo reutilizado del selector del coach (`rutinas.md` 4.5): `GlassScreen`, `GlassTopBar`, `GlassTextField` de búsqueda, `GlassSelectionChip`, `GlassCard`, `GlassStatusChip`, `GlassPrimaryButton`, `GlassErrorBanner`, `GlassTextButton`. **Nuevos: ninguno.** Se reutiliza también la lógica: búsqueda sin mayúsculas ni acentos contra Room (D-46), debounce de 300 ms, filtro y texto combinados, anuncio de resultados. Diferencias con el del coach, todas de contenido: título, la fila de contexto, el chip preseleccionado, el texto del chip "Ya está en tu entrenamiento" y los estados sin conexión (abajo). Como el flujo del alumno es otro destino con otros textos, tiene sus propios strings `entrenamiento_selector_*` (no se reusan los `rutinas_selector_*`, que dicen "día").
 
-**Qué es "ya está en tu entrenamiento".** Todo ejercicio del catálogo que ya figura en la sesión: planificado, reemplazo o extra (por id de catálogo). No es clickeable y lo dice por texto. Incluye al ejercicio que se está cambiando. Evita dos tarjetas del mismo ejercicio, que confundirían "Última vez" y el progreso.
+**Qué es "ya está en tu entrenamiento".** Todo ejercicio del catálogo que ya figura en la sesión: planificado, reemplazo o extra (por id de catálogo); un extra sin series no existe, así que no cuenta en ningún modo. No es clickeable y lo dice por texto. Incluye al ejercicio que se está cambiando. Evita dos tarjetas del mismo ejercicio, que confundirían "Última vez" y el progreso.
 
 **Estados.**
 
@@ -965,7 +965,7 @@ El catálogo se conserva al cerrar sesión (es público; lo dice la decisión de
 
 **Accesibilidad.**
 - Orden de TalkBack: título (heading) → volver → "Vas a cambiar: …" → "Tu rutina no cambia…" → búsqueda → grupo de chips ("Pecho, seleccionado, 2 de 9") → ejercicios. El foco inicial va al título.
-- Tarjeta: "Aperturas con mancuernas, Pecho, botón". El no disponible: "Press de banca plano con barra, Pecho, ya está en tu entrenamiento, no disponible".
+- Tarjeta: "Aperturas con mancuernas, Pecho" (el rol "botón" lo agrega TalkBack, no el texto). La no disponible: "Press de banca plano con barra, Pecho, ya está en tu entrenamiento" y el estado "no disponible" lo dice TalkBack por estar deshabilitada.
 - Estado sin conexión: título y cuerpo se leen juntos; "Reintentar" conserva su nombre y agrega "cargando" mientras espera.
 - **Fuente al 200 % a 320 dp:** las dos líneas de contexto, el buscador y los chips **scrollean con la lista** (con `fontScale >= 1,5`, como en el coach); nombres de ejercicio sin `maxLines`; chips en `FlowRow`; "Ya está en tu entrenamiento" baja de línea (`FlowRow` nombre/grupo y chip).
 - Contraste: `textPrimary`/`textSecondary` sobre `Training` (~5,5:1, a mano) y sobre `GlassCard Normal` (7,2:1); el `ContrastTest` manda. Nada depende solo del color: lo no disponible lo dice el chip de texto.
@@ -1153,8 +1153,8 @@ Las descripciones de TalkBack de las tarjetas (13.10) se arman en código con es
 | `entrenamiento_selector_borrar_cd` | Borrar búsqueda |
 | `entrenamiento_selector_todos` | Todos |
 | `entrenamiento_selector_ya_esta` | Ya está en tu entrenamiento |
-| `entrenamiento_selector_ya_esta_cd` | %1$s, %2$s, ya está en tu entrenamiento, no disponible |
-| `entrenamiento_selector_item_cd` | %1$s, %2$s, botón |
+| `entrenamiento_selector_ya_esta_cd` | %1$s, %2$s, ya está en tu entrenamiento |
+| `entrenamiento_selector_item_cd` | %1$s, %2$s |
 | `entrenamiento_selector_cargando` | Buscando ejercicios… |
 | `entrenamiento_selector_resultados` (plurals) | one: 1 ejercicio · other: %d ejercicios |
 | `entrenamiento_selector_sin_resultados_titulo` | No encontramos ejercicios |
@@ -1186,6 +1186,7 @@ Los nombres de los grupos musculares ("Pecho", "Espalda"…) vienen del catálog
 | `entrenamiento_cronometro_registrar_extra` | Registrar serie %1$d (extra) |
 | `entrenamiento_cronometro_listo_extra` | Listo, sumá otra serie o finalizá. |
 | `entrenamiento_cronometro_listo_extra_cd` | Descanso terminado, podés sumar otra serie o finalizar. |
+| `entrenamiento_sesion_descanso_terminado_extra_cd` | Descanso terminado, podés sumar otra serie o finalizar. Volver al cronómetro |
 
 **Resumen y Hoy**
 | Clave | Texto |

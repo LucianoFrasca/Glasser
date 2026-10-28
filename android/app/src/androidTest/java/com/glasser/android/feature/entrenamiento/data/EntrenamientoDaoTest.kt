@@ -320,6 +320,22 @@ class EntrenamientoDaoTest {
     }
 
     @Test
+    fun borrarUnExtraSinSeriesSoloBorraElDeEseEjercicioSinSeriesDelAlumno() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-remo", "e-1", alumno, ejercicioId = "e-remo"))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-curl", "e-1", alumno, ejercicioId = "e-curl"))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("r-remo", "e-1", alumno, ejercicioRutinaId = "er-press"))
+        // El curl tiene una serie de extra (sin planificado); la del remo es del reemplazo y no cuenta para el extra.
+        dao.insertarSerie(serieDePrueba("s-curl", "e-1", alumno, orden = 1, ejercicioId = "e-curl").copy(ejercicioRutinaId = null))
+        dao.insertarSerie(serieDePrueba("s-remo", "e-1", alumno, orden = 2, ejercicioId = "e-remo"))
+
+        assertEquals(0, dao.borrarExtraSinSeries("e-1", otroAlumno, "e-remo"))
+        assertEquals(0, dao.borrarExtraSinSeries("e-1", alumno, "e-curl"))
+        assertEquals(1, dao.borrarExtraSinSeries("e-1", alumno, "e-remo"))
+        assertEquals(listOf("r-remo", "x-curl"), dao.ejerciciosDeSesion("e-1", alumno).map { it.id }.sorted())
+    }
+
+    @Test
     fun elLogoutBorraLosEjerciciosDeSesionSoloDeLasSesionesQueBorra() = runTest {
         dao.insertarEntrenamiento(entrenamientoDePrueba("enviada", alumno, finalizado))
         dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-enviada", "enviada", alumno))

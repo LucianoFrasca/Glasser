@@ -22,6 +22,9 @@ sealed interface ResumenUiState {
      * banner de error, sin acciones.
      * @property envio la línea de sincronización de este entrenamiento; `null` si no hay línea (solo hay
      * series rechazadas y el banner ya lo dice).
+     * @property ejerciciosCambiados ejercicios que el alumno cambió por otro y de los que hizo al menos una serie:
+     * un cambio sin series no dejó nada registrado (spec 13.6).
+     * @property ejerciciosExtra ejercicios que sumó el alumno y de los que hizo al menos una serie.
      */
     data class Contenido(
         val nombre: String?,
@@ -32,6 +35,8 @@ sealed interface ResumenUiState {
         val duracion: DuracionDelResumen,
         val seriesRechazadas: Int,
         val envio: EnvioDelResumen?,
+        val ejerciciosCambiados: Int = 0,
+        val ejerciciosExtra: Int = 0,
     ) : ResumenUiState
 }
 

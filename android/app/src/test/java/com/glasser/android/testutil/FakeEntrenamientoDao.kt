@@ -147,6 +147,21 @@ class FakeEntrenamientoDao(private val outboxDao: FakeOutboxDao) : Entrenamiento
         return borrados.size
     }
 
+    override suspend fun borrarExtraSinSeries(entrenamientoId: String, alumnoId: String, ejercicioId: String): Int {
+        val t = tablas.value
+        val conSeries = t.series.any {
+            it.entrenamientoId == entrenamientoId && it.alumnoId == alumnoId && it.ejercicioId == ejercicioId &&
+                it.ejercicioRutinaId == null
+        }
+        if (conSeries) return 0
+        val borrados = t.ejerciciosDeSesion.filter {
+            it.entrenamientoId == entrenamientoId && it.alumnoId == alumnoId && it.ejercicioId == ejercicioId &&
+                it.ejercicioRutinaId == null
+        }
+        tablas.value = t.copy(ejerciciosDeSesion = t.ejerciciosDeSesion - borrados.toSet())
+        return borrados.size
+    }
+
     override fun observarDiaOrdenDelUltimoFinalizado(alumnoId: String): Flow<Int?> = tablas.map { t ->
         t.entrenamientos
             .filter { it.alumnoId == alumnoId && it.estado == EstadoEntrenamiento.FINALIZADO }

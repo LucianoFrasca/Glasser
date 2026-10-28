@@ -148,6 +148,28 @@ class ProgresoDeSesionTest {
         assertNull(progresoDeSesion(ejercicios, series).siguienteTras("er2"))
     }
 
+    @Test
+    fun `tras una serie por encima del objetivo con algo pendiente la siguiente es el primero incompleto`() {
+        val series = List(4) { serieRegistradaDePrueba("a$it", "er1", orden = it + 1) }
+
+        assertEquals(SiguienteSerie("er2", numero = 1, de = 2), progresoDeSesion(ejercicios, series).siguienteTras("er1"))
+    }
+
+    @Test
+    fun `tras una serie por encima del objetivo con el dia completo la siguiente es otra de ese ejercicio, sin total`() {
+        val series = List(3) { serieRegistradaDePrueba("a$it", "er1", orden = it + 1) } +
+            List(2) { serieRegistradaDePrueba("b$it", "er2", orden = it + 4) } +
+            serieRegistradaDePrueba("c1", "er3", orden = 6) +
+            serieRegistradaDePrueba("a3", "er1", orden = 7)
+
+        val progreso = progresoDeSesion(ejercicios, series)
+
+        // Como tras una serie de un extra (spec 13.5): "Siguiente: Serie 5 (extra)".
+        assertEquals(SiguienteSerie("er1", numero = 5, de = null), progreso.siguienteTras("er1"))
+        // La que cumplió su objetivo no tiene siguiente.
+        assertNull(progreso.siguienteTras("er3"))
+    }
+
     // ---- reemplazos y extras (D-96) ----
 
     private val conExtra = ejercicios + extraDePrueba("x", ejercicioId = "cat-remo")

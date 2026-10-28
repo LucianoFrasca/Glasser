@@ -12,9 +12,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -109,6 +113,8 @@ class SesionContentTest {
         confirmandoFinalizar: Boolean = false,
         finalizando: Boolean = false,
         descanso: DescansoEnSesion? = null,
+        extras: List<ExtraDeSesion> = emptyList(),
+        cambiado: EjercicioCambiado? = null,
     ) = SesionUiState.Contenido(
         posicionDelDia = 1,
         nombreDelDia = "Pecho y tríceps",
@@ -121,6 +127,8 @@ class SesionContentTest {
         confirmandoFinalizar = confirmandoFinalizar,
         finalizando = finalizando,
         descanso = descanso,
+        extras = extras,
+        cambiado = cambiado,
     )
 
     private val todoHecho = contenido(
@@ -131,6 +139,9 @@ class SesionContentTest {
 
     private class Llamados {
         val registrar = mutableListOf<String>()
+        val cambiar = mutableListOf<String>()
+        var agregar = 0
+        var cambioAtendido = 0
         val descartados = mutableListOf<String>()
         var deshacer = 0
         var cronometro = 0
@@ -151,6 +162,9 @@ class SesionContentTest {
             onVolver = { llamados.volver++ },
             onVolverAHoy = { llamados.volverAHoy++ },
             onRegistrarSerie = { llamados.registrar += it },
+            onCambiarEjercicio = { llamados.cambiar += it },
+            onAgregarEjercicio = { llamados.agregar++ },
+            onCambioAtendido = { llamados.cambioAtendido++ },
             onAbrirCronometro = { llamados.cronometro++ },
             onDeshacer = { llamados.deshacer++ },
             onDeshacerDescartado = { llamados.descartados += it },
@@ -592,5 +606,233 @@ class SesionContentTest {
 
         rule.onNodeWithText("Descanso").assertIsDisplayed()
         rule.onNodeWithText("10:00").assertIsDisplayed()
+    }
+
+    // Cambiar un ejercicio y sumar extras (spec 13.3 y 13.10)
+
+    private val reemplazo = ejercicio(1, "Fondos en banco", EstadoDeEjercicio.ACTUAL, planificadas = 4)
+        .copy(reemplazaA = "Press de banca plano con barra", ultimaVez = UltimaVezDeEjercicio(4_000, 10))
+
+    private val faceConTresSeries = ExtraDeSesion(
+        ejercicioRutinaId = "x-1",
+        numero = 4,
+        nombre = "Face pull",
+        descansoSegundos = 90,
+        ultimaVez = UltimaVezDeEjercicio(1_500, 12),
+        series = listOf(
+            SerieDeSesion(1, 1_500, 12, null, MarcaDeEnvio.NINGUNA),
+            SerieDeSesion(2, 1_500, 12, null, MarcaDeEnvio.NINGUNA),
+            SerieDeSesion(3, 1_500, 10, null, MarcaDeEnvio.SIN_ENVIAR),
+        ),
+    )
+
+    @Test
+    fun cambiarEjercicioSoloEstaEnLosQueNoTienenSeries() {
+        mostrar(contenido())
+
+        // Press tiene dos series y fondos una: solo aperturas, sin series, se puede cambiar.
+        rule.onAllNodesWithText("Cambiar ejercicio").assertCountEquals(1)
+        rule.onNodeWithContentDescription("Cambiar ejercicio: Aperturas con mancuernas").assertExists()
+    }
+
+    @Test
+    fun cambiarEjercicioMide48DpNoAbreRegistrarSerieYNombraElEjercicioQueSeQuiereCambiar() {
+        mostrar(contenido(ejercicios = listOf(press.copy(series = emptyList()), aperturas)))
+
+        rule.onNodeWithContentDescription("Cambiar ejercicio: Press de banca plano con barra")
+            .assertAreaTactilDe48dp()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        rule.onNodeWithContentDescription("Cambiar ejercicio: Aperturas con mancuernas").assertAreaTactilDe48dp().performClick()
+
+        assertEquals(listOf("er-1", "er-2"), llamados.cambiar)
+        // El botón tiene su propio foco: tocarlo no abre Registrar serie.
+        assertTrue(llamados.registrar.isEmpty())
+    }
+
+    @Test
+    fun laTarjetaNoFusionaElBotonCambiarEjercicioEnSuDescripcion() {
+        mostrar(contenido())
+
+        // La tarjeta de aperturas se lee sin el botón y el botón es otro elemento, con su nombre completo.
+        rule.onNodeWithContentDescription("Aperturas con mancuernas, ejercicio 2.", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Cambiar ejercicio: Aperturas con mancuernas")
+            .assertHasClickAction()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun agregarUnEjercicioEstaAlFinalDeLaListaAntesDeFinalizarYSiempreVisible() {
+        mostrar(contenido())
+
+        val agregar = rule.onNodeWithText("Agregar un ejercicio").performScrollTo().assertIsDisplayed()
+        agregar.assertHeightIsAtLeast(48.dp).assertAreaTactilDe48dp()
+        val limitesAgregar = agregar.fetchSemanticsNode().boundsInRoot
+        val ultimaTarjeta = rule.onNodeWithText("3. Fondos en banco").fetchSemanticsNode().boundsInRoot
+        val finalizar = rule.onNodeWithText("Finalizar entrenamiento").performScrollTo().fetchSemanticsNode().boundsInRoot
+        assertTrue("después de las tarjetas", limitesAgregar.top > ultimaTarjeta.bottom)
+        assertTrue("antes de Finalizar entrenamiento", limitesAgregar.bottom <= finalizar.top)
+
+        rule.onNodeWithText("Agregar un ejercicio").performScrollTo().performClick()
+        assertEquals(1, llamados.agregar)
+    }
+
+    @Test
+    fun agregarUnEjercicioSigueVisibleCuandoElPieYaDiceFinalizarEntrenamiento() {
+        mostrar(todoHecho)
+
+        rule.onNodeWithText("Agregar un ejercicio").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        rule.onAllNodesWithText("Finalizar entrenamiento").assertCountEquals(1)
+    }
+
+    @Test
+    fun mientrasSeFinalizaAgregarYCambiarSiguenEnSuLugarPeroNoSePuedenTocar() {
+        mostrar(contenido(finalizando = true, ejercicios = listOf(aperturas)))
+
+        rule.onNodeWithText("Agregar un ejercicio").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Cambiar ejercicio: Aperturas con mancuernas").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun unReemplazoMuestraElNombreNuevoLoHeredadoYAQuienReemplazaSinNotaNiCargaSugerida() {
+        mostrar(contenido(ejercicios = listOf(reemplazo)))
+
+        rule.onNodeWithText("1. Fondos en banco").assertIsDisplayed()
+        rule.onNodeWithText("En curso").assertIsDisplayed()
+        rule.onNodeWithText("0 de 4 series").assertIsDisplayed()
+        rule.onNodeWithText("8-12 repeticiones · descanso 1 min 30 s").assertIsDisplayed()
+        rule.onNodeWithText("Reemplaza a Press de banca plano con barra solo en este entrenamiento.").assertIsDisplayed()
+        rule.onNodeWithText("Última vez: 40 kg × 10").assertIsDisplayed()
+        rule.onNodeWithText("Carga sugerida", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Nota:", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Cambiar ejercicio: Fondos en banco").assertExists()
+    }
+
+    @Test
+    fun unReemplazoSeLeeConLoQueReemplazaParaTalkBack() {
+        mostrar(contenido(ejercicios = listOf(reemplazo)))
+
+        rule.onNodeWithContentDescription(
+            "Fondos en banco, ejercicio 1. Reemplaza a Press de banca plano con barra solo en este entrenamiento. " +
+                "0 de 4 series. 8 a 12 repeticiones, descanso 1 minuto 30 segundos. Última vez: 40 kilos por 10.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun unReemplazoConSeriesSigueDiciendoQueReemplazaPeroYaNoSeCambia() {
+        val conSerie = reemplazo.copy(series = listOf(SerieDeSesion(1, 4_000, 10, null, MarcaDeEnvio.NINGUNA)))
+        mostrar(contenido(ejercicios = listOf(conSerie)))
+
+        rule.onNodeWithText("Reemplaza a Press de banca plano con barra solo en este entrenamiento.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Cambiar ejercicio: Fondos en banco").assertDoesNotExist()
+    }
+
+    @Test
+    fun unExtraEsUnaTarjetaConChipDeTextoConteoDeSeriesYSinProgresoNiEstado() {
+        mostrar(contenido(extras = listOf(faceConTresSeries)))
+
+        rule.onNodeWithText("4. Face pull").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Extra").assertIsDisplayed()
+        rule.onNodeWithText("3 series").assertIsDisplayed()
+        rule.onNodeWithText("Descanso 1 min 30 s").assertIsDisplayed()
+        rule.onNodeWithText("Extra de este entrenamiento. No cambia tu rutina.").assertIsDisplayed()
+        rule.onNodeWithText("Última vez: 15 kg × 12").assertIsDisplayed()
+        rule.onNodeWithText("Serie 1 · 15 kg × 12").assertIsDisplayed()
+        rule.onNodeWithText("Serie 3 · 15 kg × 10 · Sin enviar").assertIsDisplayed()
+        // No tiene objetivo: ni "x de y" ni "Cambiar ejercicio".
+        rule.onNodeWithText("3 de", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Cambiar ejercicio: Face pull").assertDoesNotExist()
+    }
+
+    @Test
+    fun unExtraConUnaSolaSerieUsaElSingular() {
+        mostrar(contenido(extras = listOf(faceConTresSeries.copy(series = faceConTresSeries.series.take(1)))))
+
+        rule.onNodeWithText("1 serie").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun unExtraSeLeeComoExtraConSuDescansoYSusSeriesParaTalkBack() {
+        mostrar(contenido(extras = listOf(faceConTresSeries)))
+
+        rule.onNodeWithContentDescription(
+            "Face pull, ejercicio 4. 3 series. Descanso 1 minuto 30 segundos. " +
+                "Extra de este entrenamiento. No cambia tu rutina. Última vez: 15 kilos por 12. " +
+                "Serie 1, 15 kilos por 12. Serie 2, 15 kilos por 12. Serie 3, 15 kilos por 10, sin enviar.",
+        ).performScrollTo().assertIsDisplayed()
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Extra")).assertExists()
+    }
+
+    @Test
+    fun registrarOtraSerieDelExtraMide48DpYAbreRegistrarSerieDeEseExtra() {
+        mostrar(contenido(extras = listOf(faceConTresSeries)))
+
+        rule.onNodeWithContentDescription("Registrar otra serie de Face pull")
+            .performScrollTo()
+            .assertAreaTactilDe48dp()
+            .performClick()
+        rule.onNodeWithText("4. Face pull").performScrollTo().performClick()
+
+        assertEquals(listOf("x-1", "x-1"), llamados.registrar)
+    }
+
+    @Test
+    fun unExtraNuncaEsElDestinoDelBotonDelPieNiLoCambiaAFinalizar() {
+        mostrar(todoHecho.copy(extras = listOf(faceConTresSeries)))
+
+        rule.onNodeWithText("Finalizar entrenamiento").assertHeightIsAtLeast(56.dp)
+        rule.onNodeWithText("Registrar serie", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun alTerminarElDescansoDeUnExtraSinNadaPendienteInvitaASumarOtraSerieOFinalizar() {
+        mostrar(contenido(descanso = DescansoEnSesion(0, siguienteNumero = 4, terminado = true, siguienteSinTotal = true)))
+
+        rule.onNodeWithText("Listo, sumá otra serie o finalizá.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Descanso terminado, podés sumar otra serie o finalizar. Volver al cronómetro")
+            .assertIsDisplayed()
+            .assertAreaTactilDe48dp()
+        rule.onNodeWithText("Listo, seguí con la serie", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun alVolverDelSelectorLaListaVaALaTarjetaCambiadaLeDaElFocoYLoAvisaUnaSolaVez() {
+        mostrar(
+            contenido(
+                ejercicios = docePerezosos(actual = 1),
+                proxima = ProximaSerie("er-1", "Sentadilla 1", 1),
+                cambiado = EjercicioCambiado("er-12", "Sentadilla 12 original", "Sentadilla 12"),
+            ),
+        )
+        rule.waitForIdle()
+
+        rule.onNodeWithContentDescription("Sentadilla 12, ejercicio 12.", substring = true)
+            .assertIsDisplayed()
+            .assertIsFocused()
+            // El anuncio lo dice la propia tarjeta, como región viva (qué se escucha: a probar con TalkBack).
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    "Cambiaste Sentadilla 12 original por Sentadilla 12.",
+                ),
+            )
+        assertEquals(1, llamados.cambioAtendido)
+    }
+
+    @Test
+    fun conFuenteAl200ALosTextosNuevosPasanAVariasLineasYLosBotonesNoSeCortan() {
+        mostrar(
+            contenido(ejercicios = listOf(reemplazo, aperturas), extras = listOf(faceConTresSeries)),
+            fontScale = 2f,
+            anchoDp = 320,
+        )
+
+        rule.onNodeWithText("Reemplaza a Press de banca plano con barra solo en este entrenamiento.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Cambiar ejercicio: Fondos en banco").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Extra de este entrenamiento. No cambia tu rutina."))
+        rule.onNodeWithText("Extra de este entrenamiento. No cambia tu rutina.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Registrar otra serie de Face pull").performScrollTo().assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithText("Agregar un ejercicio").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
 }

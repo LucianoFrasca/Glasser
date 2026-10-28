@@ -3,10 +3,16 @@ package com.glasser.android.feature.entrenamiento.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.glasser.android.feature.entrenamiento.domain.DESCANSO_DE_UN_EXTRA
 import com.glasser.android.feature.entrenamiento.domain.DescansoRepository
+import com.glasser.android.feature.entrenamiento.domain.EjercicioEnSesion
 import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
 import com.glasser.android.feature.entrenamiento.domain.LimitesEntrenamiento
+import com.glasser.android.feature.entrenamiento.domain.OrigenDeEjercicio
+import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.valoresIniciales
+import com.glasser.android.feature.rutinas.domain.EjercicioRepository
+import com.glasser.android.navigation.ARGUMENTO_EJERCICIO_ID
 import com.glasser.android.navigation.ARGUMENTO_EJERCICIO_RUTINA_ID
 import com.glasser.android.navigation.ARGUMENTO_ENTRENAMIENTO_ID
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,6 +32,11 @@ import kotlinx.coroutines.launch
  * la cola de salida, sin red (spec §6). Los valores arrancan precargados con [valoresIniciales], que se
  * calculan una sola vez al abrir: lo que el alumno cambia después no se pisa. El peso nunca arranca en 0.
  *
+ * Se abre de dos formas (spec §13): con el id de un ejercicio de la sesión (planificado, reemplazo o extra que ya
+ * tiene series) o con el id del catálogo de un extra nuevo. El extra nuevo no existe en la sesión hasta que se
+ * guarda su primera serie: salir sin guardar no deja nada, y al guardar se crea junto con la serie en una sola
+ * escritura ([EntrenamientoRepository.registrarSerieDeExtraNuevo], D-100), así que si falla tampoco queda nada.
+ *
  * Es el dueño del registro. Al guardar abre el descanso de la serie ([DescansoRepository.iniciar]) y avisa por
  * [serieGuardada] con el id de la serie y si hay cronómetro; la pantalla se cierra. Sin cronómetro la Sesión es
  * la dueña de "Deshacer" y se entera por su propio ViewModel; con cronómetro lo ofrece el Cronómetro (D-86).
@@ -35,11 +46,16 @@ class RegistrarSerieViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repositorio: EntrenamientoRepository,
     private val descansos: DescansoRepository,
+    private val catalogo: EjercicioRepository,
 ) : ViewModel() {
 
     // Los argumentos de la ruta se leen por su nombre: `toRoute` necesita un Bundle y no corre en tests de JVM.
     private val entrenamientoId = checkNotNull(savedStateHandle.get<String>(ARGUMENTO_ENTRENAMIENTO_ID))
-    private val ejercicioRutinaId = checkNotNull(savedStateHandle.get<String>(ARGUMENTO_EJERCICIO_RUTINA_ID))
+    private val ejercicioDeLaSesionId: String? = savedStateHandle.get<String>(ARGUMENTO_EJERCICIO_RUTINA_ID)
+    private val ejercicioNuevoId: String? = savedStateHandle.get<String>(ARGUMENTO_EJERCICIO_ID)
+
+    /** El id en la sesión del ejercicio al que se guarda; `null` en un extra nuevo, que se crea con la serie. */
+    private var destinoId: String? = ejercicioDeLaSesionId
 
     private val _uiState = MutableStateFlow<RegistrarSerieUiState>(RegistrarSerieUiState.Cargando)
     val uiState: StateFlow<RegistrarSerieUiState> = _uiState.asStateFlow()
@@ -50,6 +66,9 @@ class RegistrarSerieViewModel @Inject constructor(
     val serieGuardada: Flow<SerieGuardada> = _serieGuardada.receiveAsFlow()
 
     init {
+        require(ejercicioDeLaSesionId != null || ejercicioNuevoId != null) {
+            "Registrar serie necesita un ejercicio de la sesión o un ejercicio del catálogo"
+        }
         viewModelScope.launch { cargar() }
     }
 
@@ -70,12 +89,29 @@ class RegistrarSerieViewModel @Inject constructor(
     /** "Guardar serie". Ignora el toque si no se puede guardar o si ya se está guardando. */
     fun onGuardar() {
         val contenido = _uiState.value as? RegistrarSerieUiState.Contenido ?: return
-        val serie = contenido.aNuevaSerie(ejercicioRutinaId)
-        if (contenido.guardando || serie == null) return
+        if (!contenido.puedeGuardar) return
         // Se marca antes de lanzar: un segundo toque en el mismo cuadro ya encuentra "guardando".
         _uiState.value = contenido.copy(guardando = true, errorAlGuardar = false)
         viewModelScope.launch {
-            repositorio.registrarSerie(entrenamientoId, serie).fold(
+            val destino = destinoId
+            // Un extra nuevo todavía no tiene id en la sesión: la serie se arma solo con lo cargado.
+            val serie = contenido.aNuevaSerie(destino.orEmpty())
+            val resultado = when {
+                serie == null -> null
+                destino != null -> repositorio.registrarSerie(entrenamientoId, serie)
+                else -> repositorio.registrarSerieDeExtraNuevo(
+                    entrenamientoId = entrenamientoId,
+                    ejercicioId = checkNotNull(ejercicioNuevoId),
+                    pesoCentesimasKg = serie.pesoCentesimasKg,
+                    repeticiones = serie.repeticiones,
+                    rir = serie.rir,
+                )
+            }
+            if (resultado == null) {
+                _uiState.update { estado -> estado.conErrorAlGuardar() }
+                return@launch
+            }
+            resultado.fold(
                 // Se queda en "guardando": la pantalla se cierra y no hay nada más que tocar.
                 onSuccess = { serieId ->
                     // Si el descanso no se pudo abrir, la serie igual quedó guardada: se sigue sin cronómetro.
@@ -88,25 +124,23 @@ class RegistrarSerieViewModel @Inject constructor(
     }
 
     private suspend fun cargar() {
-        val sesion = repositorio.observarSesion(entrenamientoId).first()
-        val ejercicio = sesion?.takeIf { it.finalizadoEn == null }
-            ?.ejercicios
-            ?.firstOrNull { it.id == ejercicioRutinaId }
-        // Un extra no tiene objetivo: esta pantalla lo registra desde la 10d (D-96).
-        val objetivo = ejercicio?.objetivo
-        if (ejercicio == null || objetivo == null) {
+        val sesion = repositorio.observarSesion(entrenamientoId).first()?.takeIf { it.finalizadoEn == null }
+        val ejercicio = sesion?.let { ejercicioAbierto(it) }
+        if (ejercicio == null) {
             _uiState.value = RegistrarSerieUiState.NoDisponible
             return
         }
+        // Si el ejercicio del catálogo ya es un extra de la sesión, la serie va a ese extra.
+        if (destinoId == null && ejercicio.id.isNotEmpty()) destinoId = ejercicio.id
         val seriesDelEjercicio = repositorio.observarSeries(entrenamientoId).first().filter(ejercicio::incluye)
         val ultimaVez = repositorio.observarUltimaVez(listOf(ejercicio.ejercicioId)).first()[ejercicio.ejercicioId]
         val valores = valoresIniciales(ejercicio, seriesDelEjercicio, ultimaVez)
         _uiState.value = RegistrarSerieUiState.Contenido(
             ejercicioNombre = ejercicio.nombre,
+            origen = ejercicio.origen,
+            reemplazaA = ejercicio.reemplazaA,
             numeroDeSerie = seriesDelEjercicio.size + 1,
-            seriesPlanificadas = objetivo.series,
-            repeticionesMin = objetivo.repeticionesMin,
-            repeticionesMax = objetivo.repeticionesMax,
+            objetivo = ejercicio.objetivo,
             ultimaVez = ultimaVez?.primera?.let { UltimaVezDeEjercicio(it.pesoCentesimasKg, it.repeticiones) },
             nota = ejercicio.nota,
             pideRir = ejercicio.pideRir,
@@ -114,6 +148,34 @@ class RegistrarSerieViewModel @Inject constructor(
             repeticionesTexto = valores.repeticiones?.toString().orEmpty(),
             rir = valores.rir,
             enfocarPeso = valores.pesoCentesimasKg == null,
+        )
+    }
+
+    /**
+     * El ejercicio que se abre: el de la sesión con ese id o, en un extra nuevo, el extra de la sesión con ese
+     * ejercicio del catálogo si ya existe, o uno armado con los datos del catálogo (con id vacío: todavía no existe
+     * en la sesión). `null` si no es de la sesión, si el ejercicio del catálogo ya es un planificado o un reemplazo,
+     * o si no está en el catálogo.
+     */
+    private suspend fun ejercicioAbierto(sesion: SesionDeEntrenamiento): EjercicioEnSesion? {
+        if (ejercicioDeLaSesionId != null) return sesion.ejercicios.firstOrNull { it.id == ejercicioDeLaSesionId }
+        val delCatalogoId = ejercicioNuevoId ?: return null
+        val yaEnLaSesion = sesion.ejercicios.firstOrNull { it.ejercicioId == delCatalogoId }
+        if (yaEnLaSesion != null) return yaEnLaSesion.takeIf { it.origen == OrigenDeEjercicio.EXTRA }
+        val ejercicio = catalogo.ejercicio(delCatalogoId) ?: return null
+        return EjercicioEnSesion(
+            id = "",
+            origen = OrigenDeEjercicio.EXTRA,
+            ejercicioId = ejercicio.id,
+            nombre = ejercicio.nombre,
+            grupoMuscular = ejercicio.grupoMuscular.nombre,
+            ejercicioRutinaId = null,
+            reemplazaA = null,
+            objetivo = null,
+            descansoSegundos = DESCANSO_DE_UN_EXTRA,
+            cargaSugeridaKg = null,
+            pideRir = false,
+            nota = null,
         )
     }
 

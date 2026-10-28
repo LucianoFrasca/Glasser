@@ -39,20 +39,14 @@ class FakeEntrenamientoRepository(private val ahora: () -> Instant = { Instant.p
     var alIniciar: suspend (String) -> Result<String> = { Result.success("e-nuevo") }
     var alRegistrarSerie: suspend (String, NuevaSerie) -> Result<String> = { entrenamientoId, nueva ->
         val ejercicio = sesiones.value.single { it.id == entrenamientoId }.ejercicios.single { it.id == nueva.ejercicioEnSesionId }
-        val id = "serie-${series.value.size + 1}"
-        series.value = series.value + SerieRegistrada(
-            id = id,
-            entrenamientoId = entrenamientoId,
-            ejercicioId = ejercicio.ejercicioId,
-            ejercicioRutinaId = ejercicio.ejercicioRutinaId,
-            orden = (series.value.maxOfOrNull { it.orden } ?: 0) + 1,
-            pesoCentesimasKg = nueva.pesoCentesimasKg,
-            repeticiones = nueva.repeticiones,
-            rir = nueva.rir,
-            realizadaEn = ahora(),
-            envio = EstadoEnvioSerie.PENDIENTE,
-        )
-        Result.success(id)
+        Result.success(sumarSerie(entrenamientoId, ejercicio, nueva))
+    }
+
+    /** Por defecto suma el extra `extra-{ejercicioId}` a la sesión y su primera serie, en un paso, como el real. */
+    var alRegistrarSerieDeExtraNuevo: suspend (SerieDeExtraNuevo) -> Result<String> = { nueva ->
+        val extra = extraDePrueba("extra-${nueva.ejercicioId}", ejercicioId = nueva.ejercicioId)
+        sesiones.value = sesiones.value.map { if (it.id == nueva.entrenamientoId) it.copy(ejercicios = it.ejercicios + extra) else it }
+        Result.success(sumarSerie(nueva.entrenamientoId, extra, NuevaSerie(extra.id, nueva.pesoCentesimasKg, nueva.repeticiones, nueva.rir)))
     }
     var alDeshacer: suspend (String) -> Result<Unit> = { serieId ->
         if (series.value.any { it.id == serieId }) {
@@ -72,6 +66,9 @@ class FakeEntrenamientoRepository(private val ahora: () -> Instant = { Instant.p
 
     /** Lo recibido por [registrarSerie], en orden: id de la sesión y la serie. */
     val registradas = mutableListOf<Pair<String, NuevaSerie>>()
+
+    /** Lo recibido por [registrarSerieDeExtraNuevo], en orden. */
+    val extrasNuevos = mutableListOf<SerieDeExtraNuevo>()
 
     /** Ids recibidos por [deshacerSerie], en orden. */
     val deshechas = mutableListOf<String>()
@@ -134,14 +131,23 @@ class FakeEntrenamientoRepository(private val ahora: () -> Instant = { Instant.p
         return alRegistrarSerie(entrenamientoId, serie)
     }
 
-    /** Lo que devuelven [reemplazarEjercicio] y [agregarEjercicio]; ningún ViewModel los usa todavía. */
+    override suspend fun registrarSerieDeExtraNuevo(
+        entrenamientoId: String,
+        ejercicioId: String,
+        pesoCentesimasKg: Int,
+        repeticiones: Int,
+        rir: Int?,
+    ): Result<String> {
+        val nueva = SerieDeExtraNuevo(entrenamientoId, ejercicioId, pesoCentesimasKg, repeticiones, rir)
+        extrasNuevos += nueva
+        return alRegistrarSerieDeExtraNuevo(nueva)
+    }
+
+    /** Lo que devuelve [reemplazarEjercicio]. */
     var alReemplazar: suspend (String, String, String) -> Result<Unit> = { _, _, _ -> Result.success(Unit) }
-    var alAgregar: suspend (String, String) -> Result<String> = { _, _ -> Result.success("extra-nuevo") }
 
     override suspend fun reemplazarEjercicio(entrenamientoId: String, ejercicioRutinaId: String, ejercicioId: String) =
         alReemplazar(entrenamientoId, ejercicioRutinaId, ejercicioId)
-
-    override suspend fun agregarEjercicio(entrenamientoId: String, ejercicioId: String) = alAgregar(entrenamientoId, ejercicioId)
 
     override suspend fun deshacerSerie(serieId: String): Result<Unit> {
         deshechas += serieId
@@ -152,7 +158,34 @@ class FakeEntrenamientoRepository(private val ahora: () -> Instant = { Instant.p
         finalizadas += entrenamientoId
         return alFinalizar(entrenamientoId)
     }
+
+    /** Suma [nueva] a las series de [ejercicio] con el orden siguiente y devuelve su id. */
+    private fun sumarSerie(entrenamientoId: String, ejercicio: EjercicioEnSesion, nueva: NuevaSerie): String {
+        val id = "serie-${series.value.size + 1}"
+        series.value = series.value + SerieRegistrada(
+            id = id,
+            entrenamientoId = entrenamientoId,
+            ejercicioId = ejercicio.ejercicioId,
+            ejercicioRutinaId = ejercicio.ejercicioRutinaId,
+            orden = (series.value.maxOfOrNull { it.orden } ?: 0) + 1,
+            pesoCentesimasKg = nueva.pesoCentesimasKg,
+            repeticiones = nueva.repeticiones,
+            rir = nueva.rir,
+            realizadaEn = ahora(),
+            envio = EstadoEnvioSerie.PENDIENTE,
+        )
+        return id
+    }
 }
+
+/** Lo que recibe [FakeEntrenamientoRepository.registrarSerieDeExtraNuevo]. */
+data class SerieDeExtraNuevo(
+    val entrenamientoId: String,
+    val ejercicioId: String,
+    val pesoCentesimasKg: Int,
+    val repeticiones: Int,
+    val rir: Int?,
+)
 
 /**
  * Un ejercicio planificado de la copia del día, como ejercicio de la sesión, con parámetros por defecto: 3 series

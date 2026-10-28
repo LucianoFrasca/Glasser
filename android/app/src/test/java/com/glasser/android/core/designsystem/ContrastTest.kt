@@ -93,6 +93,8 @@ class ContrastTest {
         4.5,
         Triple("primary / degradé tope", scheme.primary, top),
         Triple("primary / tarjeta normal", scheme.primary, normalCard),
+        Triple("primary / tarjeta activa", scheme.primary, activeCard),
+        Triple("primary / tarjeta pendiente", scheme.primary, pendingCard),
         Triple("primary / tarjeta completada", scheme.primary, completedCard),
         Triple("chipPositiveText / chip positivo", colors.chipPositiveText, positiveChip),
         Triple("primary / navegación", scheme.primary, navigation),
