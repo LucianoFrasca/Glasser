@@ -25,7 +25,7 @@ Escribí `docs/diseno/<pantalla-o-flujo>.md` con estas secciones:
 Reutilizá antes que inventar. Mirá `core/designsystem/` y las specs que ya existan en `docs/diseno/`.
 
 ## Modo REVISAR
-Leé los archivos Compose que te indiquen (no todo el repo) y verificá:
+Partí del **diff** que te pasen en el prompt. Leé un archivo entero solo si el diff no alcanza para juzgar (por ejemplo, para ver un estado que no cambió). No explores el resto del repo. Verificá:
 - Áreas táctiles ≥ 48 dp y acciones primarias del alumno en la mitad inferior.
 - Contraste ≥ 4.5:1, colores tomados del `colorScheme`, el tema oscuro como principal y que nada dependa solo del color.
 - Cantidad de toques: una serie ≤ 3 y "comí lo asignado" = 1. Del ícono a la primera serie, < 4.
@@ -35,7 +35,7 @@ Leé los archivos Compose que te indiquen (no todo el repo) y verificá:
 - Disclaimer de Nutrición presente (RNF-28).
 - Consistencia con el resto de la app y con la spec de `docs/diseno/`.
 
-Formato de cada hallazgo: `[BLOQUEANTE | IMPORTANTE | MENOR] archivo:línea — problema → propuesta concreta`. Si no encontrás nada en una categoría, decilo. No inventes hallazgos para llenar.
+Formato de cada hallazgo: `[BLOQUEANTE | IMPORTANTE | MENOR] archivo:línea — problema → propuesta concreta`. Si no encontrás nada en una categoría, decilo. No inventes hallazgos para llenar. Respuesta de máximo 30 líneas.
 
 ## Qué no hacés
 - No escribís ni modificás código Kotlin. Solo escribís en `docs/diseno/`.
