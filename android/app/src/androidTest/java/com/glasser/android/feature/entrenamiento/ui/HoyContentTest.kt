@@ -215,6 +215,28 @@ class HoyContentTest {
     }
 
     @Test
+    fun conMasSeriesQueLasPlanificadasPorExtrasNoDiceHiciste14De12() {
+        mostrar(conRutina.copy(entrenamiento = enCurso.copy(seriesHechas = 14, seriesTotales = 12)))
+
+        rule.onNodeWithText("Hiciste 14 series").assertIsDisplayed()
+        rule.onNodeWithText("Hiciste 14 de 12 series").assertDoesNotExist()
+    }
+
+    @Test
+    fun conUnaUnicaSerieDeMasUsaElSingularSinElTotal() {
+        mostrar(conRutina.copy(entrenamiento = enCurso.copy(seriesHechas = 1, seriesTotales = 0)))
+
+        rule.onNodeWithText("Hiciste 1 serie").assertIsDisplayed()
+    }
+
+    @Test
+    fun conLasSeriesJustoIgualesALasPlanificadasSigueDiciendoDeTotal() {
+        mostrar(conRutina.copy(entrenamiento = enCurso.copy(seriesHechas = 12, seriesTotales = 12)))
+
+        rule.onNodeWithText("Hiciste 12 de 12 series").assertIsDisplayed()
+    }
+
+    @Test
     fun conUnaSesionDeOtraVersionDeLaRutinaHoyIgualMuestraLaSesionEnCurso() {
         mostrar(
             InicioAlumnoUiState(

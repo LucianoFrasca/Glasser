@@ -8,6 +8,8 @@ import com.glasser.android.core.sync.OutboxDao
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.core.sync.ProgramadorSync
 import com.glasser.android.core.sync.elegibleDesdeParaDeshacer
+import com.glasser.android.feature.entrenamiento.domain.DESCANSO_DE_UN_EXTRA
+import com.glasser.android.feature.entrenamiento.domain.EjercicioEnSesion
 import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
 import com.glasser.android.feature.entrenamiento.domain.ErrorDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
@@ -21,6 +23,7 @@ import com.glasser.android.feature.entrenamiento.domain.estadoDeEnvio
 import com.glasser.android.feature.entrenamiento.domain.instanteDeCierre
 import com.glasser.android.feature.entrenamiento.domain.ultimaVezPorEjercicio
 import com.glasser.android.feature.entrenamiento.domain.validarSerie
+import com.glasser.android.feature.rutinas.data.EjercicioDao
 import com.glasser.android.feature.rutinas.data.RutinaDao
 import com.glasser.android.feature.rutinas.data.toDomain
 import com.glasser.android.feature.rutinas.domain.DiaDeRutina
@@ -52,10 +55,15 @@ import kotlinx.serialization.json.Json
  *   backend. La hora se guarda en milisegundos, la misma en Room y en el payload.
  * - Registrar la serie siguiente, deshacer la serie que abrió el descanso y finalizar borran el descanso
  *   en curso en la misma transacción y, al terminar, cancelan su aviso (D-83).
+ * - Reemplazar un ejercicio (D-96) solo escribe `ejercicio_de_sesion`, sin cola: lo que llega al backend son las
+ *   series, cada una con el ejercicio que se hizo y el planificado que ocupa. Un extra se crea en la misma
+ *   transacción que su primera serie y se borra con la última que se deshace (D-100). Toman el nombre y el grupo
+ *   del catálogo guardado en el celular, así funcionan sin red.
  */
 class EntrenamientoRepositoryImpl @Inject constructor(
     private val dao: EntrenamientoDao,
     private val rutinaDao: RutinaDao,
+    private val ejercicioDao: EjercicioDao,
     private val outboxDao: OutboxDao,
     private val transaccion: TransactionRunner,
     private val cola: ColaDeSalida,
@@ -70,13 +78,30 @@ class EntrenamientoRepositoryImpl @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observarEnCurso(): Flow<SesionDeEntrenamiento?> = sesion.alumnoId.flatMapLatest { alumnoId ->
-        if (alumnoId == null) flowOf(null) else dao.observarEnCurso(alumnoId).map { it?.toDomain() }
+        if (alumnoId == null) {
+            flowOf(null)
+        } else {
+            dao.observarEnCurso(alumnoId).flatMapLatest { entrenamiento ->
+                if (entrenamiento == null) {
+                    flowOf(null)
+                } else {
+                    dao.observarEjerciciosDeSesion(entrenamiento.id, alumnoId).map { entrenamiento.toDomain(it) }
+                }
+            }
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observarSesion(entrenamientoId: String): Flow<SesionDeEntrenamiento?> =
         sesion.alumnoId.flatMapLatest { alumnoId ->
-            if (alumnoId == null) flowOf(null) else dao.observarPorId(entrenamientoId, alumnoId).map { it?.toDomain() }
+            if (alumnoId == null) {
+                flowOf(null)
+            } else {
+                combine(
+                    dao.observarPorId(entrenamientoId, alumnoId),
+                    dao.observarEjerciciosDeSesion(entrenamientoId, alumnoId),
+                ) { entrenamiento, cambios -> entrenamiento?.toDomain(cambios) }
+            }
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -158,54 +183,94 @@ class EntrenamientoRepositoryImpl @Inject constructor(
         // El RIR no es obligatorio aunque el ejercicio lo pida: solo se valida su rango.
         validarSerie(serie)?.let { return Result.failure(it) }
         return escribir { alumnoId, ahora ->
-            val sesionActual = dao.entrenamiento(entrenamientoId, alumnoId)
-                ?: throw ErrorDeEntrenamiento.EntrenamientoNoEncontrado()
-            if (sesionActual.estado != EstadoEntrenamiento.EN_CURSO) throw ErrorDeEntrenamiento.EntrenamientoFinalizado()
-            val ejercicio = sesionActual.copiaDia.ejercicios.firstOrNull { it.id == serie.ejercicioRutinaId }
-                ?: throw ErrorDeEntrenamiento.EjercicioFueraDelDia()
-            val orden = (dao.maximoOrden(entrenamientoId, alumnoId) ?: 0) + 1
-            if (orden > LimitesEntrenamiento.SERIES_MAXIMAS) throw ErrorDeEntrenamiento.LimiteDeSeries()
-            val entidad = SerieEntity(
+            val sesionActual = sesionEnCurso(entrenamientoId, alumnoId)
+            // El ejercicio del catálogo que se hizo y el planificado que ocupa: el del día, su reemplazo o, en un
+            // extra, ninguno (D-37, D-96).
+            val ejercicio = ejerciciosDe(sesionActual, alumnoId).firstOrNull { it.id == serie.ejercicioEnSesionId }
+                ?: throw ErrorDeEntrenamiento.EjercicioFueraDeLaSesion()
+            val orden = ordenDeLaSiguiente(entrenamientoId, alumnoId)
+            insertarSerie(entrenamientoId, alumnoId, ahora, ejercicio.ejercicioId, ejercicio.ejercicioRutinaId, orden, serie)
+        }
+    }
+
+    override suspend fun registrarSerieDeExtraNuevo(
+        entrenamientoId: String,
+        ejercicioId: String,
+        pesoCentesimasKg: Int,
+        repeticiones: Int,
+        rir: Int?,
+    ): Result<String> {
+        // El id del extra se elige antes de abrir la transacción para validar la serie sin escribir nada.
+        val serie = NuevaSerie(UUID.randomUUID().toString(), pesoCentesimasKg, repeticiones, rir)
+        validarSerie(serie)?.let { return Result.failure(it) }
+        return escribir { alumnoId, ahora ->
+            val sesionActual = sesionEnCurso(entrenamientoId, alumnoId)
+            // Un extra existe con su primera serie: uno que quedó sin series no cuenta como "ya está" (D-100).
+            dao.borrarExtraSinSeries(entrenamientoId, alumnoId, ejercicioId)
+            // Las series de un extra se reconocen por el ejercicio del catálogo: no puede haber dos iguales (D-96).
+            if (ejerciciosDe(sesionActual, alumnoId).any { it.ejercicioId == ejercicioId }) {
+                throw ErrorDeEntrenamiento.EjercicioYaEnLaSesion()
+            }
+            val delCatalogo = ejercicioDao.ejercicio(ejercicioId) ?: throw ErrorDeEntrenamiento.EjercicioNoEncontrado()
+            val orden = ordenDeLaSiguiente(entrenamientoId, alumnoId)
+            val cambios = dao.ejerciciosDeSesion(entrenamientoId, alumnoId)
+            val extra = EjercicioDeSesionEntity(
+                id = serie.ejercicioEnSesionId,
+                entrenamientoId = entrenamientoId,
+                alumnoId = alumnoId,
+                ejercicioId = delCatalogo.id,
+                nombre = delCatalogo.nombre,
+                grupoMuscular = delCatalogo.grupoMuscularNombre,
+                ejercicioRutinaId = null,
+                // Después de los del día y de los extras anteriores.
+                orden = maxOf(sesionActual.copiaDia.ejercicios.size, (cambios.maxOfOrNull { it.orden } ?: 0) + 1),
+                seriesObjetivo = null,
+                descansoSegundos = DESCANSO_DE_UN_EXTRA,
+            )
+            insertarSerie(entrenamientoId, alumnoId, ahora, delCatalogo.id, ejercicioRutinaId = null, orden, serie, extra)
+        }
+    }
+
+    override suspend fun reemplazarEjercicio(
+        entrenamientoId: String,
+        ejercicioRutinaId: String,
+        ejercicioId: String,
+    ): Result<Unit> = escribir { alumnoId, _ ->
+        val sesionActual = sesionEnCurso(entrenamientoId, alumnoId)
+        val posicion = sesionActual.copiaDia.ejercicios.indexOfFirst { it.id == ejercicioRutinaId }
+        if (posicion < 0) throw ErrorDeEntrenamiento.EjercicioFueraDelDia()
+        val planificado = sesionActual.copiaDia.ejercicios[posicion]
+        // Las series ya registradas apuntan al planificado: reemplazarlo cambiaría qué ejercicio dicen que se hizo.
+        if (dao.seriesConEnvio(entrenamientoId, alumnoId).any { it.serie.ejercicioRutinaId == ejercicioRutinaId }) {
+            throw ErrorDeEntrenamiento.EjercicioConSeries()
+        }
+        // Un extra sin series no está en la sesión: no impide elegir su ejercicio y se descarta (D-100).
+        dao.borrarExtraSinSeries(entrenamientoId, alumnoId, ejercicioId)
+        if (ejerciciosDe(sesionActual, alumnoId).any { it.id != ejercicioRutinaId && it.ejercicioId == ejercicioId }) {
+            throw ErrorDeEntrenamiento.EjercicioYaEnLaSesion()
+        }
+        // Volver al ejercicio que planificó el coach es borrar el reemplazo: no hace falta el catálogo.
+        val reemplazo = if (ejercicioId == planificado.ejercicioId) {
+            null
+        } else {
+            val delCatalogo = ejercicioDao.ejercicio(ejercicioId) ?: throw ErrorDeEntrenamiento.EjercicioNoEncontrado()
+            EjercicioDeSesionEntity(
                 id = UUID.randomUUID().toString(),
                 entrenamientoId = entrenamientoId,
                 alumnoId = alumnoId,
-                ejercicioId = ejercicio.ejercicioId,
-                ejercicioRutinaId = ejercicio.id,
-                orden = orden,
-                pesoCentesimasKg = serie.pesoCentesimasKg,
-                repeticiones = serie.repeticiones,
-                rir = serie.rir,
-                realizadaEnMillis = ahora.toEpochMilli(),
+                ejercicioId = delCatalogo.id,
+                nombre = delCatalogo.nombre,
+                grupoMuscular = delCatalogo.grupoMuscularNombre,
+                ejercicioRutinaId = ejercicioRutinaId,
+                orden = posicion,
+                seriesObjetivo = planificado.series,
+                descansoSegundos = planificado.descansoSegundos,
             )
-            val payload = SerieRegistradaPayload(
-                entrenamientoId = entrenamientoId,
-                serie = RegistrarSerieRequestDto(
-                    id = entidad.id,
-                    ejercicioId = entidad.ejercicioId,
-                    ejercicioRutinaId = entidad.ejercicioRutinaId,
-                    orden = entidad.orden,
-                    pesoCentesimasKg = entidad.pesoCentesimasKg,
-                    repeticiones = entidad.repeticiones,
-                    rir = entidad.rir,
-                    realizadaEn = ahora.toString(),
-                ),
-            )
-            // Retenida para poder deshacerla (D-77): la cola no la envía antes de elegibleDesde.
-            cola.encolar(
-                OutboxEntity.nueva(
-                    alumnoId = alumnoId,
-                    tipoOperacion = OperacionDeEntrenamiento.TIPO_SERIE_REGISTRADA,
-                    entidad = OperacionDeEntrenamiento.ENTIDAD_SERIE,
-                    entidadId = entidad.id,
-                    payload = json.encodeToString(payload),
-                    creadoEn = ahora,
-                    elegibleDesde = elegibleDesdeParaDeshacer(ahora),
-                ),
-            )
-            dao.insertarSerie(entidad)
-            // La serie siguiente corta el descanso anterior; el nuevo lo abre DescansoRepository.iniciar.
-            Encolado(entidad.id, cortoDescanso = descansoDao.borrar(alumnoId) > 0)
         }
+        dao.borrarReemplazo(entrenamientoId, alumnoId, ejercicioRutinaId)
+        reemplazo?.let { dao.insertarEjercicioDeSesion(it) }
+        // Nada que enviar: el backend se entera con cada serie, que lleva el ejercicio y el planificado.
+        SinEncolar(Unit)
     }
 
     override suspend fun deshacerSerie(serieId: String): Result<Unit> = escribir { alumnoId, ahora ->
@@ -216,6 +281,8 @@ class EntrenamientoRepositoryImpl @Inject constructor(
         // borró nada, la cola ya la pudo haber tomado y la serie se queda.
         if (!cola.quitarRetenida(alumnoId, serieId, ahora)) throw ErrorDeEntrenamiento.NoSePuedeDeshacer()
         dao.borrarSerie(serieId, alumnoId)
+        // Sin su última serie, el extra deja de estar en la sesión (D-100).
+        if (serie.ejercicioRutinaId == null) dao.borrarExtraSinSeries(serie.entrenamientoId, alumnoId, serie.ejercicioId)
         SinEncolar(Unit, cortoDescanso = descansoDao.borrarDeSerie(serieId, alumnoId) > 0)
     }
 
@@ -242,6 +309,83 @@ class EntrenamientoRepositoryImpl @Inject constructor(
         dao.finalizar(entrenamientoId, alumnoId, cierre.toEpochMilli())
         Encolado(Unit, cortoDescanso = descansoDao.borrar(alumnoId) > 0)
     }
+
+    /** La sesión [entrenamientoId] del alumno, solo si sigue en curso. */
+    private suspend fun sesionEnCurso(entrenamientoId: String, alumnoId: String): EntrenamientoEntity {
+        val entrenamiento = dao.entrenamiento(entrenamientoId, alumnoId)
+            ?: throw ErrorDeEntrenamiento.EntrenamientoNoEncontrado()
+        if (entrenamiento.estado != EstadoEntrenamiento.EN_CURSO) throw ErrorDeEntrenamiento.EntrenamientoFinalizado()
+        return entrenamiento
+    }
+
+    /** El `orden` de la próxima serie de la sesión; falla si ya tiene el máximo de series. */
+    private suspend fun ordenDeLaSiguiente(entrenamientoId: String, alumnoId: String): Int {
+        val orden = (dao.maximoOrden(entrenamientoId, alumnoId) ?: 0) + 1
+        if (orden > LimitesEntrenamiento.SERIES_MAXIMAS) throw ErrorDeEntrenamiento.LimiteDeSeries()
+        return orden
+    }
+
+    /**
+     * Encola y guarda [serie] con el ejercicio del catálogo [ejercicioId] que se hizo y el planificado que ocupa
+     * ([ejercicioRutinaId], `null` en un extra). Con [extraNuevo], guarda también el extra al que pertenece, después
+     * de la fila de la cola como el resto de los registros. Corre dentro de [escribir].
+     */
+    private suspend fun insertarSerie(
+        entrenamientoId: String,
+        alumnoId: String,
+        ahora: Instant,
+        ejercicioId: String,
+        ejercicioRutinaId: String?,
+        orden: Int,
+        serie: NuevaSerie,
+        extraNuevo: EjercicioDeSesionEntity? = null,
+    ): Escritura<String> {
+        val entidad = SerieEntity(
+            id = UUID.randomUUID().toString(),
+            entrenamientoId = entrenamientoId,
+            alumnoId = alumnoId,
+            ejercicioId = ejercicioId,
+            ejercicioRutinaId = ejercicioRutinaId,
+            orden = orden,
+            pesoCentesimasKg = serie.pesoCentesimasKg,
+            repeticiones = serie.repeticiones,
+            rir = serie.rir,
+            realizadaEnMillis = ahora.toEpochMilli(),
+        )
+        val payload = SerieRegistradaPayload(
+            entrenamientoId = entrenamientoId,
+            serie = RegistrarSerieRequestDto(
+                id = entidad.id,
+                ejercicioId = entidad.ejercicioId,
+                ejercicioRutinaId = entidad.ejercicioRutinaId,
+                orden = entidad.orden,
+                pesoCentesimasKg = entidad.pesoCentesimasKg,
+                repeticiones = entidad.repeticiones,
+                rir = entidad.rir,
+                realizadaEn = ahora.toString(),
+            ),
+        )
+        // Retenida para poder deshacerla (D-77): la cola no la envía antes de elegibleDesde.
+        cola.encolar(
+            OutboxEntity.nueva(
+                alumnoId = alumnoId,
+                tipoOperacion = OperacionDeEntrenamiento.TIPO_SERIE_REGISTRADA,
+                entidad = OperacionDeEntrenamiento.ENTIDAD_SERIE,
+                entidadId = entidad.id,
+                payload = json.encodeToString(payload),
+                creadoEn = ahora,
+                elegibleDesde = elegibleDesdeParaDeshacer(ahora),
+            ),
+        )
+        extraNuevo?.let { dao.insertarEjercicioDeSesion(it) }
+        dao.insertarSerie(entidad)
+        // La serie siguiente corta el descanso anterior; el nuevo lo abre DescansoRepository.iniciar.
+        return Encolado(entidad.id, cortoDescanso = descansoDao.borrar(alumnoId) > 0)
+    }
+
+    /** Los ejercicios de [entrenamiento] con sus reemplazos y extras ([ejerciciosDeLaSesion]). */
+    private suspend fun ejerciciosDe(entrenamiento: EntrenamientoEntity, alumnoId: String): List<EjercicioEnSesion> =
+        entrenamiento.toDomain(dao.ejerciciosDeSesion(entrenamiento.id, alumnoId)).ejercicios
 
     /**
      * Lo que devuelve el bloque de [escribir]: el valor, si encoló una fila (y hay que programar el envío)

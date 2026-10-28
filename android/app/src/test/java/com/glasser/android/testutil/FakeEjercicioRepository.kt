@@ -42,6 +42,8 @@ class FakeEjercicioRepository : EjercicioRepository {
         }
     }
 
+    override suspend fun ejercicio(id: String): Ejercicio? = ejercicios.value.singleOrNull { it.id == id }
+
     override suspend fun sincronizar(): Result<Unit> {
         sincronizacionesSolicitadas++
         return alSincronizar()

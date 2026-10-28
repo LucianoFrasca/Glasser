@@ -44,15 +44,21 @@ data class SerieRegistradaEnDescanso(
 
 /**
  * La serie [numero] de [de] de [ejercicioNombre]. [cambiaDeEjercicio]: no es el mismo ejercicio que la serie
- * recién guardada, y entonces el texto arranca por el ejercicio (spec 7.8).
+ * recién guardada, y entonces el texto arranca por el ejercicio (spec 7.8). [de] es `null` cuando la serie no tiene
+ * total: en un ejercicio extra, que no tiene series objetivo, o en un planificado que ya cumplió el suyo con el día
+ * completo. En ambos casos no queda nada planificado y la serie siguiente es otra serie del propio ejercicio
+ * (spec 13.5, D-100).
  */
 data class SiguienteDelCronometro(
     val ejercicioRutinaId: String,
     val ejercicioNombre: String,
     val numero: Int,
-    val de: Int,
+    val de: Int?,
     val cambiaDeEjercicio: Boolean,
-)
+) {
+    /** La serie no tiene total (extra, o planificado ya cumplido): lo que sigue es sumar otra serie o finalizar. */
+    val sinTotal: Boolean get() = de == null
+}
 
 /** Avisos de una sola vez del Cronómetro. */
 sealed interface EventoDeCronometro {
@@ -75,6 +81,13 @@ sealed interface EventoDeCronometro {
 
 /**
  * El descanso, como lo muestra la tarjeta de Sesión (spec 5.4 y 7.7). Con [terminado] la tarjeta queda en
- * "Listo, seguí con la serie {siguienteNumero}" hasta que se registre esa serie o se omita el descanso.
+ * "Listo, seguí con la serie {siguienteNumero}" hasta que se registre esa serie o se omita el descanso. Si lo que
+ * sigue es una serie sin total ([siguienteSinTotal]: de un extra o de un planificado ya cumplido, spec 13.5) dice
+ * "Listo, sumá otra serie o finalizá.".
  */
-data class DescansoEnSesion(val restanteSegundos: Int, val siguienteNumero: Int, val terminado: Boolean = false)
+data class DescansoEnSesion(
+    val restanteSegundos: Int,
+    val siguienteNumero: Int,
+    val terminado: Boolean = false,
+    val siguienteSinTotal: Boolean = false,
+)

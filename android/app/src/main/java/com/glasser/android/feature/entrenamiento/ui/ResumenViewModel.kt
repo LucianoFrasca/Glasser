@@ -7,6 +7,7 @@ import com.glasser.android.feature.auth.domain.Conectividad
 import com.glasser.android.feature.auth.domain.SesionRepository
 import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
 import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
+import com.glasser.android.feature.entrenamiento.domain.OrigenDeEjercicio
 import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.duracionDeSesion
@@ -75,6 +76,8 @@ class ResumenViewModel @Inject constructor(
             series = series.size,
             duracion = duracionDelResumen(duracionDeSesion(sesion.iniciadoEn, finalizadoEn)),
             seriesRechazadas = rechazadas,
+            ejerciciosCambiados = sesion.ejercicios.count { it.origen == OrigenDeEjercicio.REEMPLAZO && series.any(it::incluye) },
+            ejerciciosExtra = sesion.ejercicios.count { it.origen == OrigenDeEjercicio.EXTRA && series.any(it::incluye) },
             envio = when {
                 faltaEnviar && sinRed -> EnvioDelResumen.GUARDADO_SIN_CONEXION
                 faltaEnviar -> EnvioDelResumen.ENVIANDO

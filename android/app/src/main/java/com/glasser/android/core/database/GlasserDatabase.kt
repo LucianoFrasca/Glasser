@@ -12,6 +12,7 @@ import com.glasser.android.feature.alumnos.data.ConsentimientoLocalEntity
 import com.glasser.android.feature.entrenamiento.data.CopiaDiaConverter
 import com.glasser.android.feature.entrenamiento.data.DescansoDao
 import com.glasser.android.feature.entrenamiento.data.DescansoEntity
+import com.glasser.android.feature.entrenamiento.data.EjercicioDeSesionEntity
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoEntity
 import com.glasser.android.feature.entrenamiento.data.SerieEntity
@@ -33,7 +34,7 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
  * del consentimiento (D-55, D-56), rutina vigente también para el propio alumno (D-58) y marca local
  * del consentimiento aceptado (D-63); v5 sesiones y series del entrenamiento (D-76) y retención de
  * filas de la cola para deshacer, con `outbox.elegibleDesde` (D-77); v6 descanso en curso entre series
- * (D-83).
+ * (D-83); v7 reemplazos y extras de cada sesión (D-96).
  */
 @Database(
     entities = [
@@ -48,8 +49,9 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
         EntrenamientoEntity::class,
         SerieEntity::class,
         DescansoEntity::class,
+        EjercicioDeSesionEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(CopiaDiaConverter::class)

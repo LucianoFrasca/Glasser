@@ -2,20 +2,31 @@ package com.glasser.android.feature.entrenamiento.ui
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.glasser.android.feature.entrenamiento.domain.EjercicioEnSesion
 import com.glasser.android.feature.entrenamiento.domain.ErrorDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
 import com.glasser.android.feature.entrenamiento.domain.NuevaSerie
+import com.glasser.android.feature.entrenamiento.domain.ObjetivoDeEjercicio
+import com.glasser.android.feature.entrenamiento.domain.OrigenDeEjercicio
+import com.glasser.android.navigation.ARGUMENTO_EJERCICIO_ID
 import com.glasser.android.navigation.ARGUMENTO_EJERCICIO_RUTINA_ID
 import com.glasser.android.navigation.ARGUMENTO_ENTRENAMIENTO_ID
+import com.glasser.android.testutil.APERTURAS
+import com.glasser.android.testutil.ESPALDA
 import com.glasser.android.testutil.FakeDescansoRepository
+import com.glasser.android.testutil.FakeEjercicioRepository
+import com.glasser.android.testutil.PECHO
+import com.glasser.android.testutil.REMO
+import com.glasser.android.testutil.SerieDeExtraNuevo
 import com.glasser.android.testutil.FakeEntrenamientoRepository
 import com.glasser.android.testutil.descansoDePrueba
 import com.glasser.android.testutil.MainDispatcherRule
 import com.glasser.android.testutil.ejercicioDeSesionDePrueba
+import com.glasser.android.testutil.extraDePrueba
+import com.glasser.android.testutil.serieDeExtra
 import com.glasser.android.testutil.serieRegistradaDePrueba
 import com.glasser.android.testutil.sesionDePrueba
 import com.glasser.android.testutil.ultimaVezDePrueba
-import com.glasser.android.feature.rutinas.domain.EjercicioDeRutina
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,10 +48,11 @@ class RegistrarSerieViewModelTest {
 
     private val repositorio = FakeEntrenamientoRepository()
     private val descansos = FakeDescansoRepository()
+    private val catalogo = FakeEjercicioRepository()
 
     private val press = ejercicioDeSesionDePrueba("er1", nombre = "Press de banca", series = 3, repeticionesMin = 8, repeticionesMax = 12, pideRir = true)
 
-    private fun ponerSesion(ejercicio: EjercicioDeRutina = press) {
+    private fun ponerSesion(ejercicio: EjercicioEnSesion = press) {
         repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(ejercicio, ejercicioDeSesionDePrueba("er2"))))
     }
 
@@ -49,6 +61,15 @@ class RegistrarSerieViewModelTest {
         savedStateHandle = SavedStateHandle(mapOf(ARGUMENTO_ENTRENAMIENTO_ID to "e1", ARGUMENTO_EJERCICIO_RUTINA_ID to ejercicioRutinaId)),
         repositorio = repositorio,
         descansos = descansos,
+        catalogo = catalogo,
+    )
+
+    /** Registrar serie de un extra nuevo: se abre con el ejercicio del catálogo, que todavía no está en la sesión. */
+    private fun crearViewModelDeExtraNuevo(ejercicioId: String) = RegistrarSerieViewModel(
+        savedStateHandle = SavedStateHandle(mapOf(ARGUMENTO_ENTRENAMIENTO_ID to "e1", ARGUMENTO_EJERCICIO_ID to ejercicioId)),
+        repositorio = repositorio,
+        descansos = descansos,
+        catalogo = catalogo,
     )
 
     private fun RegistrarSerieViewModel.contenido() = uiState.value as RegistrarSerieUiState.Contenido
@@ -78,8 +99,9 @@ class RegistrarSerieViewModelTest {
         assertFalse(contenido.pesoConError)
         assertFalse(contenido.puedeGuardar)
         assertEquals(1, contenido.numeroDeSerie)
-        assertEquals(3, contenido.seriesPlanificadas)
-        assertFalse(contenido.esExtra)
+        assertEquals(3, contenido.objetivo?.series)
+        assertFalse(contenido.esSerieExtra)
+        assertFalse(contenido.esEjercicioExtra)
     }
 
     @Test
@@ -142,7 +164,7 @@ class RegistrarSerieViewModelTest {
         runCurrent()
 
         assertEquals(4, viewModel.contenido().numeroDeSerie)
-        assertTrue(viewModel.contenido().esExtra)
+        assertTrue(viewModel.contenido().esSerieExtra)
     }
 
     @Test
@@ -171,13 +193,13 @@ class RegistrarSerieViewModelTest {
     }
 
     @Test
-    fun `las repeticiones vacias o fuera de 1 a 100 son un error que bloquea guardar`() = runTest(mainDispatcherRule.dispatcher) {
+    fun `las repeticiones fuera de 1 a 100 son un error que bloquea guardar`() = runTest(mainDispatcherRule.dispatcher) {
         ponerSesion()
         val viewModel = crearViewModel()
         runCurrent()
         viewModel.onPesoChange("60")
 
-        listOf("", "0", "101").forEach { texto ->
+        listOf("0", "101").forEach { texto ->
             viewModel.onRepeticionesChange(texto)
             assertTrue("repeticiones \"$texto\"", viewModel.contenido().repeticionesConError)
             assertFalse("repeticiones \"$texto\"", viewModel.contenido().puedeGuardar)
@@ -185,6 +207,21 @@ class RegistrarSerieViewModelTest {
         viewModel.onRepeticionesChange("100")
         assertFalse(viewModel.contenido().repeticionesConError)
         assertTrue(viewModel.contenido().puedeGuardar)
+    }
+
+    @Test
+    fun `las repeticiones vacias no son un error, bloquean guardar y piden cargarlas`() = runTest(mainDispatcherRule.dispatcher) {
+        ponerSesion()
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        viewModel.onPesoChange("60")
+        viewModel.onRepeticionesChange("")
+
+        val contenido = viewModel.contenido()
+        assertFalse(contenido.repeticionesConError)
+        assertTrue(contenido.faltanRepeticiones)
+        assertFalse(contenido.puedeGuardar)
     }
 
     @Test
@@ -499,4 +536,216 @@ class RegistrarSerieViewModelTest {
         }
         assertEquals(1, repositorio.registradas.size)
     }
+
+    // Reemplazo y extra (D-96, spec 13.4 y 13.7)
+
+    private val fondos = press.copy(
+        origen = OrigenDeEjercicio.REEMPLAZO,
+        ejercicioId = "cat-fondos",
+        nombre = "Fondos en banco",
+        reemplazaA = "Press de banca plano",
+        cargaSugeridaKg = null,
+        nota = null,
+    )
+
+    @Test
+    fun `un reemplazo muestra su objetivo heredado, a quien reemplaza y no hereda nota ni carga`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            ponerSesion(fondos)
+            val viewModel = crearViewModel()
+            runCurrent()
+
+            val contenido = viewModel.contenido()
+            assertEquals("Fondos en banco", contenido.ejercicioNombre)
+            assertEquals(OrigenDeEjercicio.REEMPLAZO, contenido.origen)
+            assertEquals("Press de banca plano", contenido.reemplazaA)
+            assertEquals(ObjetivoDeEjercicio(series = 3, repeticionesMin = 8, repeticionesMax = 12), contenido.objetivo)
+            assertNull(contenido.nota)
+            assertTrue(contenido.pideRir)
+            assertFalse(contenido.esEjercicioExtra)
+            // Sin historial del ejercicio nuevo: peso vacío y el mínimo del rango heredado.
+            assertEquals("", contenido.pesoTexto)
+            assertEquals("8", contenido.repeticionesTexto)
+        }
+
+    @Test
+    fun `la ultima vez y la precarga de un reemplazo salen del ejercicio nuevo y nunca del original`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            ponerSesion(fondos)
+            repositorio.ponerUltimaVez(
+                mapOf(
+                    "cat-er1" to ultimaVezDePrueba("cat-er1", 9_000 to 5),
+                    "cat-fondos" to ultimaVezDePrueba("cat-fondos", 4_000 to 10),
+                ),
+            )
+            val viewModel = crearViewModel()
+            runCurrent()
+
+            val contenido = viewModel.contenido()
+            assertEquals(UltimaVezDeEjercicio(4_000, 10), contenido.ultimaVez)
+            assertEquals("40", contenido.pesoTexto)
+            assertEquals("10", contenido.repeticionesTexto)
+        }
+
+    @Test
+    fun `un extra que ya tiene series no tiene objetivo, sigue de la serie anterior y no pide RIR`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val extra = extraDePrueba("x1", ejercicioId = "cat-face", nombre = "Face pull")
+            repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(press, extra)))
+            repositorio.ponerSeries(listOf(serieDeExtra("s1", "cat-face").copy(pesoCentesimasKg = 1_500, repeticiones = 12)))
+            val viewModel = crearViewModel(ejercicioRutinaId = "x1")
+            runCurrent()
+
+            val contenido = viewModel.contenido()
+            assertTrue(contenido.esEjercicioExtra)
+            assertNull(contenido.objetivo)
+            assertFalse(contenido.esSerieExtra)
+            assertEquals(2, contenido.numeroDeSerie)
+            assertEquals("15", contenido.pesoTexto)
+            assertEquals("12", contenido.repeticionesTexto)
+            assertFalse(contenido.pideRir)
+            assertTrue(contenido.puedeGuardar)
+        }
+
+    @Test
+    fun `un extra sin historial arranca con peso y repeticiones vacios y guardar se habilita al cargar ambos`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            catalogo.ponerCatalogo(listOf(PECHO, ESPALDA), listOf(APERTURAS, REMO))
+            ponerSesion()
+            val viewModel = crearViewModelDeExtraNuevo(REMO.id)
+            runCurrent()
+
+            val vacio = viewModel.contenido()
+            assertEquals("Remo con barra", vacio.ejercicioNombre)
+            assertEquals("", vacio.pesoTexto)
+            assertEquals("", vacio.repeticionesTexto)
+            assertTrue(vacio.enfocarPeso)
+            assertNull(vacio.objetivo)
+            assertEquals(1, vacio.numeroDeSerie)
+            assertNull(vacio.ultimaVez)
+            assertFalse(vacio.puedeGuardar)
+            // Desde vacío, el "+" de repeticiones carga 1.
+            assertEquals(0, vacio.repeticionesDelStepper)
+
+            viewModel.onPesoChange("40")
+            assertTrue(viewModel.contenido().faltanRepeticiones)
+            assertFalse(viewModel.contenido().puedeGuardar)
+            viewModel.onRepeticionesPaso(viewModel.contenido().repeticionesDelStepper + 1)
+            assertEquals("1", viewModel.contenido().repeticionesTexto)
+            assertTrue(viewModel.contenido().puedeGuardar)
+        }
+
+    @Test
+    fun `un extra con historial precarga la misma serie de la ultima vez`() = runTest(mainDispatcherRule.dispatcher) {
+        catalogo.ponerCatalogo(listOf(PECHO, ESPALDA), listOf(APERTURAS, REMO))
+        ponerSesion()
+        repositorio.ponerUltimaVez(mapOf(REMO.id to ultimaVezDePrueba(REMO.id, 5_000 to 12, 5_500 to 10)))
+        val viewModel = crearViewModelDeExtraNuevo(REMO.id)
+        runCurrent()
+
+        val contenido = viewModel.contenido()
+        assertEquals(UltimaVezDeEjercicio(5_000, 12), contenido.ultimaVez)
+        assertEquals("50", contenido.pesoTexto)
+        assertEquals("12", contenido.repeticionesTexto)
+        assertFalse(contenido.enfocarPeso)
+    }
+
+    @Test
+    fun `un extra nuevo no existe hasta guardar su primera serie y entonces se crea junto con la serie`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            catalogo.ponerCatalogo(listOf(PECHO, ESPALDA), listOf(APERTURAS, REMO))
+            ponerSesion()
+            val viewModel = crearViewModelDeExtraNuevo(REMO.id)
+            runCurrent()
+            viewModel.onPesoChange("40")
+            viewModel.onRepeticionesChange("12")
+
+            // Salir sin guardar no deja nada.
+            assertTrue(repositorio.extrasNuevos.isEmpty())
+            assertTrue(repositorio.registradas.isEmpty())
+
+            viewModel.serieGuardada.test {
+                viewModel.onGuardar()
+                advanceUntilIdle()
+
+                assertEquals(SerieGuardada("serie-1", conDescanso = false), awaitItem())
+            }
+            // Una sola escritura crea el extra y registra la serie (D-100).
+            assertEquals(listOf(SerieDeExtraNuevo("e1", REMO.id, 4_000, 12, null)), repositorio.extrasNuevos)
+            assertTrue(repositorio.registradas.isEmpty())
+        }
+
+    @Test
+    fun `si falla guardar el extra nuevo se muestra el error sin perder los valores y reintentar lo pide entero`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            catalogo.ponerCatalogo(listOf(PECHO, ESPALDA), listOf(APERTURAS, REMO))
+            ponerSesion()
+            val real = repositorio.alRegistrarSerieDeExtraNuevo
+            repositorio.alRegistrarSerieDeExtraNuevo = { Result.failure(ErrorDeEntrenamiento.NoSePudoGuardar()) }
+            val viewModel = crearViewModelDeExtraNuevo(REMO.id)
+            runCurrent()
+            viewModel.onPesoChange("40")
+            viewModel.onRepeticionesChange("12")
+
+            viewModel.onGuardar()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.contenido().errorAlGuardar)
+            assertFalse(viewModel.contenido().guardando)
+            assertEquals("40", viewModel.contenido().pesoTexto)
+
+            // Como la escritura falló entera, no hay un extra a medias que reutilizar: se vuelve a pedir igual.
+            repositorio.alRegistrarSerieDeExtraNuevo = real
+            viewModel.serieGuardada.test {
+                viewModel.onGuardar()
+                advanceUntilIdle()
+
+                assertEquals(SerieGuardada("serie-1", conDescanso = false), awaitItem())
+            }
+            assertEquals(List(2) { SerieDeExtraNuevo("e1", REMO.id, 4_000, 12, null) }, repositorio.extrasNuevos)
+            assertTrue(repositorio.registradas.isEmpty())
+        }
+
+    @Test
+    fun `si el ejercicio del catalogo ya es un extra de la sesion la serie va a ese extra`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            catalogo.ponerCatalogo(listOf(PECHO, ESPALDA), listOf(APERTURAS, REMO))
+            repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(press, extraDePrueba("x1", REMO.id))))
+            val viewModel = crearViewModelDeExtraNuevo(REMO.id)
+            runCurrent()
+            viewModel.onPesoChange("40")
+            viewModel.onRepeticionesChange("12")
+
+            viewModel.onGuardar()
+            advanceUntilIdle()
+
+            assertTrue(repositorio.extrasNuevos.isEmpty())
+            assertEquals("x1", repositorio.registradas.single().second.ejercicioEnSesionId)
+        }
+
+    @Test
+    fun `el extra nuevo toma su nombre del catalogo por id, sin recorrer la busqueda`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            catalogo.ponerCatalogo(listOf(PECHO, ESPALDA), listOf(APERTURAS, REMO))
+            ponerSesion()
+            val viewModel = crearViewModelDeExtraNuevo(REMO.id)
+            runCurrent()
+
+            assertEquals(REMO.nombre, viewModel.contenido().ejercicioNombre)
+            assertTrue(catalogo.textosBuscados.isEmpty())
+        }
+
+    @Test
+    fun `un extra nuevo de un ejercicio que ya es planificado o que no esta en el catalogo no se puede abrir`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            catalogo.ponerCatalogo(listOf(PECHO, ESPALDA), listOf(APERTURAS, REMO))
+            repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(ejercicioDeSesionDePrueba("er1", ejercicioId = REMO.id))))
+
+            val yaPlanificado = crearViewModelDeExtraNuevo(REMO.id)
+            val sinCatalogo = crearViewModelDeExtraNuevo("e-que-no-existe")
+            runCurrent()
+
+            assertEquals(RegistrarSerieUiState.NoDisponible, yaPlanificado.uiState.value)
+            assertEquals(RegistrarSerieUiState.NoDisponible, sinCatalogo.uiState.value)
+        }
 }

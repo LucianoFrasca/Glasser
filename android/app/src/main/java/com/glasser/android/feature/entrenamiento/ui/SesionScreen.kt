@@ -44,9 +44,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -79,7 +82,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Pantalla Sesión del alumno: los ejercicios del día con lo que se hizo y lo que falta, y "Registrar serie"
- * al pie. [onRegistrarSerie] abre Registrar serie del ejercicio indicado; [onAbrirCronometro] vuelve al
+ * al pie. [onRegistrarSerie] abre Registrar serie del ejercicio indicado; [onCambiarEjercicio] y [onAgregarEjercicio]
+ * abren el selector para reemplazar un ejercicio sin series o sumar un extra (spec 13); [onAbrirCronometro] vuelve al
  * cronómetro desde la tarjeta de descanso; [onVolver] sale sin finalizar; [onFinalizada] sale cuando la sesión
  * terminó y [onVolverAHoy] es la salida del estado de error.
  */
@@ -88,6 +92,8 @@ fun SesionScreen(
     onVolver: () -> Unit,
     onVolverAHoy: () -> Unit,
     onRegistrarSerie: (ejercicioRutinaId: String) -> Unit,
+    onCambiarEjercicio: (ejercicioRutinaId: String) -> Unit,
+    onAgregarEjercicio: () -> Unit,
     onAbrirCronometro: () -> Unit,
     onFinalizada: () -> Unit,
     viewModel: SesionViewModel,
@@ -122,8 +128,11 @@ fun SesionScreen(
         onVolver = onVolver,
         onVolverAHoy = onVolverAHoy,
         onRegistrarSerie = onRegistrarSerie,
+        onCambiarEjercicio = onCambiarEjercicio,
+        onAgregarEjercicio = onAgregarEjercicio,
         onAbrirCronometro = onAbrirCronometro,
         onDeshacer = viewModel::onDeshacer,
+        onCambioAtendido = viewModel::onCambioAtendido,
         onDeshacerDescartado = viewModel::onDeshacerDescartado,
         onFinalizar = viewModel::onFinalizar,
         onSeguirEntrenando = viewModel::onSeguirEntrenando,
@@ -138,8 +147,11 @@ fun SesionContent(
     onVolver: () -> Unit,
     onVolverAHoy: () -> Unit,
     onRegistrarSerie: (ejercicioRutinaId: String) -> Unit,
+    onCambiarEjercicio: (ejercicioRutinaId: String) -> Unit,
+    onAgregarEjercicio: () -> Unit,
     onAbrirCronometro: () -> Unit,
     onDeshacer: () -> Unit,
+    onCambioAtendido: () -> Unit,
     onDeshacerDescartado: (serieId: String) -> Unit,
     onFinalizar: () -> Unit,
     onSeguirEntrenando: () -> Unit,
@@ -193,7 +205,10 @@ fun SesionContent(
                     contenido = state,
                     modifier = Modifier.weight(1f),
                     onRegistrarSerie = onRegistrarSerie,
+                    onCambiarEjercicio = onCambiarEjercicio,
+                    onAgregarEjercicio = onAgregarEjercicio,
                     onDeshacer = onDeshacer,
+                    onCambioAtendido = onCambioAtendido,
                     onFinalizar = onFinalizar,
                 )
             }
@@ -317,11 +332,17 @@ private fun BotonDelPie(
     }
 }
 
+/** Lo que dice la tarjeta de [ejercicioRutinaId] como región viva al volver de cambiarlo. */
+private data class AnuncioDelCambio(val ejercicioRutinaId: String, val texto: String)
+
 @Composable
 private fun ListaDeEjercicios(
     contenido: SesionUiState.Contenido,
     onRegistrarSerie: (ejercicioRutinaId: String) -> Unit,
+    onCambiarEjercicio: (ejercicioRutinaId: String) -> Unit,
+    onAgregarEjercicio: () -> Unit,
     onDeshacer: () -> Unit,
+    onCambioAtendido: () -> Unit,
     onFinalizar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -337,6 +358,14 @@ private fun ListaDeEjercicios(
         if (indiceDelActual > 0) listState.scrollToItem(avisosAntes + indiceDelActual)
     }
 
+    // Posición de una tarjeta en la lista: primero los del día y después los extras.
+    fun posicionDeLaTarjeta(ejercicioId: String): Int {
+        val delDia = contenido.ejercicios.indexOfFirst { it.ejercicioRutinaId == ejercicioId }
+        if (delDia >= 0) return delDia
+        val extra = contenido.extras.indexOfFirst { it.ejercicioRutinaId == ejercicioId }
+        return if (extra >= 0) contenido.ejercicios.size + extra else -1
+    }
+
     // Al volver con una serie para deshacer (spec 5.9), la lista va a la tarjeta de ese ejercicio y el foco de
     // accesibilidad queda en ella; el Snackbar no lo toma. Cada serie se atiende una sola vez, también si la
     // pantalla se recrea.
@@ -346,10 +375,35 @@ private fun ListaDeEjercicios(
     LaunchedEffect(deshacer?.serieId) {
         if (deshacer == null || deshacer.serieId == serieAtendida) return@LaunchedEffect
         serieAtendida = deshacer.serieId
-        val indice = contenido.ejercicios.indexOfFirst { it.ejercicioRutinaId == deshacer.ejercicioRutinaId }
-        if (indice < 0) return@LaunchedEffect
-        listState.scrollToItem(avisosAntes + indice)
+        val posicion = posicionDeLaTarjeta(deshacer.ejercicioRutinaId)
+        if (posicion < 0) return@LaunchedEffect
+        listState.scrollToItem(avisosAntes + posicion)
         ejercicioAEnfocar = deshacer.ejercicioRutinaId
+    }
+
+    // Al volver del selector con un ejercicio cambiado (spec 13.10): la lista va a esa tarjeta y el foco queda en
+    // ella. "Cambiaste X por Y." lo dice la propia tarjeta como región viva, una sola vez: el texto vive en esta
+    // pantalla y no se repite al recrearla.
+    val cambiado = contenido.cambiado
+    val resources = rememberResources()
+    var anuncioDelCambio by remember { mutableStateOf<AnuncioDelCambio?>(null) }
+    val alAtenderElCambio by rememberUpdatedState(onCambioAtendido)
+    LaunchedEffect(cambiado) {
+        if (cambiado == null) return@LaunchedEffect
+        val posicion = posicionDeLaTarjeta(cambiado.ejercicioRutinaId)
+        if (posicion >= 0) {
+            anuncioDelCambio = AnuncioDelCambio(
+                cambiado.ejercicioRutinaId,
+                resources.getString(
+                    R.string.entrenamiento_sesion_cambiado_anuncio,
+                    cambiado.nombreAnterior,
+                    cambiado.nombreNuevo,
+                ),
+            )
+            listState.scrollToItem(avisosAntes + posicion)
+            ejercicioAEnfocar = cambiado.ejercicioRutinaId
+        }
+        alAtenderElCambio()
     }
 
     LazyColumn(
@@ -373,8 +427,34 @@ private fun ListaDeEjercicios(
                 deshacer = deshacer?.takeIf { it.ejercicioRutinaId == ejercicio.ejercicioRutinaId },
                 enfocar = ejercicioAEnfocar == ejercicio.ejercicioRutinaId,
                 onEnfocada = { ejercicioAEnfocar = null },
+                puedeCambiar = ejercicio.puedeCambiar,
+                puedeEditar = !contenido.finalizando,
+                anuncio = anuncioDelCambio?.takeIf { it.ejercicioRutinaId == ejercicio.ejercicioRutinaId }?.texto,
                 onClick = { onRegistrarSerie(ejercicio.ejercicioRutinaId) },
+                onCambiar = { onCambiarEjercicio(ejercicio.ejercicioRutinaId) },
                 onDeshacer = onDeshacer,
+            )
+        }
+        items(contenido.extras, key = { it.ejercicioRutinaId }) { extra ->
+            TarjetaDeExtra(
+                extra = extra,
+                deshacer = deshacer?.takeIf { it.ejercicioRutinaId == extra.ejercicioRutinaId },
+                enfocar = ejercicioAEnfocar == extra.ejercicioRutinaId,
+                onEnfocada = { ejercicioAEnfocar = null },
+                puedeSumarSerie = !contenido.finalizando,
+                onClick = { onRegistrarSerie(extra.ejercicioRutinaId) },
+                onDeshacer = onDeshacer,
+            )
+        }
+        // Siempre visible, lejos del pulgar como "Finalizar entrenamiento": es una acción poco frecuente (13.3).
+        item(key = "agregar") {
+            GlassTextButton(
+                text = stringResource(R.string.entrenamiento_sesion_agregar),
+                onClick = onAgregarEjercicio,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !contenido.finalizando,
+                tone = GlassTextButtonTone.Accent,
+                icon = R.drawable.ic_plus,
             )
         }
         // Con todo hecho el botón del pie ya es "Finalizar": queda una sola vía.
@@ -403,7 +483,11 @@ private fun TarjetaDeDescanso(descanso: DescansoEnSesion, onClick: () -> Unit) {
     val colors = GlasserTheme.colors
     val resources = rememberResources()
     val descripcion = if (descanso.terminado) {
-        stringResource(R.string.entrenamiento_sesion_descanso_terminado_cd, descanso.siguienteNumero)
+        if (descanso.siguienteSinTotal) {
+            stringResource(R.string.entrenamiento_sesion_descanso_terminado_extra_cd)
+        } else {
+            stringResource(R.string.entrenamiento_sesion_descanso_terminado_cd, descanso.siguienteNumero)
+        }
     } else {
         resources.descripcionDelRestante(
             segundos = descanso.restanteSegundos,
@@ -427,7 +511,11 @@ private fun TarjetaDeDescanso(descanso: DescansoEnSesion, onClick: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = if (descanso.terminado) {
-                    stringResource(R.string.entrenamiento_cronometro_estado_terminado, descanso.siguienteNumero)
+                    if (descanso.siguienteSinTotal) {
+                        stringResource(R.string.entrenamiento_cronometro_listo_extra)
+                    } else {
+                        stringResource(R.string.entrenamiento_cronometro_estado_terminado, descanso.siguienteNumero)
+                    }
                 } else {
                     stringResource(R.string.entrenamiento_sesion_descanso_titulo)
                 },
@@ -451,6 +539,10 @@ private fun TarjetaDeDescanso(descanso: DescansoEnSesion, onClick: () -> Unit) {
  * sin respetar el orden. Un solo foco para TalkBack; la acción "Deshacer" de la última serie guardada
  * también se ofrece acá, para no tener que recorrer toda la lista hasta el `Snackbar`. Con [enfocar] la tarjeta
  * toma el foco una vez y avisa con [onEnfocada], para que al volver a pasar por ella con el scroll no lo robe.
+ * Con [puedeCambiar] (sin series) al pie lleva "Cambiar ejercicio", un botón con su propio foco: la tarjeta no lo
+ * fusiona con su descripción (spec 13.3 y 13.10). Mientras no [puedeEditar] (se está finalizando) el botón sigue en
+ * su lugar pero deshabilitado, para que la lista no salte. Con [anuncio] la tarjeta lo dice como región viva
+ * ("Cambiaste X por Y.").
  */
 @Composable
 private fun TarjetaDeEjercicio(
@@ -458,7 +550,11 @@ private fun TarjetaDeEjercicio(
     deshacer: DeshacerDisponible?,
     enfocar: Boolean,
     onEnfocada: () -> Unit,
+    puedeCambiar: Boolean,
+    puedeEditar: Boolean,
+    anuncio: String?,
     onClick: () -> Unit,
+    onCambiar: () -> Unit,
     onDeshacer: () -> Unit,
 ) {
     val colors = GlasserTheme.colors
@@ -483,6 +579,10 @@ private fun TarjetaDeEjercicio(
             .focusable()
             .semantics {
                 contentDescription = descripcion
+                if (anuncio != null) {
+                    liveRegion = LiveRegionMode.Polite
+                    stateDescription = anuncio
+                }
                 if (etiquetaDeshacer != null) {
                     customActions = listOf(CustomAccessibilityAction(etiquetaDeshacer) { onDeshacer(); true })
                 }
@@ -518,6 +618,7 @@ private fun TarjetaDeEjercicio(
                 color = colors.textPrimary,
             )
         }
+        if (completo) ejercicio.reemplazaA?.let { LineaDeReemplazo(it) }
         if (!completo) {
             Spacer(Modifier.height(GlassSpacing.s))
             Text(
@@ -525,6 +626,7 @@ private fun TarjetaDeEjercicio(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textPrimary,
             )
+            ejercicio.reemplazaA?.let { LineaDeReemplazo(it) }
             Text(
                 text = ejercicio.ultimaVez?.let {
                     stringResource(R.string.entrenamiento_ultima_vez, formatearPeso(it.pesoCentesimasKg), it.repeticiones)
@@ -553,7 +655,130 @@ private fun TarjetaDeEjercicio(
                 ejercicio.series.forEach { serie -> FilaDeSerie(serie) }
             }
         }
+        // La fila de acciones del pie (spec 5.3): sin series el ejercicio se puede cambiar; con una, ya no.
+        if (puedeCambiar) {
+            val descripcionDelCambio = stringResource(R.string.entrenamiento_sesion_cambiar_cd, ejercicio.nombre)
+            GlassTextButton(
+                text = stringResource(R.string.entrenamiento_sesion_cambiar),
+                onClick = onCambiar,
+                modifier = Modifier.semantics { contentDescription = descripcionDelCambio },
+                enabled = puedeEditar,
+                tone = GlassTextButtonTone.Accent,
+            )
+        }
     }
+}
+
+/**
+ * Un ejercicio extra de la sesión (spec 13.3). No tiene estado ni progreso "x de y" porque no tiene objetivo: se
+ * distingue por el chip de texto "Extra" y el conteo de series. La tarjeta y "Registrar otra serie" abren Registrar
+ * serie del extra; el botón tiene su propio foco para TalkBack.
+ */
+@Composable
+private fun TarjetaDeExtra(
+    extra: ExtraDeSesion,
+    deshacer: DeshacerDisponible?,
+    enfocar: Boolean,
+    onEnfocada: () -> Unit,
+    puedeSumarSerie: Boolean,
+    onClick: () -> Unit,
+    onDeshacer: () -> Unit,
+) {
+    val colors = GlasserTheme.colors
+    val resources = rememberResources()
+    val foco = remember { FocusRequester() }
+    val alEnfocar by rememberUpdatedState(onEnfocada)
+    LaunchedEffect(enfocar) {
+        if (enfocar) {
+            foco.requestFocus()
+            alEnfocar()
+        }
+    }
+    val descripcion = resources.descripcionDeExtra(extra)
+    val estado = stringResource(R.string.entrenamiento_chip_extra)
+    val etiquetaDeshacer = deshacer?.let { stringResource(R.string.entrenamiento_deshacer_cd, it.numero, it.ejercicioNombre) }
+    val descripcionOtraSerie = stringResource(R.string.entrenamiento_sesion_otra_serie_cd, extra.nombre)
+
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(foco)
+            .focusable()
+            .semantics {
+                contentDescription = descripcion
+                stateDescription = estado
+                if (etiquetaDeshacer != null) {
+                    customActions = listOf(CustomAccessibilityAction(etiquetaDeshacer) { onDeshacer(); true })
+                }
+            },
+        onClick = onClick,
+    ) {
+        Text(
+            text = stringResource(R.string.entrenamiento_sesion_ejercicio_titulo, extra.numero, extra.nombre),
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary,
+        )
+        Spacer(Modifier.height(GlassSpacing.xs))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(GlassSpacing.xs),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassStatusChip(text = estado, tone = GlassStatusTone.Neutral)
+            Text(
+                text = pluralStringResource(
+                    R.plurals.entrenamiento_sesion_extra_series,
+                    extra.seriesHechas,
+                    extra.seriesHechas,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textPrimary,
+            )
+        }
+        Spacer(Modifier.height(GlassSpacing.s))
+        Text(
+            text = stringResource(
+                R.string.entrenamiento_sesion_extra_descanso,
+                resources.descansoCorto(extra.descansoSegundos),
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textPrimary,
+        )
+        Text(
+            text = stringResource(R.string.entrenamiento_sesion_extra_aviso),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+        )
+        Text(
+            text = extra.ultimaVez?.let {
+                stringResource(R.string.entrenamiento_ultima_vez, formatearPeso(it.pesoCentesimasKg), it.repeticiones)
+            } ?: stringResource(R.string.entrenamiento_ultima_vez_ninguna),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(Modifier.height(GlassSpacing.s))
+        Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.xs)) {
+            extra.series.forEach { serie -> FilaDeSerie(serie) }
+        }
+        GlassTextButton(
+            text = stringResource(R.string.entrenamiento_sesion_otra_serie),
+            onClick = onClick,
+            modifier = Modifier.semantics { contentDescription = descripcionOtraSerie },
+            enabled = puedeSumarSerie,
+            tone = GlassTextButtonTone.Accent,
+        )
+    }
+}
+
+/** "Reemplaza a Press de banca plano con barra solo en este entrenamiento." (spec 13.3). */
+@Composable
+private fun LineaDeReemplazo(original: String) {
+    Text(
+        text = stringResource(R.string.entrenamiento_sesion_reemplaza_a, original),
+        style = MaterialTheme.typography.bodySmall,
+        color = GlasserTheme.colors.textSecondary,
+    )
 }
 
 @Composable
@@ -687,6 +912,7 @@ internal fun Resources.kilosHablados(centesimasKg: Int): String =
  */
 private fun Resources.descripcionDeEjercicio(ejercicio: EjercicioDeSesion): String = buildList {
     add(getString(R.string.entrenamiento_sesion_tarjeta_cd_cabecera, ejercicio.nombre, ejercicio.numero))
+    ejercicio.reemplazaA?.let { add(getString(R.string.entrenamiento_sesion_reemplaza_a, it).trimEnd('.')) }
     add(
         getQuantityString(
             R.plurals.entrenamiento_sesion_progreso,
@@ -721,29 +947,47 @@ private fun Resources.descripcionDeEjercicio(ejercicio: EjercicioDeSesion): Stri
         }
         ejercicio.nota?.let { add(getString(R.string.entrenamiento_nota_hablada, it)) }
     }
-    ejercicio.series.forEach { serie ->
-        val base = getString(
-            R.string.entrenamiento_serie_hablada,
-            serie.numero,
-            kilosHablados(serie.pesoCentesimasKg),
-            serie.repeticiones,
-        )
-        val conRir = serie.rir?.let { getString(R.string.entrenamiento_serie_hablada_rir, base, it) } ?: base
-        add(
-            when (serie.marca) {
-                MarcaDeEnvio.NINGUNA -> conRir
-                MarcaDeEnvio.SIN_ENVIAR ->
-                    getString(R.string.entrenamiento_serie_hablada_marca, conRir, getString(R.string.entrenamiento_serie_hablada_sin_enviar))
-                MarcaDeEnvio.NO_SE_PUDO_ENVIAR ->
-                    getString(
-                        R.string.entrenamiento_serie_hablada_marca,
-                        conRir,
-                        getString(R.string.entrenamiento_serie_hablada_no_se_pudo_enviar),
-                    )
-            },
-        )
-    }
+    ejercicio.series.forEach { serie -> add(descripcionDeSerie(serie)) }
 }.joinToString(separator = ". ", postfix = ".")
+
+/**
+ * Lo que lee TalkBack de la tarjeta de un extra (spec 13.10): nombre y número, conteo de series, descanso, el aviso
+ * de que no cambia la rutina, última vez y cada serie. "Extra" lo aporta la tarjeta como su estado.
+ */
+private fun Resources.descripcionDeExtra(extra: ExtraDeSesion): String = buildList {
+    add(getString(R.string.entrenamiento_sesion_tarjeta_cd_cabecera, extra.nombre, extra.numero))
+    add(getQuantityString(R.plurals.entrenamiento_sesion_extra_series, extra.seriesHechas, extra.seriesHechas))
+    add(getString(R.string.entrenamiento_sesion_extra_descanso, descansoHablado(extra.descansoSegundos)))
+    add(getString(R.string.entrenamiento_sesion_extra_aviso).trimEnd('.'))
+    add(
+        extra.ultimaVez?.let {
+            getString(R.string.entrenamiento_ultima_vez_hablada, kilosHablados(it.pesoCentesimasKg), it.repeticiones)
+        } ?: getString(R.string.entrenamiento_ultima_vez_ninguna),
+    )
+    extra.series.forEach { serie -> add(descripcionDeSerie(serie)) }
+}.joinToString(separator = ". ", postfix = ".")
+
+/** "Serie 2, 60 kilos por 9, RIR 2, sin enviar", para TalkBack. */
+private fun Resources.descripcionDeSerie(serie: SerieDeSesion): String {
+    val base = getString(
+        R.string.entrenamiento_serie_hablada,
+        serie.numero,
+        kilosHablados(serie.pesoCentesimasKg),
+        serie.repeticiones,
+    )
+    val conRir = serie.rir?.let { getString(R.string.entrenamiento_serie_hablada_rir, base, it) } ?: base
+    return when (serie.marca) {
+        MarcaDeEnvio.NINGUNA -> conRir
+        MarcaDeEnvio.SIN_ENVIAR ->
+            getString(R.string.entrenamiento_serie_hablada_marca, conRir, getString(R.string.entrenamiento_serie_hablada_sin_enviar))
+        MarcaDeEnvio.NO_SE_PUDO_ENVIAR ->
+            getString(
+                R.string.entrenamiento_serie_hablada_marca,
+                conRir,
+                getString(R.string.entrenamiento_serie_hablada_no_se_pudo_enviar),
+            )
+    }
+}
 
 private fun ejercicioDeEjemplo(
     numero: Int,
@@ -792,6 +1036,18 @@ private fun contenidoDeEjemplo() = SesionUiState.Contenido(
             planificadas = 1,
             series = listOf(SerieDeSesion(1, 0, 12, null, MarcaDeEnvio.NO_SE_PUDO_ENVIAR)),
         ),
+        ejercicioDeEjemplo(4, "Press inclinado con mancuernas", EstadoDeEjercicio.PENDIENTE, planificadas = 4)
+            .copy(reemplazaA = "Cruces en polea"),
+    ),
+    extras = listOf(
+        ExtraDeSesion(
+            ejercicioRutinaId = "x-1",
+            numero = 5,
+            nombre = "Face pull",
+            descansoSegundos = 90,
+            ultimaVez = UltimaVezDeEjercicio(1500, 12),
+            series = listOf(SerieDeSesion(1, 1500, 12, null, MarcaDeEnvio.NINGUNA)),
+        ),
     ),
     sinConexion = true,
     proxima = ProximaSerie("er-1", "Press de banca plano con barra", 3),
@@ -802,62 +1058,42 @@ private fun contenidoDeEjemplo() = SesionUiState.Contenido(
     finalizando = false,
 )
 
-@Preview(name = "Sesión — contenido", widthDp = 360, heightDp = 720)
 @Composable
-private fun SesionContenidoPreview() {
+private fun SesionDeEjemplo(state: SesionUiState) {
     GlasserTheme {
         SesionContent(
-            state = contenidoDeEjemplo(),
+            state = state,
             snackbarHostState = remember { SnackbarHostState() },
             onVolver = {},
             onVolverAHoy = {},
             onRegistrarSerie = {},
+            onCambiarEjercicio = {},
+            onAgregarEjercicio = {},
             onAbrirCronometro = {},
             onDeshacer = {},
+            onCambioAtendido = {},
             onDeshacerDescartado = {},
             onFinalizar = {},
             onSeguirEntrenando = {},
             onConfirmarFinalizar = {},
         )
     }
+}
+
+@Preview(name = "Sesión — contenido", widthDp = 360, heightDp = 720)
+@Composable
+private fun SesionContenidoPreview() {
+    SesionDeEjemplo(contenidoDeEjemplo())
 }
 
 @Preview(name = "Sesión — fuente 200 % a 320 dp", widthDp = 320, heightDp = 720, fontScale = 2f)
 @Composable
 private fun SesionFuenteGrandePreview() {
-    GlasserTheme {
-        SesionContent(
-            state = contenidoDeEjemplo(),
-            snackbarHostState = remember { SnackbarHostState() },
-            onVolver = {},
-            onVolverAHoy = {},
-            onRegistrarSerie = {},
-            onAbrirCronometro = {},
-            onDeshacer = {},
-            onDeshacerDescartado = {},
-            onFinalizar = {},
-            onSeguirEntrenando = {},
-            onConfirmarFinalizar = {},
-        )
-    }
+    SesionDeEjemplo(contenidoDeEjemplo())
 }
 
 @Preview(name = "Sesión — no disponible", widthDp = 360, heightDp = 480)
 @Composable
 private fun SesionNoDisponiblePreview() {
-    GlasserTheme {
-        SesionContent(
-            state = SesionUiState.NoDisponible,
-            snackbarHostState = remember { SnackbarHostState() },
-            onVolver = {},
-            onVolverAHoy = {},
-            onRegistrarSerie = {},
-            onAbrirCronometro = {},
-            onDeshacer = {},
-            onDeshacerDescartado = {},
-            onFinalizar = {},
-            onSeguirEntrenando = {},
-            onConfirmarFinalizar = {},
-        )
-    }
+    SesionDeEjemplo(SesionUiState.NoDisponible)
 }

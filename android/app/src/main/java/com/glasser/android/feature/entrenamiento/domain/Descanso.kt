@@ -1,6 +1,5 @@
 package com.glasser.android.feature.entrenamiento.domain
 
-import com.glasser.android.feature.rutinas.domain.EjercicioDeRutina
 import java.time.Duration
 import java.time.Instant
 
@@ -104,18 +103,20 @@ fun Descanso.sumar30s(ahora: Instant): Descanso? {
 }
 
 /**
- * Cuánto descansa el alumno después de registrar una serie de [ejercicioRutinaId], o `null` si no hay
- * cronómetro (spec 7.6): el ejercicio tiene descanso de 0 s, era la última serie del día (no queda
- * ninguna por hacer según [progresoDeSesion]) o no es un ejercicio de la copia del día. [series] ya
- * incluye la serie recién registrada. Nunca pasa de [LimitesDescanso.MAXIMO].
+ * Cuánto descansa el alumno después de registrar [serie], o `null` si no hay cronómetro (spec 7.6): su
+ * ejercicio tiene descanso de 0 s, no queda ninguna serie por hacer después de ella
+ * ([ProgresoDeSesion.siguienteTras]: cumplió el último objetivo pendiente del día) o no es de un ejercicio de la
+ * sesión. Un extra y una serie por encima del objetivo de un planificado siempre tienen serie siguiente, así que
+ * descansan lo suyo aunque el día esté completo (D-96, spec 13.5, D-100). [ejercicios] son los de la sesión
+ * ([ejerciciosDeLaSesion]) y [series] ya incluye [serie]. Nunca pasa de [LimitesDescanso.MAXIMO].
  */
 fun descansoTrasSerie(
-    ejercicios: List<EjercicioDeRutina>,
+    ejercicios: List<EjercicioEnSesion>,
     series: List<SerieRegistrada>,
-    ejercicioRutinaId: String?,
+    serie: SerieRegistrada,
 ): Duration? {
-    val ejercicio = ejercicios.firstOrNull { it.id == ejercicioRutinaId } ?: return null
+    val ejercicio = ejercicios.deLaSerie(serie) ?: return null
     if (ejercicio.descansoSegundos <= 0) return null
-    if (progresoDeSesion(ejercicios, series).indiceDelActual == null) return null
+    if (progresoDeSesion(ejercicios, series).siguienteTras(ejercicio.id) == null) return null
     return minOf(Duration.ofSeconds(ejercicio.descansoSegundos.toLong()), LimitesDescanso.MAXIMO)
 }

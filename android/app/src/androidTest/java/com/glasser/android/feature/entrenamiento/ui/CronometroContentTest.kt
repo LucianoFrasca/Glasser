@@ -354,4 +354,79 @@ class CronometroContentTest {
         rule.onNodeWithText("+30 s").assertIsDisplayed()
         assertTrue("Omitir descanso queda arriba del pie", omitir.getUnclippedBoundsInRoot().bottom <= registrar.top)
     }
+
+    // Ejercicios cambiados y extra (spec 13.5)
+
+    /** Tras una serie de un extra sin nada planificado pendiente: lo que sigue es otra serie del propio extra. */
+    private fun deUnExtraSinNadaPendiente(fase: FaseDeDescanso = FaseDeDescanso.CORRIENDO) = contenido(
+        fase = fase,
+        restanteSegundos = if (fase == FaseDeDescanso.TERMINADO) 0 else 72,
+        progreso = if (fase == FaseDeDescanso.TERMINADO) 1f else 0.2f,
+    ).copy(
+        serie = SerieRegistradaEnDescanso(1, "Face pull", 1_500, 12, null),
+        siguiente = SiguienteDelCronometro("x-1", "Face pull", numero = 2, de = null, cambiaDeEjercicio = false),
+    )
+
+    @Test
+    fun trasUnExtraSinNadaPendienteDiceSiguienteSerieExtraYComoSeguir() {
+        mostrar(deUnExtraSinNadaPendiente())
+
+        rule.onNodeWithText("Serie 1 registrada").assertIsDisplayed()
+        rule.onNodeWithText("Face pull · 15 kg × 12").assertIsDisplayed()
+        rule.onNodeWithText("Descanso total: 1 min 30 s").assertIsDisplayed()
+        rule.onNodeWithText("Siguiente: Serie 2 (extra)").assertIsDisplayed()
+        rule.onNodeWithText("Face pull").assertIsDisplayed()
+        rule.onNodeWithText("Si no querés sumar más, omití el descanso y finalizá.").assertIsDisplayed()
+        rule.onNodeWithText("Siguiente: Serie 2 de", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun elPieDiceRegistrarSerieExtraYAbreRegistrarSerieDelExtra() {
+        mostrar(deUnExtraSinNadaPendiente())
+
+        rule.onNodeWithText("Registrar serie 2 (extra)").assertHeightIsAtLeast(56.dp).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Registrar serie 2 de Face pull").performClick()
+
+        assertEquals(1, llamados.registrar)
+    }
+
+    @Test
+    fun alTerminarElDescansoDeUnExtraInvitaASumarOtraSerieOFinalizar() {
+        val viva = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+
+        mostrar(deUnExtraSinNadaPendiente(FaseDeDescanso.TERMINADO))
+
+        rule.onNodeWithText("Listo, sumá otra serie o finalizá.").assertIsDisplayed()
+        rule.onNode(
+            viva and SemanticsMatcher.expectValue(
+                SemanticsProperties.ContentDescription,
+                listOf("Descanso terminado, podés sumar otra serie o finalizar."),
+            ),
+        ).assertIsDisplayed()
+        rule.onNodeWithText("Listo, seguí con la serie", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Registrar serie 2 (extra)").assertIsDisplayed()
+    }
+
+    @Test
+    fun trasUnExtraConPlanificadosPendientesElSiguienteEsElPrimeroIncompletoConSuTotal() {
+        mostrar(
+            contenido(cambiaDeEjercicio = true).copy(
+                serie = SerieRegistradaEnDescanso(1, "Face pull", 1_500, 12, null),
+            ),
+        )
+
+        rule.onNodeWithText("Siguiente: Remo con barra").assertIsDisplayed()
+        rule.onNodeWithText("Serie 1 de 3").assertIsDisplayed()
+        rule.onNodeWithText("Si no querés sumar más, omití el descanso y finalizá.").assertDoesNotExist()
+        rule.onNodeWithText("Registrar serie 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun conFuenteAl200ElTextoDeSumarOtraSerieSePartePeroElPieSigueVisible() {
+        mostrar(deUnExtraSinNadaPendiente(FaseDeDescanso.TERMINADO), fontScale = 2f, anchoDp = 320)
+
+        rule.onNodeWithText("Listo, sumá otra serie o finalizá.").assertIsDisplayed()
+        rule.onNodeWithText("Registrar serie 2 (extra)").assertIsDisplayed().assertHeightIsAtLeast(56.dp)
+        rule.onNodeWithText("Si no querés sumar más, omití el descanso y finalizá.").performScrollTo().assertIsDisplayed()
+    }
 }

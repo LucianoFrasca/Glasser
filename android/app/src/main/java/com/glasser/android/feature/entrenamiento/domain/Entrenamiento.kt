@@ -1,6 +1,5 @@
 package com.glasser.android.feature.entrenamiento.domain
 
-import com.glasser.android.feature.rutinas.domain.EjercicioDeRutina
 import java.time.Instant
 
 /**
@@ -9,8 +8,9 @@ import java.time.Instant
  * - [diaRutinaId] y [versionRutina]: el día y la versión de la rutina con que se hizo (regla 4).
  * - [posicionDelDia]: posición del día en esa versión, desde 0. [nombreDelDia] es el que cargó el
  *   coach, que puede estar vacío (la pantalla resuelve "Día N", D-49).
- * - [ejercicios]: la copia del día al empezar, en el orden de la rutina. No cambia aunque el coach
- *   guarde otra versión.
+ * - [ejercicios]: los de la sesión ([ejerciciosDeLaSesion]): los de la copia del día al empezar, en el
+ *   orden de la rutina y con los reemplazos que hizo el alumno, y después sus extras (D-37, D-96). La copia
+ *   no cambia aunque el coach guarde otra versión, y los cambios del alumno nunca tocan la rutina.
  * - [finalizadoEn]: `null` mientras está en curso.
  */
 data class SesionDeEntrenamiento(
@@ -19,14 +19,14 @@ data class SesionDeEntrenamiento(
     val versionRutina: Int,
     val posicionDelDia: Int,
     val nombreDelDia: String,
-    val ejercicios: List<EjercicioDeRutina>,
+    val ejercicios: List<EjercicioEnSesion>,
     val iniciadoEn: Instant,
     val finalizadoEn: Instant?,
 )
 
 /**
- * Una serie registrada. [ejercicioId] es el del catálogo y [ejercicioRutinaId] el ejercicio de la
- * copia del día. [pesoCentesimasKg] es el peso en centésimas de kg (`6250` son 62,5 kg), entero para
+ * Una serie registrada. [ejercicioId] es el del catálogo con lo que se hizo y [ejercicioRutinaId] el
+ * planificado que ocupa (el de la copia del día, también si lo reemplazó), o `null` si es de un extra (D-37). [pesoCentesimasKg] es el peso en centésimas de kg (`6250` son 62,5 kg), entero para
  * no arrastrar errores de punto flotante. [rir] `null` es "no lo anotó", no 0.
  */
 data class SerieRegistrada(
@@ -55,11 +55,12 @@ enum class EstadoEnvioSerie {
 }
 
 /**
- * Lo que carga el alumno para registrar una serie de un ejercicio de la copia del día
- * ([ejercicioRutinaId]). El orden, la fecha y el ejercicio del catálogo los pone el repositorio.
+ * Lo que carga el alumno para registrar una serie de un ejercicio de la sesión ([ejercicioEnSesionId], el
+ * [EjercicioEnSesion.id]: planificado, reemplazo o extra). El orden, la fecha, el ejercicio del catálogo y el
+ * planificado que ocupa los pone el repositorio.
  */
 data class NuevaSerie(
-    val ejercicioRutinaId: String,
+    val ejercicioEnSesionId: String,
     val pesoCentesimasKg: Int,
     val repeticiones: Int,
     val rir: Int?,

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -61,6 +62,12 @@ class EjercicioDaoTest {
 
         assertEquals(listOf("e-curl", "e-martillo", "e-press"), todos.map { it.id })
         assertEquals("Bíceps", todos.first().grupoMuscularNombre)
+    }
+
+    @Test
+    fun unEjercicioPorIdTraeElNombreDeSuGrupoYUnoQueNoEstaEsNull() = runTest {
+        assertEquals(EjercicioConGrupoFila("e-curl", "Curl de bíceps parado con barra", "g-biceps", "Bíceps"), dao.ejercicio("e-curl"))
+        assertNull(dao.ejercicio("no-esta"))
     }
 
     @Test

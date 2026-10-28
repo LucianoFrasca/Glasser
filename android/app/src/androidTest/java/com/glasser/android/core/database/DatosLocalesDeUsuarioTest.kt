@@ -15,6 +15,7 @@ import com.glasser.android.feature.rutinas.data.EjercicioEntity
 import com.glasser.android.feature.rutinas.data.EjercicioRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.GrupoMuscularEntity
 import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
+import com.glasser.android.testutil.ejercicioDeSesionDePrueba
 import com.glasser.android.testutil.entrenamientoDePrueba
 import com.glasser.android.testutil.serieDePrueba
 import java.time.Instant
@@ -86,6 +87,9 @@ class DatosLocalesDeUsuarioTest {
         entrenamientoDao.insertarSerie(serieDePrueba("s-enviada", "enviada", "a", orden = 1))
         entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("en-curso", "a", iniciadoEnMillis = 9_000L))
         entrenamientoDao.insertarSerie(serieDePrueba("s-en-curso", "en-curso", "a", orden = 1))
+        // Un extra de la sesión enviada (se borra) y uno de la sesión en curso (se conserva), D-96.
+        entrenamientoDao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-enviada", "enviada", "a"))
+        entrenamientoDao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-en-curso", "en-curso", "a"))
         // El descanso de la sesión en curso, que sí se borra aunque la sesión se conserve (D-83).
         db.descansoDao().guardar(DescansoEntity("en-curso", "a", "s-en-curso", 91_000L, totalSegundos = 90, avisado = false))
     }
@@ -162,13 +166,20 @@ class DatosLocalesDeUsuarioTest {
             entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("$alumno-enviada", alumno, finalizado))
             entrenamientoDao.insertarSerie(serieDePrueba("$alumno-enviada-s1", "$alumno-enviada", alumno, orden = 1))
             entrenamientoDao.insertarSerie(serieDePrueba("$alumno-enviada-s2", "$alumno-enviada", alumno, orden = 2))
-            // Finalizada, enviada y sin series: se borra.
+            entrenamientoDao.insertarEjercicioDeSesion(
+                ejercicioDeSesionDePrueba("$alumno-enviada-x", "$alumno-enviada", alumno, ejercicioRutinaId = "er-press"),
+            )
+            // Finalizada, enviada y sin series: se borra, también con un extra que nunca tuvo series.
             entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("$alumno-vacia", alumno, finalizado))
-            // Finalizada con una serie PENDIENTE en la cola: se conserva con todas sus series.
+            entrenamientoDao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("$alumno-vacia-x", "$alumno-vacia", alumno))
+            // Finalizada con una serie PENDIENTE en la cola: se conserva con todas sus series y sus extras.
             entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("$alumno-serie-pendiente", alumno, finalizado))
             entrenamientoDao.insertarSerie(serieDePrueba("$alumno-sp-s1", "$alumno-serie-pendiente", alumno, orden = 1))
             entrenamientoDao.insertarSerie(serieDePrueba("$alumno-sp-s2", "$alumno-serie-pendiente", alumno, orden = 2))
             outboxDao.insertar(filaDeLaCola(alumno, "$alumno-sp-s2", EstadoOutbox.PENDIENTE))
+            entrenamientoDao.insertarEjercicioDeSesion(
+                ejercicioDeSesionDePrueba("$alumno-sp-x", "$alumno-serie-pendiente", alumno),
+            )
             // Finalizada con la fila de la sesión en ERROR: se conserva.
             entrenamientoDao.insertarEntrenamiento(entrenamientoDePrueba("$alumno-sesion-error", alumno, finalizado))
             entrenamientoDao.insertarSerie(serieDePrueba("$alumno-se-s1", "$alumno-sesion-error", alumno, orden = 1))
@@ -183,6 +194,7 @@ class DatosLocalesDeUsuarioTest {
                 entrenamientoDePrueba("$alumno-en-curso", alumno, iniciadoEnMillis = 9_000L),
             )
             entrenamientoDao.insertarSerie(serieDePrueba("$alumno-ec-s1", "$alumno-en-curso", alumno, orden = 1))
+            entrenamientoDao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("$alumno-ec-x", "$alumno-en-curso", alumno))
         }
 
         borrarDatosDeUsuario()
@@ -196,6 +208,7 @@ class DatosLocalesDeUsuarioTest {
                 setOf("$alumno-sp-s1", "$alumno-sp-s2", "$alumno-se-s1", "$alumno-sr-s1", "$alumno-sr-s2", "$alumno-ec-s1"),
                 idsDe("serie", alumno),
             )
+            assertEquals(setOf("$alumno-sp-x", "$alumno-ec-x"), idsDe("ejercicio_de_sesion", alumno))
         }
         // La cola no se toca.
         assertEquals(6, contarFilas("outbox"))
@@ -250,11 +263,13 @@ class DatosLocalesDeUsuarioTest {
 
         /**
          * Las que [DatosLocalesDeUsuarioRoom] limpia en parte (D-76): borra las sesiones finalizadas y ya
-         * enviadas, y conserva la que está en curso y las que tienen filas en la cola, con sus series.
+         * enviadas, y conserva la que está en curso y las que tienen filas en la cola, con sus series y sus
+         * reemplazos y extras (D-96).
          */
         val TABLAS_QUE_SE_LIMPIAN_EN_PARTE = setOf(
             "entrenamiento",
             "serie",
+            "ejercicio_de_sesion",
         )
 
         /** Internas de SQLite (`sqlite_sequence`, `sqlite_stat1`, ...), de Android y de Room. */

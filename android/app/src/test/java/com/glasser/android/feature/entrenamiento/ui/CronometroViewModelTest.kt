@@ -5,12 +5,15 @@ import app.cash.turbine.Event
 import app.cash.turbine.test
 import com.glasser.android.feature.entrenamiento.domain.ErrorDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.FaseDeDescanso
+import com.glasser.android.feature.entrenamiento.domain.OrigenDeEjercicio
 import com.glasser.android.navigation.ARGUMENTO_ENTRENAMIENTO_ID
 import com.glasser.android.testutil.FakeDescansoRepository
 import com.glasser.android.testutil.FakeEntrenamientoRepository
 import com.glasser.android.testutil.MainDispatcherRule
 import com.glasser.android.testutil.descansoDePrueba
 import com.glasser.android.testutil.ejercicioDeSesionDePrueba
+import com.glasser.android.testutil.extraDePrueba
+import com.glasser.android.testutil.serieDeExtra
 import com.glasser.android.testutil.serieRegistradaDePrueba
 import com.glasser.android.testutil.sesionDePrueba
 import java.time.Instant
@@ -418,4 +421,93 @@ class CronometroViewModelTest {
         assertNull(viewModel.contenido().deshacer)
         assertEquals(90, viewModel.contenido().restanteSegundos)
     }
+
+    // Ejercicios cambiados y extra (D-96, spec 13.5)
+
+    private val face = extraDePrueba("x1", ejercicioId = "cat-face", nombre = "Face pull")
+
+    @Test
+    fun `tras una serie de un extra con planificados pendientes el siguiente es el primer incompleto`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(press, remo, face)))
+            repositorio.ponerSeries(listOf(serieDeExtra("s1", "cat-face").copy(realizadaEn = inicio)))
+            descansos.poner(descansoDePrueba(finEn = inicio.plusSeconds(90), serieId = "s1"))
+            val viewModel = crearViewModel()
+            suscribir(viewModel)
+            runCurrent()
+
+            val contenido = viewModel.contenido()
+            assertEquals(SerieRegistradaEnDescanso(1, "Face pull", 6_000, 10, null), contenido.serie)
+            assertEquals(
+                SiguienteDelCronometro("er1", "Press de banca", numero = 1, de = 3, cambiaDeEjercicio = true),
+                contenido.siguiente,
+            )
+            assertFalse(contenido.siguiente.sinTotal)
+        }
+
+    @Test
+    fun `tras una serie de un extra sin nada pendiente el siguiente es otra serie del extra sin total`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(ejercicioDeSesionDePrueba("er1", series = 1), face)))
+            repositorio.ponerSeries(
+                listOf(
+                    serieRegistradaDePrueba("a1", "er1", orden = 1, realizadaEn = inicio),
+                    serieDeExtra("s2", "cat-face", orden = 2).copy(realizadaEn = inicio),
+                ),
+            )
+            descansos.poner(descansoDePrueba(finEn = inicio.plusSeconds(90), serieId = "s2"))
+            val viewModel = crearViewModel()
+            suscribir(viewModel)
+            runCurrent()
+
+            val siguiente = viewModel.contenido().siguiente
+            assertEquals(SiguienteDelCronometro("x1", "Face pull", numero = 2, de = null, cambiaDeEjercicio = false), siguiente)
+            assertTrue(siguiente.sinTotal)
+        }
+
+    @Test
+    fun `desde ese cronometro registrar serie abre Registrar serie del extra`() = runTest(mainDispatcherRule.dispatcher) {
+        repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(ejercicioDeSesionDePrueba("er1", series = 1), face)))
+        repositorio.ponerSeries(
+            listOf(
+                serieRegistradaDePrueba("a1", "er1", orden = 1, realizadaEn = inicio),
+                serieDeExtra("s2", "cat-face", orden = 2).copy(realizadaEn = inicio),
+            ),
+        )
+        descansos.poner(descansoDePrueba(finEn = inicio.plusSeconds(90), serieId = "s2"))
+        val viewModel = crearViewModel()
+        suscribir(viewModel)
+        runCurrent()
+
+        viewModel.eventos.test {
+            viewModel.onRegistrarSerie()
+            runCurrent()
+
+            assertEquals(EventoDeCronometro.AbrirRegistrarSerie("x1"), awaitItem())
+        }
+    }
+
+    @Test
+    fun `tras una serie de un reemplazo al que le faltan series el siguiente es su proxima serie con el nombre nuevo`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val fondos = press.copy(
+                origen = OrigenDeEjercicio.REEMPLAZO,
+                ejercicioId = "cat-fondos",
+                nombre = "Fondos en banco",
+                reemplazaA = "Press de banca",
+            )
+            repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(fondos, remo)))
+            repositorio.ponerSeries(listOf(serieRegistradaDePrueba("s1", "er1", realizadaEn = inicio).copy(ejercicioId = "cat-fondos")))
+            descansos.poner(descansoDePrueba(finEn = inicio.plusSeconds(90), serieId = "s1"))
+            val viewModel = crearViewModel()
+            suscribir(viewModel)
+            runCurrent()
+
+            val contenido = viewModel.contenido()
+            assertEquals("Fondos en banco", contenido.serie.ejercicioNombre)
+            assertEquals(
+                SiguienteDelCronometro("er1", "Fondos en banco", numero = 2, de = 3, cambiaDeEjercicio = false),
+                contenido.siguiente,
+            )
+        }
 }

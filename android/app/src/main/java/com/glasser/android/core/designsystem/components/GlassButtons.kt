@@ -162,7 +162,10 @@ fun GlassCompactButton(
 
 enum class GlassTextButtonTone { Default, Accent }
 
-/** Botón de texto: sin relleno. [GlassTextButtonTone.Accent] lo pinta en lima. */
+/**
+ * Botón de texto: sin relleno. [GlassTextButtonTone.Accent] lo pinta en lima. [icon] es un ícono decorativo antes
+ * del texto: el texto ya dice qué hace el botón.
+ */
 @Composable
 fun GlassTextButton(
     text: String,
@@ -171,6 +174,7 @@ fun GlassTextButton(
     enabled: Boolean = true,
     tone: GlassTextButtonTone = GlassTextButtonTone.Default,
     showChevron: Boolean = false,
+    @DrawableRes icon: Int? = null,
 ) {
     val colors = GlasserTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -199,6 +203,10 @@ fun GlassTextButton(
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                GlassIcon(icon = icon, tint = contentColor, size = 20.dp)
+                Spacer(Modifier.width(8.dp))
+            }
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelMedium,
@@ -227,6 +235,7 @@ private fun GlassButtonsPreview() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassTextButton(text = "ver detalle", onClick = {}, showChevron = true)
             GlassTextButton(text = "finalizar entrenamiento", onClick = {}, tone = GlassTextButtonTone.Accent)
+            GlassTextButton(text = "agregar", onClick = {}, tone = GlassTextButtonTone.Accent, icon = R.drawable.ic_plus)
             GlassTextButton(text = "omitir", onClick = {}, enabled = false)
         }
     }

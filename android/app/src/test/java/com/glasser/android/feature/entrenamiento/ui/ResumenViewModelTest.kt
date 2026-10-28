@@ -5,12 +5,15 @@ import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.domain.Sesion
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
 import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
+import com.glasser.android.feature.entrenamiento.domain.OrigenDeEjercicio
 import com.glasser.android.navigation.ARGUMENTO_ENTRENAMIENTO_ID
 import com.glasser.android.testutil.FakeConectividad
 import com.glasser.android.testutil.FakeEntrenamientoRepository
 import com.glasser.android.testutil.FakeSesionRepository
 import com.glasser.android.testutil.MainDispatcherRule
 import com.glasser.android.testutil.ejercicioDeSesionDePrueba
+import com.glasser.android.testutil.extraDePrueba
+import com.glasser.android.testutil.serieDeExtra
 import com.glasser.android.testutil.serieRegistradaDePrueba
 import com.glasser.android.testutil.sesionDePrueba
 import java.time.Instant
@@ -268,4 +271,51 @@ class ResumenViewModelTest {
 
         assertEquals(EnvioDelResumen.GUARDADO_SIN_CONEXION, viewModel.contenido().envio)
     }
+
+    // Ejercicios cambiados y extra (D-96, spec 13.6)
+
+    private val fondosEnLugarDeEr1 = ejercicioDeSesionDePrueba("er1").copy(
+        origen = OrigenDeEjercicio.REEMPLAZO,
+        ejercicioId = "cat-fondos",
+        nombre = "Fondos en banco",
+        reemplazaA = "Ejercicio er1",
+    )
+    private val face = extraDePrueba("x1", ejercicioId = "cat-face", nombre = "Face pull")
+    private val otroExtra = extraDePrueba("x2", ejercicioId = "cat-otro", nombre = "Otro")
+
+    @Test
+    fun `cuenta los reemplazos y los extras que tienen series y suma todas las series a los numeros`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            repositorio.ponerSesion(
+                finalizada.copy(ejercicios = listOf(fondosEnLugarDeEr1, ejercicioDeSesionDePrueba("er2"), face, otroExtra)),
+            )
+            repositorio.ponerSeries(
+                listOf(
+                    serieRegistradaDePrueba("a1", "er1", orden = 1, pesoCentesimasKg = 4_000, repeticiones = 10),
+                    serieDeExtra("b1", "cat-face", orden = 2).copy(pesoCentesimasKg = 2_000, repeticiones = 10),
+                    serieDeExtra("b2", "cat-face", orden = 3).copy(pesoCentesimasKg = 2_000, repeticiones = 10),
+                ),
+            )
+            val viewModel = crearViewModel()
+            advanceUntilIdle()
+
+            val contenido = viewModel.contenido()
+            assertEquals(1, contenido.ejerciciosCambiados)
+            // El extra sin series no quedó registrado y no cuenta.
+            assertEquals(1, contenido.ejerciciosExtra)
+            assertEquals(3, contenido.series)
+            assertEquals(800, contenido.volumenKg)
+        }
+
+    @Test
+    fun `un reemplazo sin series no cuenta y sin cambios ni extras no hay ninguna linea`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            repositorio.ponerSesion(finalizada.copy(ejercicios = listOf(fondosEnLugarDeEr1, ejercicioDeSesionDePrueba("er2"))))
+            repositorio.ponerSeries(listOf(serieRegistradaDePrueba("b1", "er2", orden = 1)))
+            val viewModel = crearViewModel()
+            advanceUntilIdle()
+
+            assertEquals(0, viewModel.contenido().ejerciciosCambiados)
+            assertEquals(0, viewModel.contenido().ejerciciosExtra)
+        }
 }

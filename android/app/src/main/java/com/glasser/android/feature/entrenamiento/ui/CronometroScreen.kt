@@ -211,15 +211,24 @@ private fun Cuerpo(
     val colors = GlasserTheme.colors
     val resources = rememberResources()
     val numeroDeLaSiguiente = contenido.siguiente.numero
+    val sinTotal = contenido.siguiente.sinTotal
     val textoDeEstado = when (contenido.fase) {
         FaseDeDescanso.CORRIENDO -> stringResource(R.string.entrenamiento_cronometro_estado_corriendo)
         FaseDeDescanso.POR_TERMINAR -> stringResource(R.string.entrenamiento_cronometro_estado_por_terminar)
-        FaseDeDescanso.TERMINADO -> stringResource(R.string.entrenamiento_cronometro_estado_terminado, numeroDeLaSiguiente)
+        FaseDeDescanso.TERMINADO -> if (sinTotal) {
+            stringResource(R.string.entrenamiento_cronometro_listo_extra)
+        } else {
+            stringResource(R.string.entrenamiento_cronometro_estado_terminado, numeroDeLaSiguiente)
+        }
     }
     // El estado es región viva y se anuncia al cambiar: "Descansá" y "Descanso terminado, seguí con la serie k". "Ya
     // casi" no lo es: "Quedan 10 segundos" sale una sola vez como anuncio puntual (CronometroScreen) y el texto
     // visible conserva su descripción natural. El tiempo, que cambia cada segundo, no se lee solo (spec 7.9).
-    val anuncioDeTerminado = stringResource(R.string.entrenamiento_cronometro_aviso_terminado, numeroDeLaSiguiente)
+    val anuncioDeTerminado = if (sinTotal) {
+        stringResource(R.string.entrenamiento_cronometro_listo_extra_cd)
+    } else {
+        stringResource(R.string.entrenamiento_cronometro_aviso_terminado, numeroDeLaSiguiente)
+    }
     val colorDelEstado = if (contenido.fase == FaseDeDescanso.CORRIENDO) colors.textPrimary else MaterialTheme.colorScheme.primary
     val accionDeTiempoExacto = rememberAccionDeTiempoExacto(contenido.restanteSegundos)
     val etiquetaDeDeshacer = contenido.deshacer?.let {
@@ -313,16 +322,27 @@ private fun Cuerpo(
 @Composable
 private fun Siguiente(siguiente: SiguienteDelCronometro) {
     val colors = GlasserTheme.colors
-    val (principal, secundario) = if (siguiente.cambiaDeEjercicio) {
-        stringResource(R.string.entrenamiento_cronometro_siguiente_ejercicio, siguiente.ejercicioNombre) to
-            stringResource(R.string.entrenamiento_cronometro_serie_de, siguiente.numero, siguiente.de)
-    } else {
-        stringResource(R.string.entrenamiento_cronometro_siguiente_serie, siguiente.numero, siguiente.de) to
+    val de = siguiente.de
+    val (principal, secundario) = when {
+        // Un extra no tiene "de {n}": "Siguiente: Serie 2 (extra)" y el ejercicio.
+        de == null -> stringResource(R.string.entrenamiento_cronometro_siguiente_extra, siguiente.numero) to
+            siguiente.ejercicioNombre
+        siguiente.cambiaDeEjercicio ->
+            stringResource(R.string.entrenamiento_cronometro_siguiente_ejercicio, siguiente.ejercicioNombre) to
+                stringResource(R.string.entrenamiento_cronometro_serie_de, siguiente.numero, de)
+        else -> stringResource(R.string.entrenamiento_cronometro_siguiente_serie, siguiente.numero, de) to
             siguiente.ejercicioNombre
     }
     Column(modifier = Modifier.semantics(mergeDescendants = true) {}) {
         Text(text = principal, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
         Text(text = secundario, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+        if (siguiente.sinTotal) {
+            Text(
+                text = stringResource(R.string.entrenamiento_cronometro_sin_siguiente_ayuda),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+        }
     }
 }
 
@@ -405,7 +425,11 @@ private fun BotonRegistrarSerie(siguiente: SiguienteDelCronometro, onRegistrarSe
         siguiente.ejercicioNombre,
     )
     GlassPrimaryButton(
-        text = stringResource(R.string.entrenamiento_sesion_registrar_serie, siguiente.numero),
+        text = if (siguiente.sinTotal) {
+            stringResource(R.string.entrenamiento_cronometro_registrar_extra, siguiente.numero)
+        } else {
+            stringResource(R.string.entrenamiento_sesion_registrar_serie, siguiente.numero)
+        },
         onClick = onRegistrarSerie,
         modifier = Modifier
             .fillMaxWidth()
@@ -487,6 +511,43 @@ private fun CronometroFuenteGrandePreview() {
             onRegistrarSerie = {},
             onDeshacer = {},
             avisos = AvisosDelSistema(notificacionesDenegadas = true, faltaAvisoPuntual = true),
+        )
+    }
+}
+
+@Preview(name = "Cronómetro — extra sin nada pendiente", widthDp = 360, heightDp = 720)
+@Composable
+private fun CronometroExtraPreview() {
+    GlasserTheme {
+        CronometroContent(
+            state = contenidoDeEjemplo(fase = FaseDeDescanso.TERMINADO, restanteSegundos = 0).copy(
+                serie = SerieRegistradaEnDescanso(1, "Face pull", 1_500, 12, null),
+                siguiente = SiguienteDelCronometro("x-1", "Face pull", numero = 2, de = null, cambiaDeEjercicio = false),
+            ),
+            snackbarHostState = remember { SnackbarHostState() },
+            onSumar30s = {},
+            onOmitir = {},
+            onRegistrarSerie = {},
+            onDeshacer = {},
+        )
+    }
+}
+
+/** Peor caso del extra: 320 x 568 dp con fuente al 200 %, descanso terminado y sin nada pendiente. */
+@Preview(name = "Cronómetro — extra, fuente 200 % a 320 x 568 dp", widthDp = 320, heightDp = 568, fontScale = 2f)
+@Composable
+private fun CronometroExtraFuenteGrandePreview() {
+    GlasserTheme {
+        CronometroContent(
+            state = contenidoDeEjemplo(fase = FaseDeDescanso.TERMINADO, restanteSegundos = 0).copy(
+                serie = SerieRegistradaEnDescanso(1, "Face pull", 1_500, 12, null),
+                siguiente = SiguienteDelCronometro("x-1", "Face pull", numero = 2, de = null, cambiaDeEjercicio = false),
+            ),
+            snackbarHostState = remember { SnackbarHostState() },
+            onSumar30s = {},
+            onOmitir = {},
+            onRegistrarSerie = {},
+            onDeshacer = {},
         )
     }
 }

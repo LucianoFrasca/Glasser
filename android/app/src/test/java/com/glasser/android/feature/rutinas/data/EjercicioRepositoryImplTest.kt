@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -196,6 +197,19 @@ class EjercicioRepositoryImplTest {
 
             assertEquals(listOf("e-press"), expectMostRecentItem().map { it.id })
         }
+    }
+
+    @Test
+    fun `ejercicio lee uno del catalogo local por id con su grupo, sin ir a la red`() = runTest(dispatcher) {
+        api.alPedirGrupos = { listOf(GRUPO_PECHO, GRUPO_BICEPS) }
+        api.alPedirPagina = paginar(listOf(curl, press))
+        repositorio.sincronizar()
+        val paginasAntes = api.paginasPedidas.size
+
+        assertEquals(Ejercicio("e-press", "Press de banca plano", GrupoMuscular("g-pecho", "Pecho")), repositorio.ejercicio("e-press"))
+        assertNull(repositorio.ejercicio("no-esta"))
+        assertEquals(paginasAntes, api.paginasPedidas.size)
+        assertTrue(dao.terminosBuscados.isEmpty())
     }
 
     @Test

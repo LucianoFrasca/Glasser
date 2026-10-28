@@ -1,6 +1,6 @@
 # Entrenamiento — recorrido crítico del alumno (parte 10, RF-01)
 
-Alcance: Hoy → Entrenar → Sesión → Registrar serie → Cronómetro de descanso → Resumen, más el indicador de sincronización, el rechazo definitivo de una serie, "Deshacer" y el cierre de sesión con registros sin enviar. El mecanismo del cronómetro en segundo plano se cerró en la 10c (D-82 a D-85, cierra D-06). **No cubre** el reemplazo de ejercicios (D-37, parte 10d), Nutrición, Progreso ni Perfil.
+Alcance: Hoy → Entrenar → Sesión → Registrar serie → Cronómetro de descanso → Resumen, más el indicador de sincronización, el rechazo definitivo de una serie, "Deshacer" y el cierre de sesión con registros sin enviar. El mecanismo del cronómetro en segundo plano se cerró en la 10c (D-82 a D-85, cierra D-06). El reemplazo y el agregado de ejercicios en la sesión (D-37, parte 10d) están en la **sección 13**, que ajusta Sesión, Registrar serie, Cronómetro, Resumen y Hoy; si algo de 13 contradice a 3 a 8, manda 13. **No cubre** Nutrición, Progreso ni Perfil.
 
 Referencias: `docs/producto.md` §2, §6, §7, RF-01, RNF-02, RNF-05 a RNF-08, RNF-15 a RNF-19; `docs/arquitectura.md` §3 (outbox); `docs/decisiones.md` D-06, D-34, D-37, D-38, D-40, D-44; `docs/diseno/sistema-de-diseno.md` ("el sistema"); `docs/diseno/rutinas.md` (formato de parámetros, `GlassDialog`); `docs/diseno/alumnos.md` (consentimiento, `GlassDestructiveButton`); `docs/diseno/auth.md` (Login). Contrato real: `GET /api/alumno/rutina` (`RutinaResponse`, `EjercicioRutinaResponse`: `series`, `repeticionesMin/Max`, `descansoSegundos`, `cargaSugeridaKg`, `pideRir`, `nota`) y `POST /api/alumno/entrenamientos`, `.../series`, `.../finalizar` (D-44: peso 0 a 999,99; repeticiones 1 a 100; RIR 0 a 5 o `null`; hasta 200 series por sesión).
 
@@ -149,7 +149,7 @@ Login ─► (Consentimiento, ya existe) ─► HOY ◄────────�
 | **10a** | **Hoy** y **Entrenar**, sin botón para empezar (no hay a dónde llevarlo: un botón sin destino sería un stub), con `GlassBottomNav` de dos destinos. Lectura de la rutina desde Room con su descarga y todos sus estados. Cierre de sesión desde Hoy con confirmación y limpieza de cachés (sin las variantes de pendientes de entrenamiento, que todavía no existen). |
 | **10b** | Sesión, Registrar serie, Resumen, "Empezá" y "Continuar" (Hoy) y "Empezá" por día (Entrenar), registro en Room + outbox, indicador de sincronización con datos reales. "Guardar serie" vuelve siempre a Sesión, con "Deshacer" 10 s (5.7). Rechazo definitivo como banner con conteo por serie y marca por serie (0.6). Variantes del diálogo de cierre de sesión con conteos y con entrenamiento en curso (0.7). **Del cronómetro, nada.** |
 | **10c** | Cronómetro entero: pantalla, estados y mecanismo (D-82 a D-85, cierra D-06), con "Guardar serie" abriéndolo y la tarjeta de descanso en Sesión. La cola y el `SyncWorker` (WorkManager) ya envían desde la 10b. El aviso del Login (0.7) **no** entra en la 10c: queda sin parte asignada. |
-| **10d** | Reemplazar o agregar ejercicios (D-37). En 10b y 10c la pantalla Sesión solo deja el lugar (ver 5.3). |
+| **10d** | Reemplazar o agregar ejercicios (D-37): selector del catálogo para el alumno y ajustes a Sesión, Registrar serie, Cronómetro, Resumen y Hoy. Especificado en la sección 13. En 10b y 10c la pantalla Sesión solo deja el lugar (ver 5.3). |
 
 ---
 
@@ -367,7 +367,7 @@ Alumno de pie, entre series o parado frente a la máquina. Mira de reojo, a vece
 - **Primario:** el ejercicio actual (la tarjeta `Active`) y el botón "Registrar serie {k}" al pie, en la zona del pulgar.
 - **Secundario:** el resto de los ejercicios (completos y pendientes), la carga de la última vez y la carga sugerida, las series ya hechas.
 - **Al final del scroll, lejos del pulgar:** "Finalizar entrenamiento" (rara vez se usa y no se debe tocar sin querer).
-- **Lugar reservado para 10d (D-37):** cada tarjeta de ejercicio deja libre una **fila de acciones al pie** (hoy vacía) donde irá "Cambiar ejercicio", y al final de la lista queda libre el lugar de "Agregar un ejercicio". **No se dibuja nada ni se deja un botón sin acción.**
+- **Lugar reservado para 10d (D-37):** cada tarjeta de ejercicio deja libre una **fila de acciones al pie** (hoy vacía) donde irá "Cambiar ejercicio", y al final de la lista queda libre el lugar de "Agregar un ejercicio". **No se dibuja nada ni se deja un botón sin acción.** (La 10d, sección 13, ocupa esos dos lugares.)
 - **Ejercicio actual:** el primero, en orden de rutina, que todavía tiene series sin completar. El alumno puede tocar **cualquier** tarjeta para registrar ahí (equipo ocupado) sin reordenar nada.
 
 ### 5.4 Layout
@@ -860,3 +860,380 @@ Para `android-data-sync` y `android-ui` (la spec no escribe código):
 11. **TalkBack:** cada pantalla tiene su orden de lectura y sus `contentDescription` definidos; el cronómetro no anuncia cada segundo.
 12. **Sin código muerto:** en 10a no hay botón de empezar; el lugar de 10d en Sesión queda libre, sin stubs.
 13. **Deshacer:** la última serie guardada se puede deshacer con 1 toque durante 10 s; no suma toques a "Registrar serie ≤ 3"; fuera de la ventana avisa y no borra nada.
+14. **Reemplazar y agregar (10d):** los criterios de 13.14; en particular, la rutina del coach no cambia y el alumno lo lee en pantalla.
+
+---
+
+## 13. Parte 10d — Reemplazar o agregar ejercicios (D-37)
+
+### 13.0 Reglas aprobadas y alcance
+Decisiones del usuario, en las que se apoya todo lo que sigue:
+1. **Reemplazar solo con 0 series.** Con una o más series hechas en el ejercicio no se ofrece "Cambiar ejercicio"; si el alumno quiere hacer otra cosa, **agrega un extra**.
+2. **El reemplazo hereda** las series objetivo, el descanso y el rango de repeticiones del planificado. "Última vez" y la precarga usan el **ejercicio nuevo**.
+3. **El extra no tiene objetivo de series** (se suman de a una, como las "series extra" de 5.6), **descanso de 90 s** y **sin carga sugerida**.
+4. **La rutina del coach no se modifica nunca** (D-37, regla 4). Todo vale solo para esta sesión.
+
+Decisiones de diseño que completan lo anterior (a registrar, ver 13.15):
+- El reemplazo **no hereda la nota ni la carga sugerida** del planificado: son del ejercicio original y en otro ejercicio engañan. Sí hereda `pideRir`. El extra **no pide RIR**.
+- Un extra **existe recién cuando tiene su primera serie**: elegirlo abre Registrar serie y, si el alumno sale sin guardar, no queda nada. Así no hay tarjetas vacías ni estado huérfano. Si se deshace su única serie, la tarjeta desaparece.
+- Un reemplazo con 0 series **sí queda guardado en la sesión** (sobrevive a cerrar la app y a "Continuar") pero **no se envía al backend**: el backend se entera con la primera serie (13.13).
+
+Referencias: D-37 (qué guarda cada serie), D-44 (límites), D-46 (catálogo en Room), D-86 a D-95 (Deshacer y Cronómetro); selector del coach en `rutinas.md` sección 4.
+
+### 13.1 Los dos flujos
+
+```
+FLUJO 1 — REEMPLAZAR (ejercicio planificado con 0 series)
+SESIÓN ──[Cambiar ejercicio]──► SELECTOR (grupo del original preseleccionado)
+   ▲                                │ [tocar un ejercicio]
+   └────────────────────────────────┘  vuelve a Sesión: la tarjeta ya muestra el nuevo
+                                       (foco ahí, anuncio "Cambiaste X por Y")
+   luego, como siempre: [Registrar serie 1] ► REGISTRAR SERIE ► [Guardar serie]
+
+FLUJO 2 — AGREGAR UN EXTRA
+SESIÓN ──[Agregar un ejercicio]──► SELECTOR (Todos) ──[tocar un ejercicio]──► REGISTRAR SERIE "Serie 1 (extra)"
+   ▲                                  ▲                                          │ [Guardar serie]
+   │                                  └──────── atrás (no se creó nada) ─────────┤
+   └───── CRONÓMETRO (90 s) ◄────────────────────────────────────────────────────┘
+```
+
+- **Reemplazar** es una acción de la tarjeta (al pie, 13.3). Elegir el ejercicio **no abre** Registrar serie: vuelve a Sesión, para que el alumno vea el cambio antes de entrenar y para poder reemplazar un ejercicio que viene más adelante sin empezar a entrenarlo.
+- **Agregar** es una acción de la lista (al final, 13.3). Elegir el ejercicio **abre directo** Registrar serie del extra: agregar un extra solo tiene sentido para hacerlo ahora. Atrás de Registrar serie vuelve al selector con su filtro intacto (por si tocó el equivocado); al guardar, la pila se limpia hasta Sesión (o Cronómetro, como en 6.7).
+- **Volver al original:** un ejercicio reemplazado con 0 series se puede cambiar de nuevo. El original no está en el día mientras esté reemplazado, así que aparece en el selector como cualquier otro: elegirlo lo deja como estaba (sin la línea "Reemplaza a…").
+- **Atrás del sistema** en el selector vuelve a Sesión sin cambios.
+
+### 13.2 Pantalla G — Selector de ejercicios del alumno
+
+**Objetivo.** Encontrar un ejercicio del catálogo para reemplazar uno planificado o para sumar uno extra, en pocos segundos y sin red. D-37.
+
+**Usuario y contexto.** Alumno de pie, a mitad del entrenamiento, con una mano y a veces con el equipo ocupado: busca "algo parecido" rápido. Es la inversa del coach (sentado, con red y tiempo): acá prima **menos toques y cero espera**.
+
+**Jerarquía.** Primario: la lista de ejercicios. Secundario: el chip de grupo y el buscador. Contexto arriba: qué se está cambiando y que la rutina no cambia (fijo con la lista; con sin conexión o error y con fuente grande va dentro del scroll para no quitar lugar). Oculto: nada.
+
+**Decisión de diseño:** en "Cambiar ejercicio" el chip de grupo viene **preseleccionado con el grupo del ejercicio original** (equipo ocupado: lo normal es buscar otro del mismo músculo); "Todos" lo amplía con 1 toque. En "Agregar un ejercicio" viene en "Todos".
+
+```
+┌──────────────────────────────────────────┐
+│ ←   Cambiar ejercicio                     │  GlassTopBar, degradé Training (sin barra inferior)
+├──────────────────────────────────────────┤
+│ Vas a cambiar: Press de banca plano       │  bodyMedium (solo al cambiar); nombre en titleSmall
+│ con barra                                  │
+│ Tu rutina no cambia. Esto vale solo para   │  bodySmall, textSecondary (siempre)
+│ este entrenamiento.                        │
+│ [ 🔍  Buscar ejercicio              ✕ ]  │  GlassTextField búsqueda
+│ (Todos) (●Pecho) (Espalda) (Hombros)      │  GlassSelectionChip, FlowRow, selección única
+│ (Bíceps) (Tríceps) (Piernas) (Glúteos)    │
+│ (Core)                                    │
+├──────────────────────────────────────────┤
+│ ┌──────────────────────────────────────┐ │
+│ │ Aperturas con mancuernas              │ │  GlassCard Normal, clickeable
+│ │ Pecho                              ›  │ │
+│ └──────────────────────────────────────┘ │
+│ ┌──────────────────────────────────────┐ │
+│ │ Press de banca plano con barra        │ │  el original: no clickeable
+│ │ Pecho   [Ya está en tu entrenamiento] │ │  GlassStatusChip Neutral
+│ └──────────────────────────────────────┘ │
+│        ⋮                                  │  lista completa filtrada, alfabética, sin paginar
+└──────────────────────────────────────────┘
+```
+
+**Componentes.** Todo reutilizado del selector del coach (`rutinas.md` 4.5): `GlassScreen`, `GlassTopBar`, `GlassTextField` de búsqueda, `GlassSelectionChip`, `GlassCard`, `GlassStatusChip`, `GlassPrimaryButton`, `GlassErrorBanner`, `GlassTextButton`. **Nuevos: ninguno.** Se reutiliza también la lógica: búsqueda sin mayúsculas ni acentos contra Room (D-46), debounce de 300 ms, filtro y texto combinados, anuncio de resultados. Diferencias con el del coach, todas de contenido: título, la fila de contexto, el chip preseleccionado, el texto del chip "Ya está en tu entrenamiento" y los estados sin conexión (abajo). Como el flujo del alumno es otro destino con otros textos, tiene sus propios strings `entrenamiento_selector_*` (no se reusan los `rutinas_selector_*`, que dicen "día").
+
+**Qué es "ya está en tu entrenamiento".** Todo ejercicio del catálogo que ya figura en la sesión: planificado, reemplazo o extra (por id de catálogo); un extra sin series no existe, así que no cuenta en ningún modo. No es clickeable y lo dice por texto. Incluye al ejercicio que se está cambiando. Evita dos tarjetas del mismo ejercicio, que confundirían "Última vez" y el progreso.
+
+**Estados.**
+
+| Estado | Qué se ve |
+|---|---|
+| **Cargando** | Solo si la copia local está vacía y se está sincronizando: spinner centrado con "Buscando ejercicios…" (`liveRegion` Polite), tope de 10 s. Con copia local, no hay spinner: la lista se pinta al instante. |
+| **Contenido** | Como el layout. Lista alfabética completa del filtro vigente. |
+| **Sin resultados** | Título "No encontramos ejercicios", cuerpo "Probá con otra palabra o con otro grupo muscular." y `GlassTextButton` "Limpiar filtros". |
+| **Catálogo vacío, sin conexión** (nunca bajó el catálogo; el caso crítico) | Bloque centrado verticalmente, igual que Hoy sin rutina (3.6): título **"Todavía no bajamos los ejercicios"**, cuerpo **"Conectate una vez para verlos. Después los vas a poder usar sin conexión."** y `GlassPrimaryButton` **"Reintentar"** a ancho completo. Sin buscador ni chips (no hay nada que filtrar). "Reintentar" es una acción de red: pasa a `loading = true`; sin red responde al instante con el `Snackbar` "Sin conexión. No pudimos revisar los ejercicios." (no espera un timeout). El alumno sigue pudiendo salir con atrás y entrenar lo planificado: **nada del resto de la sesión depende del catálogo**. |
+| **Error al bajar el catálogo** (5xx, timeout), sin copia local | Título "No pudimos bajar los ejercicios", cuerpo "Probá de nuevo en un rato." y `GlassPrimaryButton` "Reintentar". |
+| **Catálogo vacío en el servidor** (raro) | Título "El catálogo está vacío", cuerpo "Todavía no hay ejercicios para elegir." |
+| **Con copia local y sin conexión, o falló el refresco** | Contenido normal, **sin banner**: sin señal es lo esperado en el gimnasio (a diferencia del coach, 4.6 de `rutinas.md`). |
+| **Pendiente de sincronizar** | No aplica (lectura). |
+
+El catálogo se conserva al cerrar sesión (es público; lo dice la decisión de limpieza de logout en `decisiones.md`, línea del logout, y D-46) y se descarga junto con la rutina al iniciar sesión (13.13), para que el estado "sin conexión" casi no se vea.
+
+**Interacciones.**
+- Elegir un ejercicio: 1 toque. Al cambiar: se escribe el reemplazo en Room y se vuelve a Sesión con **háptica de confirmación**. Al agregar: abre Registrar serie. Sin diálogo de confirmación (es reversible: se vuelve a cambiar con 0 series, o se deshace la serie).
+- Chip de grupo: 1 toque, uno a la vez, "Todos" lo deselecciona. Buscar: `ImeAction.Done`, borrar de 48 dp, máximo 100 caracteres.
+- Al cambiar filtro o texto, anuncio Polite con la cantidad ("{n} ejercicios").
+- Filtro y texto se recuerdan mientras dure la visita a la sesión (en memoria): "Agregar un ejercicio" vuelve a abrirse como se dejó. Cada apertura de "Cambiar ejercicio" parte de nuevo desde el grupo del original.
+- Sin gestos ocultos. Sonido: ninguno.
+
+**Accesibilidad.**
+- Orden de TalkBack: título (heading) → volver → "Vas a cambiar: …" → "Tu rutina no cambia…" → búsqueda → grupo de chips ("Pecho, seleccionado, 2 de 9") → ejercicios. El foco inicial va al título.
+- Tarjeta: "Aperturas con mancuernas, Pecho" (el rol "botón" lo agrega TalkBack, no el texto). La no disponible: "Press de banca plano con barra, Pecho, ya está en tu entrenamiento" y el estado "no disponible" lo dice TalkBack por estar deshabilitada.
+- Estado sin conexión: título y cuerpo se leen juntos; "Reintentar" conserva su nombre y agrega "cargando" mientras espera.
+- **Fuente al 200 % a 320 dp:** las dos líneas de contexto, el buscador y los chips **scrollean con la lista** (con `fontScale >= 1,5`, como en el coach); nombres de ejercicio sin `maxLines`; chips en `FlowRow`; "Ya está en tu entrenamiento" baja de línea (`FlowRow` nombre/grupo y chip).
+- Contraste: `textPrimary`/`textSecondary` sobre `Training` (~5,5:1, a mano) y sobre `GlassCard Normal` (7,2:1); el `ContrastTest` manda. Nada depende solo del color: lo no disponible lo dice el chip de texto.
+
+### 13.3 Ajustes a Sesión (5)
+
+**Fila de acciones al pie de la tarjeta (el lugar reservado en 5.3).** Un `GlassTextButton` `Accent` **"Cambiar ejercicio"** de 48 dp de alto mínimo, alineado a la izquierda, solo si el ejercicio planificado (o su reemplazo) tiene **0 series registradas**. Con la primera serie guardada la fila desaparece; si se deshace esa serie (5.7) y vuelve a 0, reaparece. Las tarjetas con series o `Completed` no llevan fila. Una tarjeta sin acciones no deja hueco.
+
+**Al final de la lista (el otro lugar reservado):** después de las tarjetas (planificadas y extras) y antes de "Finalizar entrenamiento", un `GlassTextButton` `Accent` con `ic_plus` y **"Agregar un ejercicio"**, a ancho completo y 48 dp de alto mínimo. Queda lejos del pulgar a propósito, como "Finalizar entrenamiento": es una acción poco frecuente. Siempre visible, también cuando el pie dice "Finalizar entrenamiento".
+
+**Ejercicio reemplazado** (misma posición `{i}` que el planificado):
+
+```
+┌─ Pending ────────────────────────────────┐
+│ 1. Fondos en banco                        │  titleSmall: el ejercicio NUEVO
+│ [Pendiente]           0 de 4 series       │  chip y progreso heredados
+│ 8-12 repeticiones · descanso 1 min 30 s   │  heredados del planificado
+│ Reemplaza a Press de banca plano con barra│  bodySmall, textSecondary
+│ solo en este entrenamiento.               │
+│ Última vez: 40 kg × 10                    │  del ejercicio NUEVO (o "Todavía no lo hiciste")
+│ [Cambiar ejercicio]                       │  GlassTextButton Accent (0 series)
+└──────────────────────────────────────────┘
+```
+- **No** muestra "Carga sugerida" ni "Nota" (13.0). El estado de la tarjeta (`Active`/`Pending`/`Completed`), el chip y el progreso se calculan como en un planificado, con las series objetivo heredadas. El reemplazo puede ser el "ejercicio actual" de 5.3.
+- Cuando tiene series, la línea "Reemplaza a…" **se queda** (el alumno sigue viendo que no es el de su rutina) y desaparece la fila de acciones.
+- Si se vuelve al original (13.1), la tarjeta es la de siempre.
+
+**Ejercicio extra** (después del último planificado, numerado `{i}` siguiente; en el orden en que se hizo la primera serie de cada uno):
+
+```
+┌─ Normal ─────────────────────────────────┐
+│ 6. Face pull                              │  titleSmall
+│ [Extra]                       3 series    │  GlassStatusChip Neutral + conteo
+│ Descanso 1 min 30 s                       │  bodyMedium
+│ Extra de este entrenamiento. No cambia    │  bodySmall, textSecondary
+│ tu rutina.                                │
+│ Última vez: 15 kg × 12                    │
+│ Serie 1 · 15 kg × 12                      │
+│ Serie 2 · 15 kg × 12                      │
+│ Serie 3 · 15 kg × 10                      │
+│ [Registrar otra serie]                    │  GlassTextButton Accent
+└──────────────────────────────────────────┘
+```
+- `GlassCard` `Normal`: ni `Active` ni `Pending` ni `Completed`, porque esos estados dependen de un objetivo que el extra no tiene. Se distingue por el chip de texto "Extra". Sin progreso "x de y": solo "{n} series" / "1 serie".
+- Tocar la tarjeta o "Registrar otra serie" (1 toque) abre Registrar serie "Serie {k} (extra)" del extra. No tiene "Cambiar ejercicio" (siempre tiene series).
+- Un extra **nunca es el "ejercicio actual"** ni el destino del botón del pie: el pie sigue apuntando al primer planificado incompleto o, si no queda ninguno, pasa a "Finalizar entrenamiento". Para sumar otra serie del extra está su botón.
+
+**Reglas que no cambian:** el diálogo de finalizar sigue contando "Te faltan {n} series de las que planificó tu coach" solo con series objetivo (un reemplazo sin series cuenta las heredadas; un extra no cuenta). Un planificado sin series no lleva marca de "salteado" (D-37).
+
+### 13.4 Ajustes a Registrar serie (6)
+
+**Reemplazo** (cabecera):
+```
+✕   Fondos en banco
+Serie 1 de 4
+Objetivo: 8-12 repeticiones
+Reemplaza a Press de banca plano con barra
+Última vez: 40 kg × 10
+```
+**Extra** (cabecera):
+```
+✕   Face pull
+Serie 1 (extra)
+Ejercicio extra. No cambia tu rutina.
+Última vez: 15 kg × 12
+```
+- Sin "Objetivo" en el extra. Sin "Nota" ni carga sugerida en ninguno de los dos. RIR: el reemplazo lo muestra si el planificado lo pedía; el extra no.
+- **Precarga (13.7).** En un extra sin historial el peso y las repeticiones arrancan **vacíos**: el peso toma el foco con el teclado numérico (6.3) y `ImeAction.Next` pasa a las repeticiones; "Guardar serie" queda deshabilitado hasta cargar ambos. Ayudas: la del peso es la de 6.6; la de repeticiones, "Cargá las repeticiones para guardar." (aparece cuando el peso ya está cargado y las repeticiones no). Desde vacío, el "+" de repeticiones carga 1.
+- El resto (steppers, validaciones, "Guardar serie", háptica, sin spinner) no cambia. Con la serie guardada de un extra se aplica 13.5.
+- Atrás en la **primera** serie de un extra vuelve al selector; en las siguientes, a Sesión o Cronómetro.
+
+### 13.5 Ajustes al Cronómetro (7)
+
+**Cuándo hay cronómetro.** La regla de 7.6 se precisa: no hay cronómetro con descanso de 0 s o cuando la serie guardada **cumple el último objetivo pendiente del día**. Toda serie de un **extra** abre el Cronómetro con su descanso de 90 s, aunque no quede nada pendiente (no hay forma de saber si va a hacer otra). `android-ui` verifica que las series por encima del objetivo de un planificado se comporten igual que estas; si hoy no abren cronómetro, se alinean.
+
+**Descanso.** Un reemplazo descansa lo del planificado (hereda); un extra, 90 s ("Descanso total: 1 min 30 s"). "+30 s" y el tope de 10:00 no cambian.
+
+**"Siguiente" (D-94 extendida).** Regla única: si el ejercicio de la serie que abrió el descanso sigue **incompleto** (solo los planificados o reemplazos tienen objetivo), "Siguiente" es su próxima serie; si no, el primer ejercicio planificado con series sin hacer; si no queda ninguno, no hay "siguiente" y se ofrece sumar otra serie o finalizar. Casos:
+
+| Serie guardada | Hay planificados incompletos | Cronómetro dice |
+|---|---|---|
+| Reemplazo, le faltan series | — | "Siguiente: Serie 2 de 4" + nombre del **reemplazo** |
+| Extra | sí | "Siguiente: {primer incompleto}" y "Serie {k} de {n}" (el reemplazo se nombra por su nombre nuevo, sin "Reemplaza a…") |
+| Extra | no | "Siguiente: Serie {k} (extra)" + nombre del extra, y debajo "Si no querés sumar más, omití el descanso y finalizá." |
+
+**Pie y estado terminado en el último caso (extra, nada pendiente):**
+- El botón del pie dice **"Registrar serie {k} (extra)"** y abre Registrar serie del extra; "Omitir descanso" vuelve a Sesión, donde el pie ya dice "Finalizar entrenamiento".
+- En "Terminado" el texto es **"Listo, sumá otra serie o finalizá."** (en lugar de "Listo, seguí con la serie {k}"), y es el mismo que usa la tarjeta de descanso de Sesión (5.4). TalkBack: "Descanso terminado, podés sumar otra serie o finalizar."
+
+Lo demás (estados, "Deshacer", permisos, fuente grande, TalkBack) no cambia. La cabecera "Serie {k} registrada · {ejercicio} · {peso} kg × {reps}" usa el nombre del ejercicio realmente hecho.
+
+### 13.6 Ajustes a Resumen (8), Hoy (3) y el diálogo de finalizar (5.8)
+
+**Resumen.** Volumen, series y duración suman **todas** las series registradas, también las de reemplazos y extras (no hay distinción en los números). Si hubo al menos un reemplazo **con series** o un extra, aparece una línea `bodySmall` en `textSecondary` entre la tarjeta y la línea de sincronización, que además deja claro que la rutina no cambió:
+- Solo cambios: "Hiciste {n} ejercicio(s) cambiado(s). Tu rutina sigue igual."
+- Solo extras: "Hiciste {n} ejercicio(s) extra. Tu rutina sigue igual."
+- Ambos: "Hiciste {a} y {b}. Tu rutina sigue igual." (por ejemplo "Hiciste 1 ejercicio cambiado y 2 ejercicios extra. Tu rutina sigue igual.")
+- Un reemplazo sin series no cuenta: no quedó registrado nada.
+Sin ninguno de los dos, la línea no existe. No hay detalle por ejercicio (sigue viviendo en Progreso, 8.3). TalkBack la lee como texto, entre "Duración" y la sincronización.
+
+**Hoy, tarjeta de sesión en curso (3.4).** "Hiciste {a} de {b} series" puede quedar con `a` mayor que `b` (extras o series extra). Cuando `a > b` el texto pasa a **"Hiciste {a} series"** (sin "de {b}"), para no mostrar "Hiciste 14 de 12 series". La copia del día de la sesión (`b`) no incluye extras.
+
+**Diálogo "¿Finalizar el entrenamiento?"** No cambia (5.8): el recuento de faltantes es sobre objetivos.
+
+### 13.7 "Última vez" y precarga del ejercicio nuevo
+
+"Última vez" es **por ejercicio del catálogo** (no por posición ni por planificado): la primera serie de la última sesión finalizada en la que el alumno hizo **ese** ejercicio, haya sido planificado, reemplazo o extra. Así un reemplazo o un extra muestra su propio historial y nunca el del original. Sin historial: "Todavía no lo hiciste".
+
+Precarga de Registrar serie (el orden de 6.3, con estas diferencias):
+
+| | Reemplazo | Extra |
+|---|---|---|
+| **Peso** | serie anterior del ejercicio **nuevo** en esta sesión → misma serie de la última vez del nuevo → vacío (no hereda la carga sugerida) | igual, y sin sugerida |
+| **Repeticiones** | serie anterior en esta sesión → misma serie de la última vez del nuevo → **mínimo del rango heredado** | serie anterior en esta sesión → misma serie de la última vez → **vacío** (no hay rango) |
+| **RIR** | el de la serie anterior de esta sesión; si no, sin elegir | no se pide |
+
+El peso nunca arranca en 0 (6.3). El historial del ejercicio original **no** se usa para precargar el reemplazo: es otro movimiento y otra carga.
+
+### 13.8 Cómo se le explica al alumno que su rutina no cambia
+En cuatro lugares y con las mismas palabras, para que no haya dudas ni hace falta un diálogo:
+1. **En el selector**, siempre visible y sin cerrarse: "Tu rutina no cambia. Esto vale solo para este entrenamiento."
+2. **En la tarjeta de Sesión**: reemplazo, "Reemplaza a {original} solo en este entrenamiento."; extra, "Extra de este entrenamiento. No cambia tu rutina."
+3. **En Registrar serie** (extra: "Ejercicio extra. No cambia tu rutina."; reemplazo: "Reemplaza a {original}").
+4. **En Resumen**: "… Tu rutina sigue igual."
+La próxima sesión del día vuelve a partir de la rutina del coach (D-37): Hoy y Entrenar no muestran ningún rastro del cambio. No se agrega ningún diálogo de aviso previo: el cambio es reversible y un diálogo en medio del descanso es peor que una línea de texto.
+
+### 13.9 Matriz de estados de la parte
+
+| Situación | Sesión | Selector | Registrar / Cronómetro |
+|---|---|---|---|
+| Con rutina y catálogo en Room, sin red | Todo funciona; "Sin conexión. Todo se guarda en tu celular." como siempre | Contenido normal, sin banner | Normal |
+| Catálogo nunca bajado, sin red | "Cambiar ejercicio" y "Agregar un ejercicio" se ven y abren el selector con su estado sin conexión; el resto de la sesión no se afecta | "Todavía no bajamos los ejercicios" + "Reintentar" | — |
+| Reemplazo con 0 series | Sin marca de sincronización (no se envía nada) | — | — |
+| Primera serie de un reemplazo o un extra | Marca "Sin enviar" por serie como siempre (0.5) | — | Normal |
+| Serie extra rechazada por el servidor (4xx) | Marca por serie y banner de Hoy (0.6), sin acciones | — | — |
+| Se deshace la única serie de un extra | La tarjeta desaparece | — | — |
+| Se deshace la única serie de un reemplazo | Vuelve a 0 series: reaparece "Cambiar ejercicio"; el reemplazo se conserva | — | — |
+| 200 series en la sesión (D-44) | Se aplica la falla ya definida al guardar | — | — |
+
+### 13.10 Accesibilidad de Sesión (agregados a 5.9)
+- **Orden:** … cada ejercicio (la tarjeta y, justo después, su "Cambiar ejercicio" si existe) → tarjetas extra (cada una con su "Registrar otra serie") → "Agregar un ejercicio" → "Finalizar entrenamiento" → botón del pie. La tarjeta mantiene sus hijos fusionados y deja los botones como foco propio.
+- Tarjeta de reemplazo: "Fondos en banco, ejercicio 1, pendiente. Reemplaza a Press de banca plano con barra solo en este entrenamiento. 0 de 4 series. 8 a 12 repeticiones, descanso 1 minuto 30 segundos. Última vez: 40 kilos por 10. Botón."
+- Tarjeta extra: "Face pull, ejercicio 6, extra. 3 series. Descanso 1 minuto 30 segundos. Extra de este entrenamiento, no cambia tu rutina. Última vez: 15 kilos por 12. Serie 1, 15 kilos por 12. … Botón."
+- Botones: `contentDescription` "Cambiar ejercicio: Press de banca plano con barra", "Registrar otra serie de Face pull", "Agregar un ejercicio". Los dos primeros deben nombrar el ejercicio porque hay varios iguales en la lista.
+- Al volver del selector (reemplazo) el foco va a la tarjeta cambiada y se anuncia Polite **"Cambiaste Press de banca plano con barra por Fondos en banco."**; con un extra, el foco queda en su tarjeta al volver de Registrar serie (regla de 5.9).
+- **Fuente al 200 % a 320 dp:** las líneas "Reemplaza a…" y "Extra de este…" pasan a varias líneas, sin `maxLines`; el chip "Extra" y el conteo se apilan (`FlowRow`); los botones de acción tienen alto mínimo de 48 dp y crecen con el texto; "Agregar un ejercicio" no se corta.
+- Contraste y color: `GlassCard Normal` 7,2:1; "Extra" y "Reemplaza a" son texto, no color.
+
+### 13.11 Toques (convención de 0.2)
+- **Agregar un extra y guardar su primera serie:** "Agregar un ejercicio" (1) → elegir (2) → "Guardar serie" (3) = **3 toques**, más tipear peso y repeticiones si no hay historial (tipear no suma, 0.2). Con historial del ejercicio, la serie queda precargada.
+- **Siguientes series de un extra:** "Registrar otra serie" (1) + "Guardar serie" (1) = **2**; con un cambio, 3. Desde el Cronómetro, "Registrar serie {k} (extra)" + "Guardar serie" = 2.
+- **Reemplazar:** "Cambiar ejercicio" (1) → elegir (2) = **2 toques**, y vuelve a Sesión. Entrenar la primera serie del reemplazo es la tarea normal: "Registrar serie 1" + "Guardar serie" = 2 (3 con un cambio). **Cambiar y registrar la primera serie son 4 toques en total**, repartidos en dos tareas; "registrar una serie" sigue en ≤ 3.
+- Volver al original: 2 toques. "Deshacer" no suma (5.7).
+- Nada de esto agrega toques al recorrido "ícono → primera serie" (3) ni a "registrar una serie".
+
+### 13.12 Textos (rioplatense, voseo) y strings a agregar
+Convención de `strings.xml`: prefijo `entrenamiento_`, como el resto de la parte.
+
+**Sesión**
+| Clave | Texto |
+|---|---|
+| `entrenamiento_sesion_cambiar` | Cambiar ejercicio |
+| `entrenamiento_sesion_cambiar_cd` | Cambiar ejercicio: %1$s |
+| `entrenamiento_sesion_agregar` | Agregar un ejercicio |
+| `entrenamiento_sesion_reemplaza_a` | Reemplaza a %1$s solo en este entrenamiento. |
+| `entrenamiento_sesion_extra_aviso` | Extra de este entrenamiento. No cambia tu rutina. |
+| `entrenamiento_chip_extra` | Extra |
+| `entrenamiento_sesion_extra_series` (plurals) | one: 1 serie · other: %d series |
+| `entrenamiento_sesion_extra_descanso` | Descanso %1$s |
+| `entrenamiento_sesion_otra_serie` | Registrar otra serie |
+| `entrenamiento_sesion_otra_serie_cd` | Registrar otra serie de %1$s |
+| `entrenamiento_sesion_cambiado_anuncio` | Cambiaste %1$s por %2$s. |
+| `entrenamiento_sesion_cambiar_error` | No pudimos cambiar el ejercicio. Probá de nuevo. (ver 13.15, punto 4) |
+
+Las descripciones de TalkBack de las tarjetas (13.10) se arman en código con estos mismos textos más los de 5.8; no llevan strings propios salvo los `_cd` de arriba.
+
+**Selector**
+| Clave | Texto |
+|---|---|
+| `entrenamiento_selector_titulo_cambiar` | Cambiar ejercicio |
+| `entrenamiento_selector_titulo_agregar` | Agregar un ejercicio |
+| `entrenamiento_selector_cambiando` | Vas a cambiar: %1$s |
+| `entrenamiento_selector_aviso_rutina` | Tu rutina no cambia. Esto vale solo para este entrenamiento. |
+| `entrenamiento_selector_buscar` | Buscar ejercicio |
+| `entrenamiento_selector_borrar_cd` | Borrar búsqueda |
+| `entrenamiento_selector_todos` | Todos |
+| `entrenamiento_selector_ya_esta` | Ya está en tu entrenamiento |
+| `entrenamiento_selector_ya_esta_cd` | %1$s, %2$s, ya está en tu entrenamiento |
+| `entrenamiento_selector_item_cd` | %1$s, %2$s |
+| `entrenamiento_selector_cargando` | Buscando ejercicios… |
+| `entrenamiento_selector_resultados` (plurals) | one: 1 ejercicio · other: %d ejercicios |
+| `entrenamiento_selector_sin_resultados_titulo` | No encontramos ejercicios |
+| `entrenamiento_selector_sin_resultados_cuerpo` | Probá con otra palabra o con otro grupo muscular. |
+| `entrenamiento_selector_limpiar` | Limpiar filtros |
+| `entrenamiento_selector_sin_conexion_titulo` | Todavía no bajamos los ejercicios |
+| `entrenamiento_selector_sin_conexion_cuerpo` | Conectate una vez para verlos. Después los vas a poder usar sin conexión. |
+| `entrenamiento_selector_error_titulo` | No pudimos bajar los ejercicios |
+| `entrenamiento_selector_error_cuerpo` | Probá de nuevo en un rato. |
+| `entrenamiento_selector_vacio_titulo` | El catálogo está vacío |
+| `entrenamiento_selector_vacio_cuerpo` | Todavía no hay ejercicios para elegir. |
+| `entrenamiento_selector_reintentar` | Reintentar |
+| `entrenamiento_selector_snackbar_sin_conexion` | Sin conexión. No pudimos revisar los ejercicios. |
+
+Los nombres de los grupos musculares ("Pecho", "Espalda"…) vienen del catálogo en Room, no de `strings.xml`.
+
+**Registrar serie**
+| Clave | Texto |
+|---|---|
+| `entrenamiento_registrar_reemplaza_a` | Reemplaza a %1$s |
+| `entrenamiento_registrar_extra_aviso` | Ejercicio extra. No cambia tu rutina. |
+| `entrenamiento_registrar_ayuda_repeticiones` | Cargá las repeticiones para guardar. |
+
+**Cronómetro y tarjeta de descanso**
+| Clave | Texto |
+|---|---|
+| `entrenamiento_cronometro_siguiente_extra` | Siguiente: Serie %1$d (extra) |
+| `entrenamiento_cronometro_sin_siguiente_ayuda` | Si no querés sumar más, omití el descanso y finalizá. |
+| `entrenamiento_cronometro_registrar_extra` | Registrar serie %1$d (extra) |
+| `entrenamiento_cronometro_listo_extra` | Listo, sumá otra serie o finalizá. |
+| `entrenamiento_cronometro_listo_extra_cd` | Descanso terminado, podés sumar otra serie o finalizar. |
+| `entrenamiento_sesion_descanso_terminado_extra_cd` | Descanso terminado, podés sumar otra serie o finalizar. Volver al cronómetro |
+
+**Resumen y Hoy**
+| Clave | Texto |
+|---|---|
+| `entrenamiento_resumen_cambiados` (plurals) | one: 1 ejercicio cambiado · other: %d ejercicios cambiados |
+| `entrenamiento_resumen_extras` (plurals) | one: 1 ejercicio extra · other: %d ejercicios extra |
+| `entrenamiento_resumen_variaciones_una` | Hiciste %1$s. Tu rutina sigue igual. |
+| `entrenamiento_resumen_variaciones_ambas` | Hiciste %1$s y %2$s. Tu rutina sigue igual. |
+| `entrenamiento_hoy_hiciste_mas` (plurals) | one: Hiciste 1 serie · other: Hiciste %d series |
+
+El único error nuevo es `entrenamiento_sesion_cambiar_error` (escribir el reemplazo en Room, raro), que se muestra como `Snackbar` sin acción.
+
+### 13.13 Lo que esto le exige a datos y dominio
+Para `android-data-sync` y `android-ui` (la spec no escribe código):
+1. **El reemplazo vive en la sesión, no en la copia del día.** `copiaDia` es la foto inmutable del día al empezar (10.2); el reemplazo se guarda aparte (por ejemplo, el ejercicio de catálogo elegido por cada `ejercicioRutinaId`) y se aplica al armar la vista. Nada de esto va a la outbox ni al backend: no hay operación "reemplazar".
+2. **Qué se envía.** Cada serie ya lleva `ejercicioId` (el realmente hecho) y `ejercicioRutinaId` (D-37 y D-44): un reemplazo lleva el id del nuevo y el `ejercicioRutinaId` del planificado; un extra lleva `ejercicioRutinaId = null`. Sin cambios de contrato.
+3. **Reglas de dominio puras** (testeables): `puedeReemplazar(ejercicio)` = 0 series; los ejercicios "en el entrenamiento" por id de catálogo; `siguienteTras` extendida (13.5); "cumple el último objetivo pendiente" para decidir si hay cronómetro; conteo de reemplazos **con series** y extras para Resumen.
+4. **Catálogo del alumno en Room.** Hoy el catálogo lo sincroniza el flujo del coach. Para el alumno, `EjercicioRepository.sincronizar()` se llama junto con la descarga de la rutina al iniciar sesión (10.1), sin bloquear Hoy: si falla, no cambia nada visible hasta que el alumno abra el selector.
+5. **Último valor por ejercicio.** `ultimaVezPorEjercicio` ya es por ejercicio del catálogo y alcanza para el nuevo.
+6. **Descanso del extra:** 90 s como constante de dominio, no del servidor.
+
+### 13.14 Criterios de aceptación de UX de la parte 10d
+1. "Cambiar ejercicio" aparece solo en ejercicios planificados (o reemplazos) con 0 series; con una serie hecha desaparece, y si se la deshace vuelve a aparecer.
+2. "Agregar un ejercicio" está siempre al final de la lista, antes de "Finalizar entrenamiento".
+3. Agregar un extra y guardar su primera serie lleva 3 toques; las siguientes series del extra, 2; reemplazar, 2.
+4. El selector se abre y filtra sin red con el catálogo en Room; sin catálogo y sin red muestra "Todavía no bajamos los ejercicios" con "Reintentar" (con tope de 10 s, sin spinner infinito); nunca bloquea registrar lo planificado.
+5. En "Cambiar ejercicio" el grupo del original viene seleccionado y "Todos" lo amplía; un ejercicio que ya está en el entrenamiento lo dice por texto y no se puede elegir.
+6. El reemplazo muestra series, descanso y rango heredados, el nombre nuevo y "Reemplaza a {original} solo en este entrenamiento."; no muestra nota ni carga sugerida.
+7. "Última vez" y la precarga salen del ejercicio nuevo, nunca del original; en un extra sin historial peso y repeticiones arrancan vacíos y "Guardar serie" se habilita al cargar ambos.
+8. El extra no muestra progreso "x de y" ni estado `Active`/`Pending`/`Completed`; lleva el chip de texto "Extra" y el conteo de series.
+9. Tras una serie de un extra, el Cronómetro corre 90 s; sin planificados pendientes dice "Listo, sumá otra serie o finalizá." y el pie "Registrar serie {k} (extra)".
+10. Elegir un ejercicio al cambiar vuelve a Sesión con foco en la tarjeta y anuncio de TalkBack; elegirlo al agregar abre Registrar serie y, si se sale sin guardar, no queda ningún extra.
+11. La rutina no cambia: se lee en el selector, la tarjeta, Registrar serie y Resumen; al día siguiente Hoy y Entrenar muestran la rutina del coach.
+12. Resumen suma los números de todas las series y muestra la línea de reemplazos/extras solo si los hubo; Hoy no muestra "{a} de {b}" con `a > b`.
+13. Todo botón nuevo mide >= 48 dp; con fuente al 200 % a 320 dp nada se corta ni se superpone y los textos nuevos pasan a varias líneas.
+14. Ningún texto nuevo usa "dieta", "tratamiento" ni "prescripción", y todos están en `strings.xml`.
+
+### 13.15 Pendientes y decisiones a registrar
+**Propuestas de esta spec (a confirmar o registrar en `docs/decisiones.md`, que esta spec no toca):**
+1. El reemplazo no hereda nota ni carga sugerida, pero sí `pideRir`; el extra no pide RIR.
+2. Un extra existe solo con su primera serie; un reemplazo con 0 series se guarda en la sesión y no se envía.
+3. En "Cambiar ejercicio" el chip de grupo viene preseleccionado con el del original.
+4. Fallo al escribir el reemplazo en Room (raro): `Snackbar` "No pudimos cambiar el ejercicio. Probá de nuevo." sin acción; el selector se queda abierto.
+5. Regla de cronómetro precisada (13.5): las series de un extra siempre lo abren.
+6. "Cambiar y registrar la primera serie" suma 4 toques en dos tareas. Si el usuario lo considera un solo recorrido, la alternativa es que elegir al cambiar abra directo Registrar serie (3 toques); se descartó para poder reemplazar un ejercicio futuro sin empezarlo.
+7. Selector sin banner de sin conexión (difiere del coach, a propósito).
+
+**Inconsistencia a corregir fuera de esta spec:** 0.7 y 10.6 dicen que el logout borra el catálogo; la limpieza de logout implementada lo conserva (es público). Manda lo implementado.
+
+**Fuera de alcance:** que el coach vea en su seguimiento qué ejercicios cambió o sumó el alumno (parte de Progreso/seguimiento); el backend ya guarda los datos para hacerlo (D-37).

@@ -476,6 +476,89 @@ class MigracionesTest {
     }
 
     @Test
+    fun de6a7CreaLosEjerciciosDeSesionVaciosYConservaLaSesionLasSeriesYLaCola() = runTest {
+        helper.createDatabase(nombreBase, 6).use { db ->
+            db.insert(
+                "entrenamiento",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("id", "e-1")
+                    put("alumnoId", "a")
+                    put("diaRutinaId", "d")
+                    put("versionRutina", 1)
+                    put("diaOrden", 0)
+                    put("diaNombre", "Pecho")
+                    put("copiaDia", """{"ejercicios":[]}""")
+                    put("estado", "EN_CURSO")
+                    put("iniciadoEn", 1_000L)
+                    putNull("finalizadoEn")
+                },
+            )
+            db.insert(
+                "serie",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("id", "s-1")
+                    put("entrenamientoId", "e-1")
+                    put("alumnoId", "a")
+                    put("ejercicioId", "e-press")
+                    put("ejercicioRutinaId", "er-press")
+                    put("orden", 1)
+                    put("pesoCentesimasKg", 6_000)
+                    put("repeticiones", 10)
+                    putNull("rir")
+                    put("realizadaEn", 2_000L)
+                },
+            )
+            insertarEnLaColaV4(db, "o-1", payload = "v1:cifrado-1", intentos = 0, ultimoError = null, estado = "PENDIENTE")
+        }
+
+        helper.runMigrationsAndValidate(nombreBase, 7, true, Migraciones.DE_6_A_7).use { db ->
+            db.query("SELECT id FROM entrenamiento").use { cursor ->
+                assertEquals(1, cursor.count)
+            }
+            db.query("SELECT id, ejercicioRutinaId FROM serie").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("s-1", cursor.getString(0))
+                assertEquals("er-press", cursor.getString(1))
+            }
+            db.query("SELECT id, payload FROM outbox").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("o-1", cursor.getString(0))
+                assertEquals("v1:cifrado-1", cursor.getString(1))
+            }
+            db.query("SELECT COUNT(*) FROM ejercicio_de_sesion").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(0, cursor.getInt(0))
+            }
+            db.execSQL("PRAGMA foreign_keys = ON")
+            fun ejercicio(id: String, entrenamientoId: String, ejercicioRutinaId: String?) = ContentValues().apply {
+                put("id", id)
+                put("entrenamientoId", entrenamientoId)
+                put("alumnoId", "a")
+                put("ejercicioId", "e-remo")
+                put("nombre", "Remo")
+                put("grupoMuscular", "Espalda")
+                if (ejercicioRutinaId == null) putNull("ejercicioRutinaId") else put("ejercicioRutinaId", ejercicioRutinaId)
+                put("orden", 1)
+                putNull("seriesObjetivo")
+                put("descansoSegundos", 90)
+            }
+            // Varios extras (sin planificado) entran; dos reemplazos del mismo planificado, no.
+            db.insert("ejercicio_de_sesion", SQLiteDatabase.CONFLICT_ABORT, ejercicio("x-1", "e-1", null))
+            db.insert("ejercicio_de_sesion", SQLiteDatabase.CONFLICT_ABORT, ejercicio("x-2", "e-1", null))
+            db.insert("ejercicio_de_sesion", SQLiteDatabase.CONFLICT_ABORT, ejercicio("r-1", "e-1", "er-press"))
+            assertThrows(SQLiteConstraintException::class.java) {
+                db.insert("ejercicio_de_sesion", SQLiteDatabase.CONFLICT_ABORT, ejercicio("r-2", "e-1", "er-press"))
+            }
+            // Referencia a la sesión: sin ella no entra.
+            assertThrows(SQLiteConstraintException::class.java) {
+                db.insert("ejercicio_de_sesion", SQLiteDatabase.CONFLICT_ABORT, ejercicio("x-3", "inexistente", null))
+            }
+        }
+    }
+
+    @Test
     fun laBaseAbreConTodasLasMigracionesRegistradas() = runTest {
         helper.createDatabase(nombreBase, 1).close()
 
@@ -494,6 +577,7 @@ class MigracionesTest {
             assertNull(db.entrenamientoDao().enCurso("inexistente"))
             assertEquals(emptyList<Any>(), db.entrenamientoDao().observarSeriesConEnvio("inexistente", "inexistente").first())
             assertNull(db.descansoDao().actual("inexistente"))
+            assertEquals(emptyList<Any>(), db.entrenamientoDao().ejerciciosDeSesion("inexistente", "inexistente"))
         } finally {
             db.close()
         }

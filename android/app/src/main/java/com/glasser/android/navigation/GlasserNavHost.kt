@@ -31,6 +31,7 @@ import com.glasser.android.feature.entrenamiento.ui.EntrenarScreen
 import com.glasser.android.feature.entrenamiento.ui.HoyScreen
 import com.glasser.android.feature.entrenamiento.ui.RegistrarSerieScreen
 import com.glasser.android.feature.entrenamiento.ui.ResumenScreen
+import com.glasser.android.feature.entrenamiento.ui.SelectorDeEjercicioScreen
 import com.glasser.android.feature.entrenamiento.ui.SesionScreen
 import com.glasser.android.feature.entrenamiento.ui.SesionViewModel
 import com.glasser.android.feature.rutinas.ui.ConstructorRutinaViewModel
@@ -256,6 +257,14 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                             AlumnoRegistrarSerie(entry.toRoute<AlumnoSesion>().entrenamientoId, ejercicioRutinaId),
                         )
                     },
+                    onCambiarEjercicio = { ejercicioRutinaId ->
+                        navController.navigate(
+                            AlumnoSelectorEjercicio(entry.toRoute<AlumnoSesion>().entrenamientoId, ejercicioRutinaId),
+                        )
+                    },
+                    onAgregarEjercicio = {
+                        navController.navigate(AlumnoSelectorEjercicio(entry.toRoute<AlumnoSesion>().entrenamientoId))
+                    },
                     onAbrirCronometro = {
                         navController.navigate(AlumnoCronometro(entry.toRoute<AlumnoSesion>().entrenamientoId)) {
                             launchSingleTop = true
@@ -289,6 +298,48 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                         } else {
                             sesionViewModel.onSerieGuardada(serieId)
                             navController.popBackStack()
+                        }
+                    },
+                    onVolverAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            // El selector de ejercicios vive sobre la sesión. Cambiar un ejercicio vuelve a ella; sumar uno abre
+            // Registrar serie de ese ejercicio sin crear nada hasta que se guarde su primera serie (parte 10d).
+            composable<AlumnoSelectorEjercicio> { entry ->
+                val ruta = entry.toRoute<AlumnoSelectorEjercicio>()
+                val sesionEntry = remember(entry) { navController.getBackStackEntry<AlumnoSesion>() }
+                val sesionViewModel: SesionViewModel = hiltViewModel(sesionEntry)
+                SelectorDeEjercicioScreen(
+                    ejercicioRutinaId = ruta.ejercicioRutinaId,
+                    onVolver = { navController.popBackStack() },
+                    onCambiado = { ejercicioRutinaId, nombreAnterior, nombreNuevo ->
+                        sesionViewModel.onEjercicioCambiado(ejercicioRutinaId, nombreAnterior, nombreNuevo)
+                        navController.popBackStack()
+                    },
+                    onElegidoParaAgregar = { ejercicioId ->
+                        navController.navigate(AlumnoRegistrarExtra(ruta.entrenamientoId, ejercicioId))
+                    },
+                    viewModel = hiltViewModel(sesionEntry),
+                )
+            }
+            composable<AlumnoRegistrarExtra> { entry ->
+                val sesionViewModel: SesionViewModel = hiltViewModel(
+                    remember(entry) { navController.getBackStackEntry<AlumnoSesion>() },
+                )
+                RegistrarSerieScreen(
+                    // Atrás en la primera serie del extra vuelve al selector, con su filtro como estaba.
+                    onCerrar = { navController.popBackStack() },
+                    // Al guardar se limpia la pila hasta la sesión: el selector ya cumplió su función.
+                    onGuardada = { serieId, conDescanso ->
+                        if (conDescanso) {
+                            navController.navigate(AlumnoCronometro(entry.toRoute<AlumnoRegistrarExtra>().entrenamientoId)) {
+                                popUpTo<AlumnoSesion> { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            sesionViewModel.onSerieGuardada(serieId)
+                            navController.popBackStack<AlumnoSesion>(inclusive = false)
                         }
                     },
                     onVolverAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },

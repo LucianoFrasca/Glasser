@@ -10,6 +10,7 @@ import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
 import com.glasser.android.feature.entrenamiento.domain.FaseDeDescanso
 import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
+import com.glasser.android.feature.entrenamiento.domain.deLaSerie
 import com.glasser.android.feature.entrenamiento.domain.estadoEn
 import com.glasser.android.feature.entrenamiento.domain.progresoDeSesion
 import com.glasser.android.navigation.ARGUMENTO_ENTRENAMIENTO_ID
@@ -158,11 +159,11 @@ class CronometroViewModel @Inject constructor(
         val descanso = lectura.descanso ?: return null
         val sesion = lectura.sesion ?: return null
         val serie = lectura.series.firstOrNull { it.id == descanso.serieId } ?: return null
-        val ejercicio = sesion.ejercicios.firstOrNull { it.id == serie.ejercicioRutinaId } ?: return null
-        val siguiente = progresoDeSesion(sesion.ejercicios, lectura.series).siguienteTras(serie.ejercicioRutinaId) ?: return null
-        val ejercicioSiguiente = sesion.ejercicios.firstOrNull { it.id == siguiente.ejercicioRutinaId } ?: return null
+        val ejercicio = sesion.ejercicios.deLaSerie(serie) ?: return null
+        val siguiente = progresoDeSesion(sesion.ejercicios, lectura.series).siguienteDelDescanso(ejercicio) ?: return null
+        val ejercicioSiguiente = sesion.ejercicios.firstOrNull { it.id == siguiente.ejercicioEnSesionId } ?: return null
         val estado = descanso.estadoEn(ahora)
-        val numeroDeLaSerie = lectura.series.count { it.ejercicioRutinaId == serie.ejercicioRutinaId && it.orden <= serie.orden }
+        val numeroDeLaSerie = lectura.series.count { ejercicio.incluye(it) && it.orden <= serie.orden }
         return CronometroUiState.Contenido(
             serie = SerieRegistradaEnDescanso(
                 numero = numeroDeLaSerie,
@@ -177,11 +178,11 @@ class CronometroViewModel @Inject constructor(
             totalSegundos = descanso.total.seconds.toInt(),
             puedeSumar30s = estado.puedeSumar30s && !lectura.acciones.saliendo,
             siguiente = SiguienteDelCronometro(
-                ejercicioRutinaId = siguiente.ejercicioRutinaId,
+                ejercicioRutinaId = siguiente.ejercicioEnSesionId,
                 ejercicioNombre = ejercicioSiguiente.nombre,
                 numero = siguiente.numero,
                 de = siguiente.de,
-                cambiaDeEjercicio = siguiente.ejercicioRutinaId != serie.ejercicioRutinaId,
+                cambiaDeEjercicio = siguiente.ejercicioEnSesionId != ejercicio.id,
             ),
             deshacer = if (lectura.acciones.deshacerDescartado || !dentroDeLaVentana(serie, ahora)) {
                 null
