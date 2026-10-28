@@ -1,6 +1,7 @@
 package com.glasser.android.feature.entrenamiento.domain
 
 import com.glasser.android.testutil.ejercicioDeSesionDePrueba
+import com.glasser.android.testutil.extraDePrueba
 import com.glasser.android.testutil.serieRegistradaDePrueba
 import com.glasser.android.testutil.ultimaVezDePrueba
 import org.junit.Assert.assertEquals
@@ -106,5 +107,21 @@ class ValoresInicialesTest {
 
         assertEquals(7_000, valoresIniciales(ejercicio, listOf(primera), ultimaVez).pesoCentesimasKg)
         assertEquals(5_000, valoresIniciales(ejercicio, emptyList(), ultimaVez).pesoCentesimasKg)
+    }
+
+    @Test
+    fun `un extra que nunca hizo arranca vacio, sin rango, carga sugerida ni RIR`() {
+        val valores = valoresIniciales(extraDePrueba("x", ejercicioId = "cat-remo"), emptyList(), ultimaVez = null)
+
+        assertEquals(ValoresIniciales(pesoCentesimasKg = null, repeticiones = null, rir = null), valores)
+    }
+
+    @Test
+    fun `un extra que ya hizo otra vez arranca con la ultima vez`() {
+        val ultimaVez = ultimaVezDePrueba("cat-remo", 4_000 to 12)
+
+        val valores = valoresIniciales(extraDePrueba("x", ejercicioId = "cat-remo"), emptyList(), ultimaVez)
+
+        assertEquals(ValoresIniciales(pesoCentesimasKg = 4_000, repeticiones = 12, rir = null), valores)
     }
 }

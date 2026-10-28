@@ -1,16 +1,19 @@
 package com.glasser.android.testutil
 
+import com.glasser.android.feature.entrenamiento.domain.DESCANSO_DE_UN_EXTRA
+import com.glasser.android.feature.entrenamiento.domain.EjercicioEnSesion
 import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
 import com.glasser.android.feature.entrenamiento.domain.ErrorDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
 import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
 import com.glasser.android.feature.entrenamiento.domain.NuevaSerie
+import com.glasser.android.feature.entrenamiento.domain.ObjetivoDeEjercicio
+import com.glasser.android.feature.entrenamiento.domain.OrigenDeEjercicio
 import com.glasser.android.feature.entrenamiento.domain.SerieAnterior
 import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.UltimaVez
 import com.glasser.android.feature.rutinas.domain.DiaDeRutina
-import com.glasser.android.feature.rutinas.domain.EjercicioDeRutina
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,13 +38,13 @@ class FakeEntrenamientoRepository(private val ahora: () -> Instant = { Instant.p
 
     var alIniciar: suspend (String) -> Result<String> = { Result.success("e-nuevo") }
     var alRegistrarSerie: suspend (String, NuevaSerie) -> Result<String> = { entrenamientoId, nueva ->
-        val ejercicio = sesiones.value.single { it.id == entrenamientoId }.ejercicios.single { it.id == nueva.ejercicioRutinaId }
+        val ejercicio = sesiones.value.single { it.id == entrenamientoId }.ejercicios.single { it.id == nueva.ejercicioEnSesionId }
         val id = "serie-${series.value.size + 1}"
         series.value = series.value + SerieRegistrada(
             id = id,
             entrenamientoId = entrenamientoId,
             ejercicioId = ejercicio.ejercicioId,
-            ejercicioRutinaId = ejercicio.id,
+            ejercicioRutinaId = ejercicio.ejercicioRutinaId,
             orden = (series.value.maxOfOrNull { it.orden } ?: 0) + 1,
             pesoCentesimasKg = nueva.pesoCentesimasKg,
             repeticiones = nueva.repeticiones,
@@ -131,6 +134,15 @@ class FakeEntrenamientoRepository(private val ahora: () -> Instant = { Instant.p
         return alRegistrarSerie(entrenamientoId, serie)
     }
 
+    /** Lo que devuelven [reemplazarEjercicio] y [agregarEjercicio]; ningún ViewModel los usa todavía. */
+    var alReemplazar: suspend (String, String, String) -> Result<Unit> = { _, _, _ -> Result.success(Unit) }
+    var alAgregar: suspend (String, String) -> Result<String> = { _, _ -> Result.success("extra-nuevo") }
+
+    override suspend fun reemplazarEjercicio(entrenamientoId: String, ejercicioRutinaId: String, ejercicioId: String) =
+        alReemplazar(entrenamientoId, ejercicioRutinaId, ejercicioId)
+
+    override suspend fun agregarEjercicio(entrenamientoId: String, ejercicioId: String) = alAgregar(entrenamientoId, ejercicioId)
+
     override suspend fun deshacerSerie(serieId: String): Result<Unit> {
         deshechas += serieId
         return alDeshacer(serieId)
@@ -142,7 +154,10 @@ class FakeEntrenamientoRepository(private val ahora: () -> Instant = { Instant.p
     }
 }
 
-/** Un ejercicio de la copia del día con parámetros por defecto: 3 series de 8 a 12, sin carga sugerida ni RIR. */
+/**
+ * Un ejercicio planificado de la copia del día, como ejercicio de la sesión, con parámetros por defecto: 3 series
+ * de 8 a 12, sin carga sugerida ni RIR.
+ */
 fun ejercicioDeSesionDePrueba(
     id: String,
     nombre: String = "Ejercicio $id",
@@ -154,24 +169,41 @@ fun ejercicioDeSesionDePrueba(
     cargaSugeridaKg: Double? = null,
     pideRir: Boolean = false,
     nota: String? = null,
-) = EjercicioDeRutina(
+) = EjercicioEnSesion(
     id = id,
+    origen = OrigenDeEjercicio.PLANIFICADO,
     ejercicioId = ejercicioId,
     nombre = nombre,
     grupoMuscular = "Pecho",
-    series = series,
-    repeticionesMin = repeticionesMin,
-    repeticionesMax = repeticionesMax,
+    ejercicioRutinaId = id,
+    reemplazaA = null,
+    objetivo = ObjetivoDeEjercicio(series, repeticionesMin, repeticionesMax),
     descansoSegundos = descansoSegundos,
     cargaSugeridaKg = cargaSugeridaKg,
     pideRir = pideRir,
     nota = nota,
 )
 
-/** Una sesión con la copia del día dada. Sin [finalizadoEn] está en curso. */
+/** Un ejercicio extra de la sesión (D-96): sin objetivo, con el descanso de un extra y sin carga sugerida. */
+fun extraDePrueba(id: String, ejercicioId: String = "cat-$id", nombre: String = "Extra $id") = EjercicioEnSesion(
+    id = id,
+    origen = OrigenDeEjercicio.EXTRA,
+    ejercicioId = ejercicioId,
+    nombre = nombre,
+    grupoMuscular = "Espalda",
+    ejercicioRutinaId = null,
+    reemplazaA = null,
+    objetivo = null,
+    descansoSegundos = DESCANSO_DE_UN_EXTRA,
+    cargaSugeridaKg = null,
+    pideRir = false,
+    nota = null,
+)
+
+/** Una sesión con los ejercicios dados. Sin [finalizadoEn] está en curso. */
 fun sesionDePrueba(
     id: String = "e1",
-    ejercicios: List<EjercicioDeRutina> = listOf(ejercicioDeSesionDePrueba("er1")),
+    ejercicios: List<EjercicioEnSesion> = listOf(ejercicioDeSesionDePrueba("er1")),
     posicionDelDia: Int = 0,
     versionRutina: Int = 1,
     nombreDelDia: String = "Día ${posicionDelDia + 1}",
@@ -211,6 +243,11 @@ fun serieRegistradaDePrueba(
     realizadaEn = realizadaEn,
     envio = envio,
 )
+
+/** Una serie de un ejercicio extra: sin planificado, se reconoce por el ejercicio del catálogo (D-96). */
+fun serieDeExtra(id: String, ejercicioId: String, orden: Int = 1, entrenamientoId: String = "e1") =
+    serieRegistradaDePrueba(id, orden = orden, entrenamientoId = entrenamientoId)
+        .copy(ejercicioId = ejercicioId, ejercicioRutinaId = null)
 
 /** "La última vez" de un ejercicio del catálogo: una serie por par (peso en centésimas de kg, repeticiones), en orden. */
 fun ultimaVezDePrueba(ejercicioId: String, vararg series: Pair<Int, Int>) = UltimaVez(

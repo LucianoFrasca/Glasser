@@ -182,6 +182,28 @@ object Migraciones {
         }
     }
 
+    /**
+     * v6 -> v7: tabla `ejercicio_de_sesion` (D-96), vacía, con los reemplazos y extras que el alumno hace en una
+     * sesión. Solo agrega la tabla y su índice; no toca datos. Referencia a `entrenamiento` sin cascada, como
+     * `serie`.
+     */
+    val DE_6_A_7: Migration = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `ejercicio_de_sesion` (`id` TEXT NOT NULL, `entrenamientoId` TEXT NOT NULL, " +
+                    "`alumnoId` TEXT NOT NULL, `ejercicioId` TEXT NOT NULL, `nombre` TEXT NOT NULL, " +
+                    "`grupoMuscular` TEXT NOT NULL, `ejercicioRutinaId` TEXT, `orden` INTEGER NOT NULL, " +
+                    "`seriesObjetivo` INTEGER, `descansoSegundos` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                    "FOREIGN KEY(`entrenamientoId`) REFERENCES `entrenamiento`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_ejercicio_de_sesion_entrenamientoId_ejercicioRutinaId` " +
+                    "ON `ejercicio_de_sesion` (`entrenamientoId`, `ejercicioRutinaId`)",
+            )
+        }
+    }
+
     /** Todas las migraciones, en orden, para registrarlas en el builder de la base. */
-    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6)
+    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6, DE_6_A_7)
 }

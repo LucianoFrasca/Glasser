@@ -9,6 +9,7 @@ import com.glasser.android.core.database.GlasserDatabase
 import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.testutil.COPIA_DIA_DE_PRUEBA
+import com.glasser.android.testutil.ejercicioDeSesionDePrueba
 import com.glasser.android.testutil.entrenamientoDePrueba
 import com.glasser.android.testutil.serieDePrueba
 import java.time.Instant
@@ -268,5 +269,73 @@ class EntrenamientoDaoTest {
             ),
             filas,
         )
+    }
+
+    // ---- reemplazos y extras (D-96) ----
+
+    @Test
+    fun losEjerciciosDeSesionSonSoloDeLaSesionYDelAlumnoPorOrden() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-2", otroAlumno))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-2", "e-1", alumno, ejercicioId = "e-curl", orden = 3))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("r-1", "e-1", alumno, ejercicioRutinaId = "er-press", orden = 0))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-1", "e-1", alumno, orden = 2))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-ajeno", "e-2", otroAlumno))
+
+        assertEquals(listOf("r-1", "x-1", "x-2"), dao.ejerciciosDeSesion("e-1", alumno).map { it.id })
+        // Con el alumno equivocado no se ve nada, aunque el id de la sesión sea el correcto.
+        assertEquals(emptyList<Any>(), dao.ejerciciosDeSesion("e-2", alumno))
+        dao.observarEjerciciosDeSesion("e-1", alumno).test {
+            assertEquals(3, awaitItem().size)
+            dao.borrarReemplazo("e-1", alumno, "er-press")
+            assertEquals(listOf("x-1", "x-2"), awaitItem().map { it.id })
+        }
+    }
+
+    @Test(expected = SQLiteConstraintException::class)
+    fun unSoloReemplazoPorPlanificadoAunqueHayaVariosExtras() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+        // Los extras no tienen planificado: SQLite no compara los NULL del índice único y entran todos.
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-1", "e-1", alumno))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-2", "e-1", alumno, ejercicioId = "e-curl"))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("r-1", "e-1", alumno, ejercicioRutinaId = "er-press"))
+
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("r-2", "e-1", alumno, ejercicioRutinaId = "er-press"))
+    }
+
+    @Test(expected = SQLiteConstraintException::class)
+    fun unEjercicioDeSesionSinSuSesionNoEntra() = runTest {
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-1", "inexistente", alumno))
+    }
+
+    @Test
+    fun borrarUnReemplazoNoTocaElDeOtroAlumnoNiLosExtras() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("e-1", alumno))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("r-1", "e-1", alumno, ejercicioRutinaId = "er-press"))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-1", "e-1", alumno))
+
+        assertEquals(0, dao.borrarReemplazo("e-1", otroAlumno, "er-press"))
+        assertEquals(1, dao.borrarReemplazo("e-1", alumno, "er-press"))
+        assertEquals(listOf("x-1"), dao.ejerciciosDeSesion("e-1", alumno).map { it.id })
+    }
+
+    @Test
+    fun elLogoutBorraLosEjerciciosDeSesionSoloDeLasSesionesQueBorra() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("enviada", alumno, finalizado))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-enviada", "enviada", alumno))
+        dao.insertarEntrenamiento(entrenamientoDePrueba("con-cola", alumno, finalizado))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-con-cola", "con-cola", alumno))
+        db.outboxDao().insertar(filaDeLaCola(alumno, "con-cola"))
+        dao.insertarEntrenamiento(entrenamientoDePrueba("en-curso", alumno, iniciadoEnMillis = 9_000L))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-en-curso", "en-curso", alumno))
+
+        dao.borrarSeriesDeSesionesFinalizadasEnviadas()
+        dao.borrarEjerciciosDeSesionesFinalizadasEnviadas()
+        dao.borrarSesionesFinalizadasEnviadas()
+
+        assertEquals(emptyList<Any>(), dao.ejerciciosDeSesion("enviada", alumno))
+        assertNull(dao.entrenamiento("enviada", alumno))
+        assertEquals(listOf("x-con-cola"), dao.ejerciciosDeSesion("con-cola", alumno).map { it.id })
+        assertEquals(listOf("x-en-curso"), dao.ejerciciosDeSesion("en-curso", alumno).map { it.id })
     }
 }

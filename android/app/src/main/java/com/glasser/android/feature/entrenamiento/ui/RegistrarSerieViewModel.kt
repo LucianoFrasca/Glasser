@@ -92,25 +92,26 @@ class RegistrarSerieViewModel @Inject constructor(
         val ejercicio = sesion?.takeIf { it.finalizadoEn == null }
             ?.ejercicios
             ?.firstOrNull { it.id == ejercicioRutinaId }
-        if (ejercicio == null) {
+        // Un extra no tiene objetivo: esta pantalla lo registra desde la 10d (D-96).
+        val objetivo = ejercicio?.objetivo
+        if (ejercicio == null || objetivo == null) {
             _uiState.value = RegistrarSerieUiState.NoDisponible
             return
         }
-        val seriesDelEjercicio = repositorio.observarSeries(entrenamientoId).first()
-            .filter { it.ejercicioRutinaId == ejercicio.id }
+        val seriesDelEjercicio = repositorio.observarSeries(entrenamientoId).first().filter(ejercicio::incluye)
         val ultimaVez = repositorio.observarUltimaVez(listOf(ejercicio.ejercicioId)).first()[ejercicio.ejercicioId]
         val valores = valoresIniciales(ejercicio, seriesDelEjercicio, ultimaVez)
         _uiState.value = RegistrarSerieUiState.Contenido(
             ejercicioNombre = ejercicio.nombre,
             numeroDeSerie = seriesDelEjercicio.size + 1,
-            seriesPlanificadas = ejercicio.series,
-            repeticionesMin = ejercicio.repeticionesMin,
-            repeticionesMax = ejercicio.repeticionesMax,
+            seriesPlanificadas = objetivo.series,
+            repeticionesMin = objetivo.repeticionesMin,
+            repeticionesMax = objetivo.repeticionesMax,
             ultimaVez = ultimaVez?.primera?.let { UltimaVezDeEjercicio(it.pesoCentesimasKg, it.repeticiones) },
             nota = ejercicio.nota,
             pideRir = ejercicio.pideRir,
             pesoTexto = valores.pesoCentesimasKg?.let(::formatearPeso).orEmpty(),
-            repeticionesTexto = valores.repeticiones.toString(),
+            repeticionesTexto = valores.repeticiones?.toString().orEmpty(),
             rir = valores.rir,
             enfocarPeso = valores.pesoCentesimasKg == null,
         )

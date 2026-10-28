@@ -41,6 +41,12 @@ class FakeEjercicioDao : EjercicioDao {
         }
     }
 
+    override suspend fun ejercicio(id: String): EjercicioConGrupoFila? {
+        val ejercicio = ejercicios.value.singleOrNull { it.id == id } ?: return null
+        val grupo = grupos.value.single { it.id == ejercicio.grupoMuscularId }
+        return EjercicioConGrupoFila(ejercicio.id, ejercicio.nombre, ejercicio.grupoMuscularId, grupo.nombre)
+    }
+
     override suspend fun insertarGrupos(grupos: List<GrupoMuscularEntity>) {
         this.grupos.value = this.grupos.value + grupos
     }

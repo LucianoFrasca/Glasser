@@ -2,6 +2,7 @@ package com.glasser.android.testutil
 
 import com.glasser.android.feature.entrenamiento.data.CopiaDia
 import com.glasser.android.feature.entrenamiento.data.EjercicioCopiado
+import com.glasser.android.feature.entrenamiento.data.EjercicioDeSesionEntity
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoEntity
 import com.glasser.android.feature.entrenamiento.data.EstadoEntrenamiento
 import com.glasser.android.feature.entrenamiento.data.SerieEntity
@@ -58,4 +59,25 @@ fun serieDePrueba(
     repeticiones = repeticiones,
     rir = rir,
     realizadaEnMillis = realizadaEnMillis,
+)
+
+/** Un extra (sin [ejercicioRutinaId]) o el reemplazo de un planificado de la sesión [entrenamientoId] (D-96). */
+fun ejercicioDeSesionDePrueba(
+    id: String,
+    entrenamientoId: String,
+    alumnoId: String,
+    ejercicioRutinaId: String? = null,
+    ejercicioId: String = "e-remo",
+    orden: Int = 1,
+) = EjercicioDeSesionEntity(
+    id = id,
+    entrenamientoId = entrenamientoId,
+    alumnoId = alumnoId,
+    ejercicioId = ejercicioId,
+    nombre = "Remo con barra",
+    grupoMuscular = "Espalda",
+    ejercicioRutinaId = ejercicioRutinaId,
+    orden = orden,
+    seriesObjetivo = if (ejercicioRutinaId == null) null else 4,
+    descansoSegundos = 90,
 )

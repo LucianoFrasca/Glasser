@@ -301,4 +301,41 @@ class DescansoRepositoryImplTest {
         override suspend fun guardar(descanso: DescansoEntity) = exigir().also { real.guardar(descanso) }
         override suspend fun borrar(alumnoId: String): Int = exigir().let { real.borrar(alumnoId) }
     }
+
+    // ---- reemplazos y extras (D-96) ----
+
+    private fun cambio(id: String, ejercicioId: String, ejercicioRutinaId: String?, orden: Int, series: Int?, descanso: Int) =
+        EjercicioDeSesionEntity(
+            id = id, entrenamientoId = "e1", alumnoId = ID_ALUMNO, ejercicioId = ejercicioId, nombre = "Otro",
+            grupoMuscular = "Espalda", ejercicioRutinaId = ejercicioRutinaId, orden = orden, seriesObjetivo = series,
+            descansoSegundos = descanso,
+        )
+
+    @Test
+    fun `un extra descansa lo suyo aunque el dia ya este completo`() = runTest(dispatcher) {
+        entrenamientoDao.insertarEjercicioDeSesion(cambio("x", "ej-curl", null, orden = 2, series = null, descanso = 90))
+        registrar("s1", "er-press", orden = 1)
+        registrar("s2", "er-remo", orden = 2)
+        registrar("s3", "er-press", orden = 3)
+        entrenamientoDao.insertarSerie(
+            serieParaDescanso("s4", "e1", ID_ALUMNO, "er-press", orden = 4).copy(ejercicioId = "ej-curl", ejercicioRutinaId = null),
+        )
+
+        val descanso = requireNotNull(repositorio.iniciar("s4").getOrThrow())
+
+        assertEquals(Duration.ofSeconds(90), descanso.total)
+        assertEquals(inicio.plusSeconds(90), alarma.programadaPara)
+    }
+
+    @Test
+    fun `un reemplazo descansa lo que guardo su fila, no lo del ejercicio de la copia`() = runTest(dispatcher) {
+        // El remo de la copia no tiene descanso; su reemplazo guardó 60 s.
+        entrenamientoDao.insertarEjercicioDeSesion(cambio("r", "ej-otro", "er-remo", orden = 1, series = 1, descanso = 60))
+        registrar("s1", "er-press", orden = 1)
+        entrenamientoDao.insertarSerie(serieParaDescanso("s2", "e1", ID_ALUMNO, "er-remo", orden = 2).copy(ejercicioId = "ej-otro"))
+
+        val descanso = requireNotNull(repositorio.iniciar("s2").getOrThrow())
+
+        assertEquals(Duration.ofSeconds(60), descanso.total)
+    }
 }

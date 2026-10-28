@@ -15,8 +15,8 @@ import javax.inject.Inject
  *   para que ese alumno no vuelva a ver el consentimiento al entrar de nuevo;
  * - el catálogo de ejercicios, que es público;
  * - parte de los entrenamientos (D-76): la sesión en curso y las que tienen alguna fila en la cola (de
- *   la sesión o de una de sus series, en cualquier estado), con todas sus series. Se borran las
- *   finalizadas que ya se enviaron enteras.
+ *   la sesión o de una de sus series, en cualquier estado), con todas sus series y sus reemplazos y extras
+ *   (D-96). Se borran las finalizadas que ya se enviaron enteras.
  * El descanso en curso (D-83) sí se borra entero, también el de la sesión en curso que se conserva.
  * Cada tabla nueva con datos de usuario se suma acá. El login llama al mismo borrado, así que no toca
  * la sesión en curso de quien vuelve a entrar.
@@ -42,6 +42,7 @@ class DatosLocalesDeUsuarioRoom @Inject constructor(
             rutinaDao.borrarTodasLasRutinas()
             descansoDao.borrarTodos()
             entrenamientoDao.borrarSeriesDeSesionesFinalizadasEnviadas()
+            entrenamientoDao.borrarEjerciciosDeSesionesFinalizadasEnviadas()
             entrenamientoDao.borrarSesionesFinalizadasEnviadas()
         }
     }

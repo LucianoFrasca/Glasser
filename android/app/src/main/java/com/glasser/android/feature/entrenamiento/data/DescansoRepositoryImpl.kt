@@ -68,7 +68,10 @@ class DescansoRepositoryImpl @Inject constructor(
                 throw ErrorDeDescanso.SerieNoEncontrada()
             }
             val series = entrenamientoDao.seriesConEnvio(serie.entrenamientoId, alumnoId).map { it.toDomain() }
-            val duracion = descansoTrasSerie(sesionDeLaSerie.toDomain().ejercicios, series, serie.ejercicioRutinaId)
+            // Los ejercicios de la sesión con sus reemplazos y extras: un extra también descansa (D-96).
+            val ejercicios = sesionDeLaSerie.toDomain(entrenamientoDao.ejerciciosDeSesion(serie.entrenamientoId, alumnoId))
+                .ejercicios
+            val duracion = descansoTrasSerie(ejercicios, series, series.single { it.id == serieId })
             if (duracion == null) {
                 dao.borrar(alumnoId)
                 return@escribir null

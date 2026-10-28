@@ -2,6 +2,7 @@ package com.glasser.android.feature.entrenamiento.data
 
 import com.glasser.android.core.sync.ConteoPorTipoYEstado
 import com.glasser.android.core.sync.EstadoOutbox
+import com.glasser.android.feature.entrenamiento.domain.CambioDeEjercicio
 import com.glasser.android.feature.entrenamiento.domain.ConteoEnCola
 import com.glasser.android.feature.entrenamiento.domain.Descanso
 import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
@@ -9,6 +10,7 @@ import com.glasser.android.feature.entrenamiento.domain.OperacionEnCola
 import com.glasser.android.feature.entrenamiento.domain.SerieAnterior
 import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
+import com.glasser.android.feature.entrenamiento.domain.ejerciciosDeLaSesion
 import com.glasser.android.feature.rutinas.data.EjercicioRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.domain.EjercicioDeRutina
 import java.time.Duration
@@ -19,13 +21,14 @@ import java.time.Instant
  * repositorio al encolar (son el payload de la cola, D-78).
  */
 
-fun EntrenamientoEntity.toDomain(): SesionDeEntrenamiento = SesionDeEntrenamiento(
+/** La sesión con sus ejercicios: la copia del día con los reemplazos y extras de [cambios] (D-96). */
+fun EntrenamientoEntity.toDomain(cambios: List<EjercicioDeSesionEntity>): SesionDeEntrenamiento = SesionDeEntrenamiento(
     id = id,
     diaRutinaId = diaRutinaId,
     versionRutina = versionRutina,
     posicionDelDia = diaOrden,
     nombreDelDia = diaNombre,
-    ejercicios = copiaDia.ejercicios.map { it.toDomain() },
+    ejercicios = ejerciciosDeLaSesion(copiaDia.ejercicios.map { it.toDomain() }, cambios.map { it.toDomain() }),
     iniciadoEn = Instant.ofEpochMilli(iniciadoEnMillis),
     finalizadoEn = finalizadoEnMillis?.let(Instant::ofEpochMilli),
 )
@@ -42,6 +45,17 @@ private fun EjercicioCopiado.toDomain(): EjercicioDeRutina = EjercicioDeRutina(
     cargaSugeridaKg = cargaSugeridaKg,
     pideRir = pideRir,
     nota = nota,
+)
+
+fun EjercicioDeSesionEntity.toDomain(): CambioDeEjercicio = CambioDeEjercicio(
+    id = id,
+    ejercicioId = ejercicioId,
+    nombre = nombre,
+    grupoMuscular = grupoMuscular,
+    ejercicioRutinaId = ejercicioRutinaId,
+    orden = orden,
+    seriesObjetivo = seriesObjetivo,
+    descansoSegundos = descansoSegundos,
 )
 
 /** Un ejercicio de la rutina guardada, copiado a la sesión que empieza. */

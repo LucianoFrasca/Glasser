@@ -30,6 +30,17 @@ interface EjercicioDao {
     )
     fun buscar(termino: String, grupoMuscularId: String?): Flow<List<EjercicioConGrupoFila>>
 
+    /** El ejercicio [id] del catálogo local con el nombre de su grupo, o `null` si no está. */
+    @Query(
+        """
+        SELECT e.id, e.nombre, e.grupoMuscularId, g.nombre AS grupoMuscularNombre
+        FROM ejercicio e
+        INNER JOIN grupo_muscular g ON g.id = e.grupoMuscularId
+        WHERE e.id = :id
+        """,
+    )
+    suspend fun ejercicio(id: String): EjercicioConGrupoFila?
+
     @Insert
     suspend fun insertarGrupos(grupos: List<GrupoMuscularEntity>)
 

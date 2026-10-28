@@ -7,7 +7,9 @@ import com.glasser.android.feature.entrenamiento.domain.ErrorDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.ErrorDeRutinaAlumno
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
 import com.glasser.android.feature.rutinas.domain.Ejercicio
+import com.glasser.android.feature.rutinas.domain.ErrorDeCatalogo
 import com.glasser.android.testutil.FakeConectividad
+import com.glasser.android.testutil.FakeEjercicioRepository
 import com.glasser.android.testutil.FakeEntrenamientoRepository
 import com.glasser.android.testutil.FakeRutinaAlumnoRepository
 import com.glasser.android.testutil.FakeSesionRepository
@@ -52,11 +54,12 @@ class InicioAlumnoViewModelTest {
 
     private val conectividad = FakeConectividad()
     private val entrenamientos = FakeEntrenamientoRepository()
+    private val catalogo = FakeEjercicioRepository()
 
     private val rutina = rutinaDePrueba()
 
     // El ViewModel se crea dentro del runTest para que el dispatcher ya esté instalado.
-    private fun crearViewModel() = InicioAlumnoViewModel(rutinas, entrenamientos, sesiones, conectividad)
+    private fun crearViewModel() = InicioAlumnoViewModel(rutinas, entrenamientos, sesiones, conectividad, catalogo)
 
     @Test
     fun `hasta que Room responde no hay estado que pintar`() = runTest(mainDispatcherRule.dispatcher) {
@@ -68,6 +71,27 @@ class InicioAlumnoViewModelTest {
         runCurrent()
         assertEquals(EstadoRutinaAlumno.Cargando, viewModel.uiState.value.rutina)
     }
+
+    @Test
+    fun `al crearse refresca el catalogo en segundo plano sin bloquear Hoy aunque no termine o falle`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            rutinas.ponerRutina(rutina)
+            // Sin red la descarga del catálogo nunca responde, o responde con error: Hoy sigue igual.
+            catalogo.alSincronizar = { awaitCancellation() }
+            val viewModel = crearViewModel()
+            runCurrent()
+
+            assertEquals(1, catalogo.sincronizacionesSolicitadas)
+            assertEquals(EstadoRutinaAlumno.ConRutina(rutina), viewModel.uiState.value.rutina)
+            assertFalse(viewModel.uiState.value.revisando)
+
+            catalogo.alSincronizar = { Result.failure(ErrorDeCatalogo.SinConexion()) }
+            val otro = crearViewModel()
+            runCurrent()
+
+            assertEquals(2, catalogo.sincronizacionesSolicitadas)
+            assertEquals(EstadoRutinaAlumno.ConRutina(rutina), otro.uiState.value.rutina)
+        }
 
     @Test
     fun `con rutina en Room pasa de inicializando a contenido sin mostrar la espera`() = runTest(mainDispatcherRule.dispatcher) {

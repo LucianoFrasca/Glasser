@@ -34,6 +34,66 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 
 ## Cerradas
 
+**D-96 — Reemplazar o sumar ejercicios en la sesión: tabla `ejercicio_de_sesion` (Room v7) y reglas (parte 10d-1, D-37)**
+- Estado: CERRADA (2026-10-27). Decisiones del usuario: reemplazar solo un ejercicio con 0 series; el reemplazo
+  hereda series, descanso y rango del planificado; el extra no tiene objetivo de series, descansa 90 s y no tiene
+  carga sugerida. El backend no cambia: la serie ya acepta `ejercicioId` del catálogo y `ejercicioRutinaId` del
+  planificado o `null` (D-44).
+- Tabla (migración `DE_6_A_7`, que solo la crea vacía): una fila por ejercicio que el alumno cambió o sumó en una
+  sesión. `id` (UUID v4), `entrenamientoId` (clave foránea sin cascada, como D-76), `alumnoId`, `ejercicioId`,
+  `nombre` y `grupoMuscular` copiados del catálogo (sin clave foránea a `ejercicio`, que se reemplaza entero en
+  cada descarga, D-46), `ejercicioRutinaId` (el planificado que reemplaza, o `null` en un extra), `orden`,
+  `seriesObjetivo` (las del planificado en un reemplazo, `null` en un extra) y `descansoSegundos`. Índice único
+  `(entrenamientoId, ejercicioRutinaId)`: un reemplazo por planificado; SQLite no compara los `NULL`, así que
+  admite varios extras. Los planificados sin cambios no tienen fila: salen de la copia del día, que no se toca.
+- Vive solo en el celular y **no pasa por la cola**: reemplazar o sumar no tiene nada que enviar. Lo que llega al
+  backend son las series, cada una con el ejercicio que se hizo (`ejercicioId`) y el planificado que ocupa
+  (`ejercicioRutinaId`, `null` en un extra). Un reemplazo o un extra sin series no queda en el backend. La rutina
+  guardada (`ejercicio_rutina_vigente`) y la copia del día nunca cambian (regla 4).
+- Dominio (`EjercicioEnSesion.kt`, Kotlin puro): `EjercicioEnSesion` cubre planificados, reemplazos y extras.
+  Su `id` es el `ejercicioRutinaId` del planificado (también para su reemplazo, así reemplazar no cambia la
+  referencia ni la navegación) o el UUID de la fila en un extra. `ejerciciosDeLaSesion(copia, cambios)` arma la
+  lista: los del día en su orden con su reemplazo, y después los extras por `orden`. El reemplazo toma de su fila
+  las series y el descanso, del planificado el rango y `pideRir`, y no hereda la carga sugerida ni la nota (eran
+  para otro ejercicio); guarda `reemplazaA` con el nombre del planificado. El extra no tiene `objetivo`, ni carga,
+  ni nota, ni pide RIR. `SesionDeEntrenamiento.ejercicios` pasa a ser esta lista.
+- Series de un extra: no llevan `ejercicioRutinaId` y se reconocen por el ejercicio del catálogo
+  (`EjercicioEnSesion.incluye`), así que **un ejercicio del catálogo no se repite en la sesión**: no se puede sumar
+  como extra uno que ya está (planificado, reemplazo u otro extra), ni reemplazar por uno que ya está
+  (`EjercicioYaEnLaSesion`). Es la misma información que tiene el backend, que tampoco distingue dos extras del
+  mismo ejercicio. Para hacer más series de un planificado está la serie extra de su tarjeta (spec 5.6).
+- Reemplazar (`EntrenamientoRepository.reemplazarEjercicio`): solo un planificado de la copia del día
+  (`EjercicioFueraDelDia`; un extra no se reemplaza) y sin series (`EjercicioConSeries`, que garantiza que todas
+  sus series sean del mismo ejercicio). Elegir el ejercicio que planificó el coach borra el reemplazo; reemplazar
+  otra vez deja una sola fila. El ejercicio tiene que estar en el catálogo guardado (`EjercicioNoEncontrado`).
+  `agregarEjercicio` suma el extra después de los del día y de los extras anteriores y devuelve su id.
+- Progreso (`ProgresoDeSesion`): un extra no suma a lo planificado ni a lo que falta y nunca es el ejercicio
+  actual. `siguienteTras(id)` tras una serie de un extra devuelve su serie siguiente sin total (`de = null`),
+  porque no tiene objetivo que lo dé por terminado. `descansoTrasSerie` recibe la serie y no hay cronómetro solo
+  si no queda una serie siguiente: un extra siempre descansa lo suyo, aunque el día esté completo.
+  `ValoresIniciales.repeticiones` puede ser `null` (extra sin historial: no tiene rango).
+- Aislamiento (regla 3): las consultas filtran por el `alumnoId` de la sesión; el repositorio vuelve a leer la
+  sesión dentro de la transacción, como en el resto de las escrituras.
+- Logout (D-57, D-76): `ejercicio_de_sesion` se suma a `TABLAS_QUE_SE_LIMPIAN_EN_PARTE` con la misma regla que las
+  sesiones: se borran las filas de las sesiones finalizadas que se borran (entre las series y las sesiones, por la
+  clave foránea) y se conservan las de la sesión en curso y las de sesiones con filas en la cola. El riesgo
+  aceptado de D-76 se extiende a estas filas (nombre y grupo de ejercicios, sin datos de salud).
+- Pantallas: en esta parte los ViewModels se adaptaron al nuevo dominio sin cambiar ninguna pantalla. Sesión ya
+  muestra el nombre del reemplazo (la lista sale de la sesión), pero todavía no dibuja las tarjetas de los extras,
+  y Registrar serie y el Cronómetro no abren un extra (no tiene `objetivo` ni "de {n}"): no hay forma de crear uno
+  desde la app hasta que `android-ui` sume la pantalla en la 10d-2.
+
+**D-97 — El catálogo de ejercicios del alumno se descarga en segundo plano al abrir Hoy (parte 10d-1)**
+- Estado: CERRADA (2026-10-27).
+- `InicioAlumnoViewModel` llama a `EjercicioRepository.sincronizar()` (feature/rutinas) al crearse, en una
+  corrutina aparte de la de la rutina: no cambia el estado de Hoy, no tiene tope ni indicador y su resultado se
+  ignora. El backend ya permite `GET /api/grupos-musculares` y `GET /api/ejercicios` al alumno.
+- Sin red falla y el catálogo que ya estaba en Room sigue sirviendo para buscar (D-46): reemplazar y sumar toman
+  el nombre y el grupo de esa copia, así que funcionan sin conexión. Si el catálogo nunca se descargó, falla con
+  `EjercicioNoEncontrado`. El catálogo es público y sobrevive al logout (D-57).
+- Se descarga una vez por apertura del grafo del alumno, no en cada "Reintentar": el catálogo cambia poco y cada
+  descarga recorre todas sus páginas.
+
 **D-82 — Cronómetro de descanso: fin absoluto en Room, alarma del sistema y notificación, sin foreground service (cierra D-06, parte 10c)**
 - Estado: CERRADA (2026-10-27). Decisión del usuario: alarma exacta más notificación, sin foreground service.
 - Decisión: al guardar una serie se persiste el **instante absoluto de fin** del descanso (D-83), no un contador. La

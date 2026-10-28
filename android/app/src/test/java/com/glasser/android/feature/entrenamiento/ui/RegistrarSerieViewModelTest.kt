@@ -2,6 +2,7 @@ package com.glasser.android.feature.entrenamiento.ui
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.glasser.android.feature.entrenamiento.domain.EjercicioEnSesion
 import com.glasser.android.feature.entrenamiento.domain.ErrorDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.EstadoEnvioSerie
 import com.glasser.android.feature.entrenamiento.domain.NuevaSerie
@@ -15,7 +16,6 @@ import com.glasser.android.testutil.ejercicioDeSesionDePrueba
 import com.glasser.android.testutil.serieRegistradaDePrueba
 import com.glasser.android.testutil.sesionDePrueba
 import com.glasser.android.testutil.ultimaVezDePrueba
-import com.glasser.android.feature.rutinas.domain.EjercicioDeRutina
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,7 +40,7 @@ class RegistrarSerieViewModelTest {
 
     private val press = ejercicioDeSesionDePrueba("er1", nombre = "Press de banca", series = 3, repeticionesMin = 8, repeticionesMax = 12, pideRir = true)
 
-    private fun ponerSesion(ejercicio: EjercicioDeRutina = press) {
+    private fun ponerSesion(ejercicio: EjercicioEnSesion = press) {
         repositorio.ponerSesion(sesionDePrueba(ejercicios = listOf(ejercicio, ejercicioDeSesionDePrueba("er2"))))
     }
 

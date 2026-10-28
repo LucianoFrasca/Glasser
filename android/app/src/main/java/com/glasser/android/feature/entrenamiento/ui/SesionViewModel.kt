@@ -10,6 +10,7 @@ import com.glasser.android.feature.entrenamiento.domain.FaseDeDescanso
 import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.UltimaVez
+import com.glasser.android.feature.entrenamiento.domain.deLaSerie
 import com.glasser.android.feature.entrenamiento.domain.estadoEn
 import com.glasser.android.feature.entrenamiento.domain.progresoDeSesion
 import com.glasser.android.navigation.ARGUMENTO_ENTRENAMIENTO_ID
@@ -218,8 +219,11 @@ class SesionViewModel @Inject constructor(
         descanso: DescansoVisto?,
     ): SesionUiState.Contenido {
         val progreso = progresoDeSesion(sesion.ejercicios, series)
-        val ejercicios = sesion.ejercicios.mapIndexed { indice, ejercicio ->
-            val delEjercicio = series.filter { it.ejercicioRutinaId == ejercicio.id }.sortedBy { it.orden }
+        // Los extras van al final y no tienen objetivo: esta lista muestra los del día (con sus reemplazos), y la
+        // tarjeta de un extra se suma con la pantalla de la 10d (D-96).
+        val ejercicios = sesion.ejercicios.mapIndexedNotNull { indice, ejercicio ->
+            val objetivo = ejercicio.objetivo ?: return@mapIndexedNotNull null
+            val delEjercicio = series.filter(ejercicio::incluye).sortedBy { it.orden }
             val progresoDelEjercicio = progreso.ejercicios[indice]
             EjercicioDeSesion(
                 ejercicioRutinaId = ejercicio.id,
@@ -230,9 +234,9 @@ class SesionViewModel @Inject constructor(
                     indice == progreso.indiceDelActual -> EstadoDeEjercicio.ACTUAL
                     else -> EstadoDeEjercicio.PENDIENTE
                 },
-                seriesPlanificadas = ejercicio.series,
-                repeticionesMin = ejercicio.repeticionesMin,
-                repeticionesMax = ejercicio.repeticionesMax,
+                seriesPlanificadas = objetivo.series,
+                repeticionesMin = objetivo.repeticionesMin,
+                repeticionesMax = objetivo.repeticionesMax,
                 descansoSegundos = ejercicio.descansoSegundos,
                 ultimaVez = ultimaVez[ejercicio.ejercicioId]?.primera?.let {
                     UltimaVezDeEjercicio(it.pesoCentesimasKg, it.repeticiones)
@@ -250,13 +254,12 @@ class SesionViewModel @Inject constructor(
                 },
             )
         }
-        val actual = progreso.indiceDelActual?.let { ejercicios[it] }
+        val actual = progreso.indiceDelActual?.let { ejercicios.firstOrNull { e -> e.numero == it + 1 } }
         val deshacer = acciones.deshacerSerieId?.let { serieId ->
             val serie = series.firstOrNull { it.id == serieId } ?: return@let null
-            val ejercicio = ejercicios.firstOrNull { it.ejercicioRutinaId == serie.ejercicioRutinaId } ?: return@let null
-            val numero = series
-                .filter { it.ejercicioRutinaId == serie.ejercicioRutinaId && it.orden <= serie.orden }
-                .size
+            val enSesion = sesion.ejercicios.deLaSerie(serie) ?: return@let null
+            val ejercicio = ejercicios.firstOrNull { it.ejercicioRutinaId == enSesion.id } ?: return@let null
+            val numero = series.count { enSesion.incluye(it) && it.orden <= serie.orden }
             DeshacerDisponible(serieId, ejercicio.ejercicioRutinaId, ejercicio.nombre, numero)
         }
         return SesionUiState.Contenido(
@@ -272,7 +275,7 @@ class SesionViewModel @Inject constructor(
             finalizando = acciones.finalizando || sesion.finalizadoEn != null,
             descanso = descanso?.let { visto ->
                 // El mismo "Siguiente" que el Cronómetro: la serie que abrió el descanso decide el ejercicio.
-                val origen = series.firstOrNull { it.id == visto.serieId }?.ejercicioRutinaId
+                val origen = series.firstOrNull { it.id == visto.serieId }?.let { sesion.ejercicios.deLaSerie(it)?.id }
                 val siguiente = origen?.let(progreso::siguienteTras) ?: progreso.siguiente
                 siguiente?.let { DescansoEnSesion(visto.restanteSegundos, it.numero, visto.terminado) }
             },

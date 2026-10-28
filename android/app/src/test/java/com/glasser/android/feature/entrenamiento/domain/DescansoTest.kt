@@ -1,6 +1,8 @@
 package com.glasser.android.feature.entrenamiento.domain
 
 import com.glasser.android.testutil.ejercicioDeSesionDePrueba
+import com.glasser.android.testutil.extraDePrueba
+import com.glasser.android.testutil.serieDeExtra
 import com.glasser.android.testutil.serieRegistradaDePrueba
 import java.time.Duration
 import java.time.Instant
@@ -138,18 +140,23 @@ class DescansoTest {
         ejercicioDeSesionDePrueba("er3", series = 1, descansoSegundos = 900),
     )
 
+
+    /** Lo que se pasa como serie recién registrada: la última de [series]. */
+    private fun descansoTrasLaUltima(series: List<SerieRegistrada>, ejercicios: List<EjercicioEnSesion> = this.ejercicios) =
+        descansoTrasSerie(ejercicios, series, series.last())
+
     @Test
     fun `despues de una serie con series pendientes descansa lo del ejercicio`() {
         val series = listOf(serieRegistradaDePrueba("a1", "er1", orden = 1))
 
-        assertEquals(Duration.ofSeconds(90), descansoTrasSerie(ejercicios, series, "er1"))
+        assertEquals(Duration.ofSeconds(90), descansoTrasLaUltima(series))
     }
 
     @Test
     fun `sin descanso configurado no hay cronometro`() {
         val series = listOf(serieRegistradaDePrueba("b1", "er2", orden = 1))
 
-        assertNull(descansoTrasSerie(ejercicios, series, "er2"))
+        assertNull(descansoTrasLaUltima(series))
     }
 
     @Test
@@ -161,7 +168,7 @@ class DescansoTest {
             serieRegistradaDePrueba("c1", "er3", orden = 4),
         )
 
-        assertNull(descansoTrasSerie(ejercicios, series, "er3"))
+        assertNull(descansoTrasLaUltima(series))
     }
 
     @Test
@@ -171,21 +178,52 @@ class DescansoTest {
             serieRegistradaDePrueba("a2", "er1", orden = 2),
         )
 
-        assertEquals(Duration.ofSeconds(90), descansoTrasSerie(ejercicios, series, "er1"))
+        assertEquals(Duration.ofSeconds(90), descansoTrasLaUltima(series))
     }
 
     @Test
     fun `un descanso cargado de mas de 10 minutos se acota a 10`() {
         val series = listOf(serieRegistradaDePrueba("c1", "er3", orden = 1))
 
-        assertEquals(LimitesDescanso.MAXIMO, descansoTrasSerie(ejercicios, series, "er3"))
+        assertEquals(LimitesDescanso.MAXIMO, descansoTrasLaUltima(series))
     }
 
     @Test
-    fun `un ejercicio que no esta en la copia del dia no abre cronometro`() {
-        val series = listOf(serieRegistradaDePrueba("x1", "fuera", orden = 1))
+    fun `un ejercicio que no esta en la sesion no abre cronometro`() {
+        val fuera = serieRegistradaDePrueba("x1", "fuera", orden = 1)
+        val sinPlanificado = fuera.copy(ejercicioRutinaId = null)
 
-        assertNull(descansoTrasSerie(ejercicios, series, "fuera"))
-        assertNull(descansoTrasSerie(ejercicios, series, null))
+        assertNull(descansoTrasLaUltima(listOf(fuera)))
+        // Sin planificado es de un extra, y no hay ningún extra con ese ejercicio.
+        assertNull(descansoTrasLaUltima(listOf(sinPlanificado)))
+    }
+
+    @Test
+    fun `un extra descansa lo suyo aunque el dia ya este completo`() {
+        val conExtra = ejercicios + extraDePrueba("x", ejercicioId = "cat-remo")
+        val series = listOf(
+            serieRegistradaDePrueba("a1", "er1", orden = 1),
+            serieRegistradaDePrueba("a2", "er1", orden = 2),
+            serieRegistradaDePrueba("b1", "er2", orden = 3),
+            serieRegistradaDePrueba("c1", "er3", orden = 4),
+            serieDeExtra("x1", ejercicioId = "cat-remo", orden = 5),
+        )
+
+        assertEquals(Duration.ofSeconds(DESCANSO_DE_UN_EXTRA.toLong()), descansoTrasLaUltima(series, conExtra))
+    }
+
+    @Test
+    fun `un reemplazo descansa lo que heredo del planificado`() {
+        val conReemplazo = listOf(
+            ejercicioDeSesionDePrueba("er1", series = 2).copy(
+                origen = OrigenDeEjercicio.REEMPLAZO,
+                ejercicioId = "cat-otro",
+                descansoSegundos = 120,
+            ),
+            ejercicioDeSesionDePrueba("er2", series = 1),
+        )
+        val series = listOf(serieRegistradaDePrueba("a1", "er1", orden = 1).copy(ejercicioId = "cat-otro"))
+
+        assertEquals(Duration.ofSeconds(120), descansoTrasLaUltima(series, conReemplazo))
     }
 }

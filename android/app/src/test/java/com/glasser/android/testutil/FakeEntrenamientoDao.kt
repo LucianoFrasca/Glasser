@@ -2,6 +2,7 @@ package com.glasser.android.testutil
 
 import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.core.sync.OutboxEntity
+import com.glasser.android.feature.entrenamiento.data.EjercicioDeSesionEntity
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoEntity
 import com.glasser.android.feature.entrenamiento.data.EstadoEntrenamiento
@@ -16,8 +17,9 @@ import kotlinx.coroutines.flow.map
 
 /**
  * [EntrenamientoDao] en memoria con las mismas restricciones que el esquema: claves primarias únicas,
- * `(entrenamientoId, orden)` único y la clave foránea de la serie sin cascada (una serie sin su sesión
- * no entra y una sesión con series no se borra). El estado de envío y la limpieza del logout miran las
+ * `(entrenamientoId, orden)` único, `(entrenamientoId, ejercicioRutinaId)` único en `ejercicio_de_sesion` y las
+ * claves foráneas sin cascada (una serie o un reemplazo sin su sesión no entra y una sesión con series o
+ * reemplazos no se borra). El estado de envío y la limpieza del logout miran las
  * filas de [outboxDao], como el join real con `outbox`. Las consultas reales se prueban en
  * `EntrenamientoDaoTest`.
  */
@@ -26,12 +28,14 @@ class FakeEntrenamientoDao(private val outboxDao: FakeOutboxDao) : Entrenamiento
     private data class Tablas(
         val entrenamientos: List<EntrenamientoEntity> = emptyList(),
         val series: List<SerieEntity> = emptyList(),
+        val ejerciciosDeSesion: List<EjercicioDeSesionEntity> = emptyList(),
     )
 
     private val tablas = MutableStateFlow(Tablas())
 
     fun entrenamientos(): List<EntrenamientoEntity> = tablas.value.entrenamientos
     fun series(): List<SerieEntity> = tablas.value.series
+    fun ejerciciosDeSesion(): List<EjercicioDeSesionEntity> = tablas.value.ejerciciosDeSesion
 
     /** Las sesiones como flujo, para los fakes que hacen join con `entrenamiento` (`FakeDescansoDao`). */
     fun observarEntrenamientos(): Flow<List<EntrenamientoEntity>> = tablas.map { it.entrenamientos }
@@ -110,6 +114,39 @@ class FakeEntrenamientoDao(private val outboxDao: FakeOutboxDao) : Entrenamiento
         return borradas.size
     }
 
+    override suspend fun insertarEjercicioDeSesion(ejercicio: EjercicioDeSesionEntity) {
+        val t = tablas.value
+        require(t.entrenamientos.any { it.id == ejercicio.entrenamientoId }) { "FOREIGN KEY constraint failed" }
+        require(t.ejerciciosDeSesion.none { it.id == ejercicio.id }) { "UNIQUE constraint failed: ejercicio_de_sesion.id" }
+        // Como el índice único de SQLite: dos NULL no chocan, así que admite varios extras.
+        require(
+            ejercicio.ejercicioRutinaId == null ||
+                t.ejerciciosDeSesion.none {
+                    it.entrenamientoId == ejercicio.entrenamientoId && it.ejercicioRutinaId == ejercicio.ejercicioRutinaId
+                },
+        ) { "UNIQUE constraint failed: ejercicio_de_sesion.entrenamientoId, ejercicio_de_sesion.ejercicioRutinaId" }
+        tablas.value = t.copy(ejerciciosDeSesion = t.ejerciciosDeSesion + ejercicio)
+    }
+
+    override fun observarEjerciciosDeSesion(entrenamientoId: String, alumnoId: String): Flow<List<EjercicioDeSesionEntity>> =
+        tablas.map { ejerciciosDeSesionDe(it, entrenamientoId, alumnoId) }.distinctUntilChanged()
+
+    override suspend fun ejerciciosDeSesion(entrenamientoId: String, alumnoId: String): List<EjercicioDeSesionEntity> =
+        ejerciciosDeSesionDe(tablas.value, entrenamientoId, alumnoId)
+
+    private fun ejerciciosDeSesionDe(t: Tablas, entrenamientoId: String, alumnoId: String) =
+        t.ejerciciosDeSesion.filter { it.entrenamientoId == entrenamientoId && it.alumnoId == alumnoId }
+            .sortedWith(compareBy({ it.orden }, { it.id }))
+
+    override suspend fun borrarReemplazo(entrenamientoId: String, alumnoId: String, ejercicioRutinaId: String): Int {
+        val t = tablas.value
+        val borrados = t.ejerciciosDeSesion.filter {
+            it.entrenamientoId == entrenamientoId && it.alumnoId == alumnoId && it.ejercicioRutinaId == ejercicioRutinaId
+        }
+        tablas.value = t.copy(ejerciciosDeSesion = t.ejerciciosDeSesion - borrados.toSet())
+        return borrados.size
+    }
+
     override fun observarDiaOrdenDelUltimoFinalizado(alumnoId: String): Flow<Int?> = tablas.map { t ->
         t.entrenamientos
             .filter { it.alumnoId == alumnoId && it.estado == EstadoEntrenamiento.FINALIZADO }
@@ -152,14 +189,26 @@ class FakeEntrenamientoDao(private val outboxDao: FakeOutboxDao) : Entrenamiento
         tablas.value = t.copy(series = t.series.filterNot { it.entrenamientoId in enviadas })
     }
 
+    override suspend fun borrarEjerciciosDeSesionesFinalizadasEnviadas() {
+        val t = tablas.value
+        val borrables = sesionesBorrables(t)
+        tablas.value = t.copy(ejerciciosDeSesion = t.ejerciciosDeSesion.filterNot { it.entrenamientoId in borrables })
+    }
+
     override suspend fun borrarSesionesFinalizadasEnviadas() {
         val t = tablas.value
+        val borrables = sesionesBorrables(t)
+        // La clave foránea sin cascada: una sesión con reemplazos o extras no se puede borrar antes que ellos.
+        check(t.ejerciciosDeSesion.none { it.entrenamientoId in borrables }) { "FOREIGN KEY constraint failed" }
+        tablas.value = t.copy(entrenamientos = t.entrenamientos.filterNot { it.id in borrables })
+    }
+
+    /** Las sesiones FINALIZADAS sin filas en la cola y sin series: las que borra el logout. */
+    private fun sesionesBorrables(t: Tablas): Set<String> {
         val idsCola = outboxDao.filas().map { it.entidadId }.toSet()
-        tablas.value = t.copy(
-            entrenamientos = t.entrenamientos.filterNot { e ->
-                e.estado == EstadoEntrenamiento.FINALIZADO && e.id !in idsCola && t.series.none { it.entrenamientoId == e.id }
-            },
-        )
+        return t.entrenamientos.filter { e ->
+            e.estado == EstadoEntrenamiento.FINALIZADO && e.id !in idsCola && t.series.none { it.entrenamientoId == e.id }
+        }.map { it.id }.toSet()
     }
 
     private fun enCursoDe(t: Tablas, alumnoId: String): EntrenamientoEntity? =

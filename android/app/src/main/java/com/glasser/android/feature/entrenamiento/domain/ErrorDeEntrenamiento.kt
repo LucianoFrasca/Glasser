@@ -22,8 +22,20 @@ sealed class ErrorDeEntrenamiento : Exception() {
     /** La sesión ya terminó: no admite series nuevas (D-44). */
     class EntrenamientoFinalizado : ErrorDeEntrenamiento()
 
-    /** El ejercicio no está en la copia del día de la sesión. */
+    /** Para reemplazar: el ejercicio no es uno planificado de la copia del día (un extra no se reemplaza). */
     class EjercicioFueraDelDia : ErrorDeEntrenamiento()
+
+    /** Para registrar una serie: el ejercicio no es de la sesión (ni planificado, ni reemplazo, ni extra). */
+    class EjercicioFueraDeLaSesion : ErrorDeEntrenamiento()
+
+    /** El ejercicio no está en el catálogo guardado en el celular (todavía no se sincronizó). */
+    class EjercicioNoEncontrado : ErrorDeEntrenamiento()
+
+    /** El ejercicio del catálogo ya está en la sesión: no se repite (D-96). */
+    class EjercicioYaEnLaSesion : ErrorDeEntrenamiento()
+
+    /** El ejercicio ya tiene series registradas: solo se reemplaza uno sin series (D-96). */
+    class EjercicioConSeries : ErrorDeEntrenamiento()
 
     /** Peso fuera de 0 a 999,99 kg. */
     class PesoFueraDeRango : ErrorDeEntrenamiento()

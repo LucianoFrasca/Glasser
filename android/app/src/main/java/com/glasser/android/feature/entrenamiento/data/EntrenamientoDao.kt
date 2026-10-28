@@ -84,6 +84,33 @@ interface EntrenamientoDao {
     @Query("DELETE FROM serie WHERE id = :id AND alumnoId = :alumnoId")
     suspend fun borrarSerie(id: String, alumnoId: String): Int
 
+    @Insert
+    suspend fun insertarEjercicioDeSesion(ejercicio: EjercicioDeSesionEntity)
+
+    /**
+     * Reemplazos y extras de la sesión [entrenamientoId] del alumno [alumnoId] (D-96), por orden. Emite de nuevo
+     * ante cualquier cambio de la tabla.
+     */
+    @Query(
+        "SELECT * FROM ejercicio_de_sesion WHERE entrenamientoId = :entrenamientoId AND alumnoId = :alumnoId " +
+            "ORDER BY orden, id",
+    )
+    fun observarEjerciciosDeSesion(entrenamientoId: String, alumnoId: String): Flow<List<EjercicioDeSesionEntity>>
+
+    /** Lo mismo que [observarEjerciciosDeSesion], leído una vez (para usar dentro de una transacción). */
+    @Query(
+        "SELECT * FROM ejercicio_de_sesion WHERE entrenamientoId = :entrenamientoId AND alumnoId = :alumnoId " +
+            "ORDER BY orden, id",
+    )
+    suspend fun ejerciciosDeSesion(entrenamientoId: String, alumnoId: String): List<EjercicioDeSesionEntity>
+
+    /** Borra el reemplazo del planificado [ejercicioRutinaId] en la sesión. Devuelve las filas borradas. */
+    @Query(
+        "DELETE FROM ejercicio_de_sesion WHERE entrenamientoId = :entrenamientoId AND alumnoId = :alumnoId " +
+            "AND ejercicioRutinaId = :ejercicioRutinaId",
+    )
+    suspend fun borrarReemplazo(entrenamientoId: String, alumnoId: String, ejercicioRutinaId: String): Int
+
     /** `diaOrden` del último entrenamiento finalizado del alumno, para "Te toca"; `null` si no hay. */
     @Query(
         "SELECT diaOrden FROM entrenamiento WHERE alumnoId = :alumnoId AND estado = 'FINALIZADO' " +
@@ -125,9 +152,22 @@ interface EntrenamientoDao {
     suspend fun borrarSeriesDeSesionesFinalizadasEnviadas()
 
     /**
+     * Logout (D-96): borra los reemplazos y extras de las sesiones que borra [borrarSesionesFinalizadasEnviadas],
+     * con la misma condición. Corre entre las dos: después de borrar las series y antes que las sesiones, por la
+     * clave foránea sin cascada.
+     */
+    @Query(
+        "DELETE FROM ejercicio_de_sesion WHERE entrenamientoId IN (SELECT e.id FROM entrenamiento e " +
+            "WHERE e.estado = 'FINALIZADO' " +
+            "AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.entidadId = e.id) " +
+            "AND NOT EXISTS (SELECT 1 FROM serie s WHERE s.entrenamientoId = e.id))",
+    )
+    suspend fun borrarEjerciciosDeSesionesFinalizadasEnviadas()
+
+    /**
      * Logout (D-76): borra las sesiones FINALIZADAS sin filas en la cola y sin series. Corre después de
-     * [borrarSeriesDeSesionesFinalizadasEnviadas], así una sesión que conserva alguna serie (porque
-     * esa serie tiene fila en la cola) también se conserva.
+     * [borrarSeriesDeSesionesFinalizadasEnviadas] y [borrarEjerciciosDeSesionesFinalizadasEnviadas], así una
+     * sesión que conserva alguna serie (porque esa serie tiene fila en la cola) también se conserva.
      */
     @Query(
         "DELETE FROM entrenamiento WHERE estado = 'FINALIZADO' " +

@@ -10,6 +10,7 @@ import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
 import com.glasser.android.feature.entrenamiento.domain.RutinaAlumnoRepository
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
 import com.glasser.android.feature.rutinas.domain.DiaDeRutina
+import com.glasser.android.feature.rutinas.domain.EjercicioRepository
 import com.glasser.android.feature.rutinas.domain.Rutina
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.ZoneId
@@ -45,6 +46,8 @@ internal const val TOPE_DE_DESCARGA_MS = 10_000L
  * del alumno). La rutina se lee siempre de Room con [RutinaAlumnoRepository.observar]; la red solo
  * la refresca y nunca bloquea la pantalla: al crearse llama a [RutinaAlumnoRepository.sincronizar]
  * y, si el alumno ya tenía una rutina, el resultado no se nota salvo por el indicador de conexión.
+ * También refresca el catálogo de ejercicios ([EjercicioRepository.sincronizar]) en segundo plano, sin
+ * mostrar nada: lo usa la sesión para reemplazar o sumar ejercicios sin red.
  *
  * Hasta que Room responde por primera vez el estado es [EstadoRutinaAlumno.Inicializando]: las
  * pantallas no pintan nada, para no mostrar un spinner ni "Todo sincronizado" que no corresponden.
@@ -68,6 +71,7 @@ class InicioAlumnoViewModel @Inject constructor(
     private val entrenamientoRepository: EntrenamientoRepository,
     private val sesionRepository: SesionRepository,
     private val conectividad: Conectividad,
+    private val catalogo: EjercicioRepository,
 ) : ViewModel() {
 
     private val sincronizacion = MutableStateFlow(Sincronizacion())
@@ -136,6 +140,9 @@ class InicioAlumnoViewModel @Inject constructor(
 
     init {
         sincronizar(avisarSiNoHayConexion = false)
+        // El catálogo para reemplazar o sumar ejercicios en la sesión (D-97): se refresca en segundo plano, sin
+        // estado en la pantalla. Si falla (sin red), se busca en el que ya está en el celular.
+        viewModelScope.launch { catalogo.sincronizar() }
     }
 
     /** "Volver a revisar" y "Reintentar". */
@@ -299,6 +306,7 @@ private fun SesionDeEntrenamiento.enCurso(seriesHechas: Int) = EntrenamientoEnCu
     posicionDelDia = posicionDelDia,
     nombreDelDia = nombreDelDia,
     seriesHechas = seriesHechas,
-    seriesTotales = ejercicios.sumOf { it.series },
+    // Las que piden los del día y sus reemplazos: un extra no tiene objetivo (D-96).
+    seriesTotales = ejercicios.sumOf { it.objetivo?.series ?: 0 },
     horaDeInicio = iniciadoEn.atZone(ZoneId.systemDefault()).toLocalTime(),
 )
