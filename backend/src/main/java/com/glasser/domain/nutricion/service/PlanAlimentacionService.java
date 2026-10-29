@@ -81,8 +81,6 @@ public class PlanAlimentacionService {
 	private static final Pattern NOMBRE_SIN_CONTROL = Pattern.compile(LimitesAlimento.SIN_CARACTERES_DE_CONTROL);
 	private static final BigDecimal CANTIDAD_MAX = new BigDecimal(LimitesPlanAlimentacion.CANTIDAD_MAX);
 	private static final int ESCALA = 2;
-	private static final BigDecimal CERO = BigDecimal.ZERO.setScale(ESCALA);
-	private static final MacrosResponse SIN_MACROS = new MacrosResponse(CERO, CERO, CERO, CERO);
 
 	private final AlumnoRepository alumnoRepository;
 	private final PlanAlimentacionRepository planRepository;
@@ -270,8 +268,8 @@ public class PlanAlimentacionService {
 				return new ComidaResuelta(comida.nombre().strip(), items);
 			}).toList();
 			MacrosResponse totales = comidas.stream().flatMap(c -> c.items().stream())
-					.map(item -> macrosDe(item.porcion(), item.cantidad())).reduce(SIN_MACROS,
-							PlanAlimentacionService::sumar);
+					.map(item -> CalculoDeMacros.macrosDe(item.porcion(), item.cantidad()))
+					.reduce(CalculoDeMacros.SIN_MACROS, CalculoDeMacros::sumar);
 			return new DiaResuelto(dia.diaSemana(), comidas, totales);
 		}).toList();
 	}
@@ -280,21 +278,6 @@ public class PlanAlimentacionService {
 		PorcionAlimento porcion = alimento.getPorciones().stream().filter(p -> p.getId().equals(item.porcionId()))
 				.findFirst().orElseThrow(() -> new ValidacionException(MENSAJE_PORCION_AJENA));
 		return new ItemResuelto(alimento, porcion, item.cantidad().setScale(ESCALA, RoundingMode.HALF_UP));
-	}
-
-	/** {@code cantidad × macros de la porción}, con 2 decimales. */
-	private static MacrosResponse macrosDe(PorcionAlimento porcion, BigDecimal cantidad) {
-		return new MacrosResponse(multiplicar(cantidad, porcion.getKcal()), multiplicar(cantidad, porcion.getProteinas()),
-				multiplicar(cantidad, porcion.getCarbohidratos()), multiplicar(cantidad, porcion.getGrasas()));
-	}
-
-	private static BigDecimal multiplicar(BigDecimal cantidad, BigDecimal macro) {
-		return cantidad.multiply(macro).setScale(ESCALA, RoundingMode.HALF_UP);
-	}
-
-	private static MacrosResponse sumar(MacrosResponse a, MacrosResponse b) {
-		return new MacrosResponse(a.kcal().add(b.kcal()), a.proteinas().add(b.proteinas()),
-				a.carbohidratos().add(b.carbohidratos()), a.grasas().add(b.grasas()));
 	}
 
 	// ---- Reglas de negocio (RF-03) ----
@@ -435,6 +418,6 @@ public class PlanAlimentacionService {
 		PorcionAlimento porcion = a.getPorcion();
 		return new AlimentoPlanificadoResponse(a.getId(), alimento.getId(), alimento.getNombre(), alimento.getMarca(),
 				porcion.getId(), porcion.getDescripcion(), porcion.getGramos(), a.getCantidad(),
-				macrosDe(porcion, a.getCantidad()));
+				CalculoDeMacros.macrosDe(porcion, a.getCantidad()));
 	}
 }

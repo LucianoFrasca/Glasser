@@ -1,5 +1,6 @@
 package com.glasser.domain.nutricion.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,4 +24,14 @@ public interface AlimentoPlanificadoComidaRepository extends JpaRepository<Alime
 			order by ap.orden
 			""")
 	List<AlimentoPlanificadoComida> findDeLaVersion(@Param("versionId") UUID versionId);
+
+	/** Los alimentos de varias comidas con alimento y porción en una sola consulta, en orden dentro de la comida. */
+	@Query("""
+			select ap from AlimentoPlanificadoComida ap
+			join fetch ap.alimento
+			join fetch ap.porcion
+			where ap.comida.id in :comidaIds
+			order by ap.orden
+			""")
+	List<AlimentoPlanificadoComida> findDeLasComidas(@Param("comidaIds") Collection<UUID> comidaIds);
 }
