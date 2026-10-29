@@ -31,6 +31,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Sumado en la parte 9: el rate limiting también tiene que cubrir los `POST` de entrenamientos (`POST /api/alumno/entrenamientos`, `.../series` y `.../finalizar`): cada uno escribe filas con ids que elige el cliente. Mientras tanto, D-44 acota las filas por cuenta (20 sesiones cada 24 horas de inicio, 200 series por sesión y fechas desde 2020), pero no la frecuencia de los pedidos.
 - Sumado en la parte 11a: el rate limiting también tiene que cubrir `POST /api/alimentos` (cada llamada escribe un alimento y una porción, y no hay tope por usuario) y `GET /api/alimentos/codigo-barras/{codigo}` (un código desconocido dispara una consulta saliente a Open Food Facts y, si lo conoce, una escritura). Mientras tanto, el servidor espera como máximo `OPEN_FOOD_FACTS_TIMEOUT_MS` (3 segundos) por consulta y guarda cada código una sola vez.
 - Sumado en la parte 11b: el rate limiting también tiene que cubrir `PUT /api/alumnos/{alumnoId}/plan-alimentacion` (cada llamada agrega hasta 1.120 alimentos planificados más sus comidas y días, y no hay tope de versiones). El tamaño de cada request ya está acotado (D-43, ver D-56) y el lock del plan serializa los guardados de un mismo alumno (3 s de espera máxima).
+- Sumado en la parte 12: el rate limiting también tiene que cubrir `POST /api/alumno/registros-comida` (cada llamada escribe un registro y hasta 20 alimentos consumidos con un id que elige el cliente). Mientras tanto, D-101 acota las filas por fecha (16 registros por alumno y fecha, 20 alimentos por registro, fechas desde 2020 hasta un día adelante), pero no la frecuencia de los pedidos ni la cantidad de fechas distintas.
 
 ## Cerradas
 
@@ -1147,6 +1148,65 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Fuera de esta parte: editar o borrar series y borrar sesiones. El rate limiting de estos `POST` queda en D-20.
 - Motivo: el alumno registra sin conexión (regla 2) y la cola reintenta, así que cada paso tiene que poder repetirse sin
   efectos; y lo ejecutado apunta a la versión con la que se hizo aunque el coach haya guardado otra mientras tanto.
+
+**D-101 — Registro de comidas del alumno: creación idempotente, macros calculados y comparativo del día (parte 12)**
+- Estado: CERRADA (2026-10-28). Usa D-101 y no D-100 porque la parte 10d ya ocupó D-100 en `main`.
+- Modelo (`V9__registro_comidas.sql`): `registro_comida` (`id` UUID que genera el cliente, `alumno_id`,
+  `comida_planificada_id`, `fecha` DATE, `modalidad` `PLAN_COMPLETO` | `EDITADO` | `REEMPLAZADO` | `LIBRE`, `creado_en`
+  con el reloj del servidor), `alimento_consumido` (alimentos de un EDITADO o REEMPLAZADO: `alimento_id`, `porcion_id`,
+  `cantidad`, `orden`) y `registro_libre_comida` (el texto de un LIBRE, 1 a 300 caracteres). `UNIQUE (alumno_id,
+  comida_planificada_id, fecha)` impide registrar dos veces la misma comida el mismo día; un FK compuesto
+  `(porcion_id, alimento_id)` impide una porción que no es del alimento; CHECK de modalidad, de `fecha >= 2020-01-01`,
+  de `cantidad > 0` y de la descripción no vacía. Ninguna FK usa `ON DELETE CASCADE` (D-38).
+- Macros (regla 5): no se guardan. Se calculan al leer como `cantidad × macros de la porción` (`CalculoDeMacros`, que
+  ahora comparte el plan de alimentación). En un LIBRE `consumido` es `null`, no 0, y no suma al comparativo. En
+  PLAN_COMPLETO tampoco se copian alimentos: lo consumido es lo planificado, que es inmutable (V8).
+- Modalidades: PLAN_COMPLETO ("Comí lo asignado", 1 toque) lleva solo ids, fecha y modalidad. EDITADO lleva solo
+  alimentos de la comida del plan y tiene que cambiar algo (una cantidad, una porción o un alimento menos). REEMPLAZADO
+  lleva al menos un alimento que no es de la comida. LIBRE lleva solo una descripción. Una combinación que no corresponde
+  responde `400` `VALIDACION` con el motivo (por ejemplo, un EDITADO idéntico al plan se pide como PLAN_COMPLETO). Los
+  alimentos son globales, MANUAL del propio alumno o los que el plan ya asigna a esa comida; cualquier otro responde
+  `400` igual que en el plan.
+- Idempotencia (D-10, D-44): `POST /api/alumno/registros-comida` responde `201` la primera vez y `200` con el registro
+  existente si el `id` ya es del alumno, sin crear ni modificar nada. Un `id` de otro alumno responde `404`. El INSERT es
+  `ON CONFLICT DO NOTHING` sin objetivo, así cubre a la vez la PK y el `UNIQUE` de comida y fecha sin abortar la
+  transacción: sin fila insertada se relee; si el registro es del alumno lo ganó otro pedido igual (`200`), si existe otro
+  registro de esa comida y fecha es un conflicto y si no, el id es de otro alumno (`404`). Dos pedidos con ids
+  distintos para la misma comida y fecha dejan un registro y responden `409` `COMIDA_YA_REGISTRADA` al resto.
+- Comida del alumno y versión (regla 4): la comida tiene que ser de su plan, de la versión vigente o de una cerrada
+  (un registro hecho sin conexión con la versión anterior se sincroniza igual); de otro alumno, inexistente o con
+  el alumno dado de baja, `404` con el mismo mensaje. La `fecha` tiene que caer en el día de la semana de esa comida
+  (`400` si no).
+- Fecha y vigencia de la versión: la `fecha` se valida contra el día de la semana de la comida, pero no contra la
+  vigencia de su versión. Es a propósito: un registro hecho sin conexión se sincroniza días después y la versión pudo
+  cerrarse en el medio. El comparativo usa la versión más nueva entre las comidas registradas y el tope de 16 registros
+  por fecha acota las filas, así que aceptar fechas fuera de la vigencia no abre una vía de abuso nueva.
+- Existencia de un UUID ajeno: el `201` de un `id` libre contra el `404` de un `id` de otro alumno deja saber si ese
+  UUID existe. Se acepta porque hay que conocer un UUID v4 (no se adivina) y porque es el mismo criterio que en
+  entrenamientos (D-44).
+- Alimentos de la comida: además de los visibles para el alumno (globales y MANUAL propios), un EDITADO o REEMPLAZADO
+  acepta los alimentos planificados en esa misma comida, que el coach dueño del plan ya autorizó (incluido un MANUAL del
+  coach). Un MANUAL de otro usuario que no está en la comida sigue respondiendo `400`.
+- Defensa en la base (V9): triggers `BEFORE UPDATE OR DELETE` hacen inmutables `registro_comida`, `alimento_consumido`
+  y `registro_libre_comida` (reusan `rechazar_cambio_de_historico()` de V5; ni el `ON CONFLICT DO NOTHING` ni el
+  `TRUNCATE` los disparan) y un trigger `BEFORE INSERT` impide que un registro tenga a la vez alimentos consumidos y
+  texto libre.
+- Fechas del cliente: la `fecha` es la del dispositivo; no puede ir más de un día adelante de la del servidor en UTC
+  (cubre las zonas horarias al este de UTC) ni ser anterior al 1 de enero de 2020 (mismo piso que D-44).
+- Topes de filas: hasta 20 alimentos por registro (como una comida del plan, D-43; el peor caso pesa menos de 10 KB
+  contra los 256 KB de `LimiteDeCuerpoFilter`) y hasta 16 registros por alumno y fecha (`409`
+  `LIMITE_DE_REGISTROS_DE_COMIDA`: 8 comidas por día de plan por 2 por las versiones que comparten día). Es un tope
+  blando que no reemplaza el rate limiting de D-20: la fecha puede variar, así que no acota las filas totales por cuenta.
+- Consulta: `GET /api/alumno/registros-comida?fecha=AAAA-MM-DD` devuelve los registros del día en el orden del plan, cada
+  uno con `asignado` (lo que el plan daba a esa comida) y `consumido`, y el `comparativo` del día: `asignado` son los
+  totales del día del plan (kcal, proteínas, carbohidratos y grasas) y `consumido` la suma de las comidas registradas.
+  El día del plan es el de la versión más nueva entre las comidas registradas; sin registros, el de la última versión
+  que empezó antes del fin de esa fecha (UTC); `asignado` es `null` si el plan no tiene ese día o todavía no existía.
+  Muestra lo registrado: no calcula comidas pendientes.
+- Fuera de esta parte: editar o borrar un registro, historial de varios días, racha y Android. El rate limiting del
+  `POST` queda en D-20.
+- Motivo: el alumno registra sin conexión (regla 2) y la cola reintenta, así que el alta tiene que poder repetirse sin
+  efectos; y el comparativo tiene que ser siempre consistente con las porciones, que son el único lugar con macros.
 
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).

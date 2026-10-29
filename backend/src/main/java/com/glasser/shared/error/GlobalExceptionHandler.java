@@ -94,6 +94,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				.body(ApiError.sinDetalles("LIMITE_DE_ENTRENAMIENTOS", LimiteDeEntrenamientosException.MENSAJE));
 	}
 
+	@ExceptionHandler(ComidaYaRegistradaException.class)
+	public ResponseEntity<ApiError> handleComidaYaRegistrada(ComidaYaRegistradaException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(ApiError.sinDetalles("COMIDA_YA_REGISTRADA", ComidaYaRegistradaException.MENSAJE));
+	}
+
+	@ExceptionHandler(LimiteDeRegistrosDeComidaException.class)
+	public ResponseEntity<ApiError> handleLimiteDeRegistrosDeComida(LimiteDeRegistrosDeComidaException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(ApiError.sinDetalles("LIMITE_DE_REGISTROS_DE_COMIDA", LimiteDeRegistrosDeComidaException.MENSAJE));
+	}
+
 	/**
 	 * Un {@code AccessDeniedException} lanzado desde un controller (por ejemplo, un claim ausente en el
 	 * token) no llega al filtro de seguridad porque este advice lo atraparía como error genérico: se

@@ -80,7 +80,9 @@ class PlanAlimentacionIntegrationTests {
 	@AfterEach
 	void limpiar() {
 		// TRUNCATE y no DELETE: los triggers de inmutabilidad rechazan el DELETE de filas del histórico.
-		jdbc.execute("TRUNCATE alimento_planificado_comida, comida_planificada, dia_plan, version_plan, plan_alimentacion");
+		// Los registros de comidas (V9) apuntan a las comidas del plan: PostgreSQL exige truncarlos juntos.
+		jdbc.execute("TRUNCATE alimento_consumido, registro_libre_comida, registro_comida, alimento_planificado_comida, "
+				+ "comida_planificada, dia_plan, version_plan, plan_alimentacion");
 		jdbc.update("DELETE FROM porcion_alimento WHERE alimento_id IN (SELECT id FROM alimento WHERE nombre LIKE ?)",
 				prefijo + "%");
 		jdbc.update("DELETE FROM alimento WHERE nombre LIKE ?", prefijo + "%");
