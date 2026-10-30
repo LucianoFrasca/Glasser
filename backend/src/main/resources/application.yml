@@ -20,6 +20,14 @@ spring:
     enabled: true
   jackson:
     time-zone: UTC
+  servlet:
+    multipart:
+      # La foto sube hasta 5 MB (D-102). Estos topes quedan por encima a propósito: el tope real es el de
+      # LimiteDeCuerpoFilter y el del service, que responden con el formato ApiError. En memoria, para que
+      # la foto (dato de salud) no pase por un archivo temporal sin cifrar.
+      max-file-size: 6MB
+      max-request-size: 6MB
+      file-size-threshold: 6MB
 
 glasser:
   jwt:
@@ -32,6 +40,11 @@ glasser:
   open-food-facts:
     base-url: ${OPEN_FOOD_FACTS_BASE_URL:https://world.openfoodfacts.org}
     timeout-ms: ${OPEN_FOOD_FACTS_TIMEOUT_MS:3000}
+
+  # Fotos de progreso: JPEG en disco local, con un nombre generado por el servidor. En el despliegue tiene
+  # que apuntar a un volumen persistente.
+  progreso:
+    directorio: ${PROGRESO_DIRECTORIO:./datos/fotos-progreso}
 
 # Swagger UI y /v3/api-docs quedan prendidos por default (desarrollo). Se apagan en el despliegue
 # con OPENAPI_ENABLED=false.

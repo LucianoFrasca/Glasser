@@ -106,6 +106,30 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				.body(ApiError.sinDetalles("LIMITE_DE_REGISTROS_DE_COMIDA", LimiteDeRegistrosDeComidaException.MENSAJE));
 	}
 
+	@ExceptionHandler(ConsentimientoRequeridoException.class)
+	public ResponseEntity<ApiError> handleConsentimientoRequerido(ConsentimientoRequeridoException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(ApiError.sinDetalles("CONSENTIMIENTO_REQUERIDO", ConsentimientoRequeridoException.MENSAJE));
+	}
+
+	@ExceptionHandler(LimiteDeFotosException.class)
+	public ResponseEntity<ApiError> handleLimiteDeFotos(LimiteDeFotosException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(ApiError.sinDetalles("LIMITE_DE_FOTOS", LimiteDeFotosException.MENSAJE));
+	}
+
+	@ExceptionHandler(ProcesamientoSaturadoException.class)
+	public ResponseEntity<ApiError> handleProcesamientoSaturado(ProcesamientoSaturadoException ex) {
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "5")
+				.body(ApiError.sinDetalles("SERVIDOR_OCUPADO", ProcesamientoSaturadoException.MENSAJE));
+	}
+
+	@ExceptionHandler(FotoDemasiadoGrandeException.class)
+	public ResponseEntity<ApiError> handleFotoDemasiadoGrande(FotoDemasiadoGrandeException ex) {
+		return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+				.body(ApiError.sinDetalles("FOTO_DEMASIADO_GRANDE", FotoDemasiadoGrandeException.MENSAJE));
+	}
+
 	/**
 	 * Un {@code AccessDeniedException} lanzado desde un controller (por ejemplo, un claim ausente en el
 	 * token) no llega al filtro de seguridad porque este advice lo atraparía como error genérico: se
