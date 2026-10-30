@@ -418,6 +418,6 @@ public class PlanAlimentacionService {
 		PorcionAlimento porcion = a.getPorcion();
 		return new AlimentoPlanificadoResponse(a.getId(), alimento.getId(), alimento.getNombre(), alimento.getMarca(),
 				porcion.getId(), porcion.getDescripcion(), porcion.getGramos(), a.getCantidad(),
-				CalculoDeMacros.macrosDe(porcion, a.getCantidad()));
+				CalculoDeMacros.macrosDe(porcion, a.getCantidad()), CalculoDeMacros.macrosDe(porcion, BigDecimal.ONE));
 	}
 }

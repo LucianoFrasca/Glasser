@@ -234,6 +234,11 @@ class PlanAlimentacionIntegrationTests {
 				.andExpect(jsonPath("$.dias[0].comidas[0].alimentos[0].macros.proteinas").value(15.0))
 				.andExpect(jsonPath("$.dias[0].comidas[0].alimentos[0].macros.carbohidratos").value(30.0))
 				.andExpect(jsonPath("$.dias[0].comidas[0].alimentos[0].macros.grasas").value(7.5))
+				// macros de una porción entera (cantidad 1), para recalcular con otra cantidad
+				.andExpect(jsonPath("$.dias[0].comidas[0].alimentos[0].macrosPorcion.kcal").value(100.0))
+				.andExpect(jsonPath("$.dias[0].comidas[0].alimentos[0].macrosPorcion.proteinas").value(10.0))
+				.andExpect(jsonPath("$.dias[0].comidas[0].alimentos[0].macrosPorcion.carbohidratos").value(20.0))
+				.andExpect(jsonPath("$.dias[0].comidas[0].alimentos[0].macrosPorcion.grasas").value(5.0))
 				.andReturn();
 
 		verComoCoach(coach, alumno.id()).andExpect(status().isOk())
