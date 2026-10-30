@@ -32,7 +32,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Sumado en la parte 11a: el rate limiting también tiene que cubrir `POST /api/alimentos` (cada llamada escribe un alimento y una porción, y no hay tope por usuario) y `GET /api/alimentos/codigo-barras/{codigo}` (un código desconocido dispara una consulta saliente a Open Food Facts y, si lo conoce, una escritura). Mientras tanto, el servidor espera como máximo `OPEN_FOOD_FACTS_TIMEOUT_MS` (3 segundos) por consulta y guarda cada código una sola vez.
 - Sumado en la parte 11b: el rate limiting también tiene que cubrir `PUT /api/alumnos/{alumnoId}/plan-alimentacion` (cada llamada agrega hasta 1.120 alimentos planificados más sus comidas y días, y no hay tope de versiones). El tamaño de cada request ya está acotado (D-43, ver D-56) y el lock del plan serializa los guardados de un mismo alumno (3 s de espera máxima).
 - Sumado en la parte 12: el rate limiting también tiene que cubrir `POST /api/alumno/registros-comida` (cada llamada escribe un registro y hasta 20 alimentos consumidos con un id que elige el cliente). Mientras tanto, D-101 acota las filas por fecha (16 registros por alumno y fecha, 20 alimentos por registro, fechas hasta 90 días atrás y un día adelante), pero no la frecuencia de los pedidos ni la cantidad de fechas distintas.
-- Sumado en la parte 13a: el rate limiting también tiene que cubrir `PUT /api/alumno/registros-peso/{fecha}` y `PUT /api/alumno/fotos-progreso/{id}` (la foto cuesta decodificar y re-codificar hasta 16 megapíxeles, y escribe un archivo de hasta 5 MB). Mientras tanto, D-105 acota las fotos (100 por alumno, tope blando), los pesos son uno por alumno y fecha, y las fechas del peso van de hoy a 7 días atrás (D-104).
+- Sumado en la parte 13a: el rate limiting también tiene que cubrir `PUT /api/alumno/registros-peso/{fecha}` y `PUT /api/alumno/fotos-progreso/{id}` (la foto cuesta decodificar y re-codificar hasta 16 megapíxeles, y escribe un archivo de hasta 5 MB). Mientras tanto, D-116 acota las fotos (100 por alumno, tope blando), los pesos son uno por alumno y fecha, y las fechas del peso van de hoy a 7 días atrás (D-115).
 
 ## Cerradas
 
@@ -1214,7 +1214,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Motivo: el alumno registra sin conexión (regla 2) y la cola reintenta, así que el alta tiene que poder repetirse sin
   efectos; y el comparativo tiene que ser siempre consistente con las porciones, que son el único lugar con macros.
 
-**D-102 — Subida de fotos: tope propio de 5 MB solo en esa ruta (parte 13a)**
+**D-113 — Subida de fotos: tope propio de 5 MB solo en esa ruta (parte 13a)**
 - Estado: CERRADA (2026-10-30). Cierra la nota "a futuro" de D-43.
 - Decisión: `LimiteDeCuerpoFilter` conserva los 256 KB para toda la API y exceptúa solo `PUT
   /api/alumno/fotos-progreso/{uuid}`, que acepta hasta 5 MB de foto más 64 KB de sobrecosto del multipart
@@ -1226,11 +1226,11 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   memoria y no pasa por un archivo temporal sin cifrar.
 - Motivo: la foto no entra en 256 KB, pero relajar el filtro para toda la API reabriría el problema que D-43 cerró.
 
-**D-103 — Peso corporal: un peso por día, última escritura gana (parte 13a)**
+**D-114 — Peso corporal: un peso por día, última escritura gana (parte 13a)**
 - Estado: CERRADA (2026-10-30).
 - Modelo (`V10__progreso.sql`): `registro_peso` (`id` UUID del cliente, `alumno_id`, `fecha` DATE, `kg` `NUMERIC(4,1)`,
   `creado_en`, `actualizado_en`). `UNIQUE (alumno_id, fecha)`, `CHECK (kg BETWEEN 20 AND 500)`, `CHECK (fecha >=
-  2020-01-01)`. Sin triggers de inmutabilidad: el peso se reemplaza y se borra (D-110), a diferencia de lo ejecutado.
+  2020-01-01)`. Sin triggers de inmutabilidad: el peso se reemplaza y se borra (D-121), a diferencia de lo ejecutado.
 - Contrato: `PUT /api/alumno/registros-peso/{fecha}` con `{id, kg}`. `kg` entero o con 1 decimal (72 o 72,5; 72.50 vale,
   72.55 responde `400`, nunca se redondea en silencio) y la respuesta lo devuelve siempre con 1 decimal.
 - Idempotencia (D-10): un solo `INSERT ... ON CONFLICT (alumno_id, fecha) DO UPDATE`, así dos pedidos simultáneos no
@@ -1244,7 +1244,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Rango del listado: `GET /api/alumno/registros-peso?desde=&hasta=` ordena por fecha y por defecto devuelve los últimos
   90 días hasta hoy (UTC). Un rango explícito no puede pasar de 366 días (`400`), lo que acota la respuesta.
 
-**D-104 — Fecha del peso: hoy en UTC hasta 7 días atrás (parte 13a)**
+**D-115 — Fecha del peso: hoy en UTC hasta 7 días atrás (parte 13a)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: la fecha de un peso no puede ser futura, con la tolerancia de reloj de entrenamiento (5 minutos,
   `LimitesEntrenamiento.TOLERANCIA_FUTURO`, aplicada sobre el instante del servidor antes de pasarlo a fecha UTC), ni de
@@ -1254,7 +1254,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Pendiente para Android: calcular la fecha con la zona del dispositivo y, si el servidor la rechaza por futura, no
   reintentar.
 
-**D-105 — Fotos de progreso: modelo, idempotencia y límites (parte 13a)**
+**D-116 — Fotos de progreso: modelo, idempotencia y límites (parte 13a)**
 - Estado: CERRADA (2026-10-30).
 - Modelo: `foto_progreso` (`id` UUID del cliente, `alumno_id`, `fecha`, `archivo` UUID único del servidor, `bytes`
   del JPEG ya re-codificado, `creado_en`). `CHECK (bytes BETWEEN 1 AND 5242880)` y de fecha. Fotos libres: sin tipos.
@@ -1266,7 +1266,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Límites: 5 MB por foto y 100 por alumno (`409` `LIMITE_DE_FOTOS`). El tope de 100 es blando, como en D-44 y D-101: dos
   subidas simultáneas pueden pasarlo por una foto y no reemplaza el rate limiting de D-20.
 
-**D-106 — Validación y re-codificación de la imagen (parte 13a)**
+**D-117 — Validación y re-codificación de la imagen (parte 13a)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: `ProcesadorDeImagen` no mira el `Content-Type` ni el nombre del cliente. Comprueba la firma de los bytes
   (JPEG o PNG), lee las dimensiones del encabezado con ImageIO antes de reservar memoria y rechaza más de 4000 píxeles por
@@ -1279,7 +1279,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   ya girados (lo hace al comprimir).
 - Sin dependencias nuevas.
 
-**D-107 — Almacenamiento de archivos detrás de una interfaz (parte 13a)**
+**D-118 — Almacenamiento de archivos detrás de una interfaz (parte 13a)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: `AlmacenDeArchivos` (`guardar`, `leer`, `borrar`) con una implementación en disco local, `AlmacenEnDisco`, en
   el directorio `glasser.progreso.directorio` (variable `PROGRESO_DIRECTORIO`, por defecto `./datos/fotos-progreso`, que
@@ -1298,7 +1298,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Pendiente: un barrido de archivos huérfanos (sin fila) y de `subida-*.tmp` que queden tras una caída del proceso, y
   copia de seguridad del directorio.
 
-**D-108 — Consentimiento requerido para guardar peso y fotos (parte 13a)**
+**D-119 — Consentimiento requerido para guardar peso y fotos (parte 13a)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: guardar un peso o subir una foto exige `alumno.consentimiento_en` no nulo (RNF-27); si falta responde `409`
   `CONSENTIMIENTO_REQUERIDO` y no se escribe nada. Leer y borrar no lo exigen (RNF-29: el alumno siempre puede borrar lo suyo).
@@ -1307,7 +1307,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   progreso, sin infraestructura nueva. Queda pendiente decidir si entrenamientos y comidas también lo exigen.
 - `409` y no `403` para que un cliente no lo confunda con un token inválido.
 
-**D-109 — Visibilidad: el coach lee el peso, las fotos son solo del alumno (parte 13a)**
+**D-120 — Visibilidad: el coach lee el peso, las fotos son solo del alumno (parte 13a)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: `GET /api/alumnos/{alumnoId}/registros-peso` para el coach, con el aislamiento de la parte 6
   (`findByIdAndCoachId`): un alumno de otro coach o inexistente responde `404`. Las fotos no tienen ruta de coach.
@@ -1315,22 +1315,22 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   no-store, private` y `X-Content-Type-Options: nosniff`, y solo si la foto es del alumno autenticado (`404` si no, igual que
   una inexistente o con el archivo faltante).
 
-**D-110 — Borrado de peso y de fotos (parte 13a)**
+**D-121 — Borrado de peso y de fotos (parte 13a)**
 - Estado: CERRADA (2026-10-30).
 - Decisión (RNF-29): `DELETE /api/alumno/registros-peso/{fecha}` y `DELETE /api/alumno/fotos-progreso/{id}` responden `204`.
-  La foto se borra con su archivo (D-107). Un recurso que no existe o es de otro alumno responde `404`: un reintento de un
+  La foto se borra con su archivo (D-118). Un recurso que no existe o es de otro alumno responde `404`: un reintento de un
   borrado que ya se hizo también recibe `404` y el cliente lo tiene que tratar como hecho.
 - Sin triggers de inmutabilidad en estas tablas, a diferencia de D-101.
 
-**D-111 — Qué queda fuera de la parte 13a**
+**D-122 — Qué queda fuera de la parte 13a**
 - Estado: CERRADA (2026-10-30).
-- Fuera: el rate limiting de estos endpoints (D-20), el barrido de archivos huérfanos (D-107), la pantalla del coach y
+- Fuera: el rate limiting de estos endpoints (D-20), el barrido de archivos huérfanos (D-118), la pantalla del coach y
   Android.
 - Pendientes: exigir el consentimiento (RNF-27) en `entrenamiento` y en el registro de comidas (parte propia; no se toca
-  la parte 12 desde acá); el barrido de huérfanos y de `subida-*.tmp` (D-107); un test multipart con Tomcat real
+  la parte 12 desde acá); el barrido de huérfanos y de `subida-*.tmp` (D-118); un test multipart con Tomcat real
   (`RANDOM_PORT`) para comprobar de punta a punta el `411` y el `413`.
 
-**D-112 — La foto se procesa fuera de la transacción y con cupo (parte 13a)**
+**D-123 — La foto se procesa fuera de la transacción y con cupo (parte 13a)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: `subir` no es transaccional. Una transacción corta valida consentimiento, idempotencia y el tope de 100;
   después se normaliza y se guarda el archivo sin conexión de base tomada; otra transacción corta hace el INSERT
@@ -1351,7 +1351,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   deserializarlo completo en memoria. La rutina más grande posible (7 días × 20 ejercicios con notas de 200
   caracteres) pesa unos 55 KB, y menos de 200 KB aun si el cliente escapara cada carácter de las notas como
   `\uXXXX`, así que el tope no recorta ningún request válido.
-- Cerrado en la parte 13a: la subida de fotos de progreso tiene su propio tope de 5 MB solo en su ruta (D-102); el resto de la API conserva los 256 KB.
+- Cerrado en la parte 13a: la subida de fotos de progreso tiene su propio tope de 5 MB solo en su ruta (D-113); el resto de la API conserva los 256 KB.
 
 **D-38 — Rutinas versionadas: una versión nueva completa por guardado, cerrada inmutable, FK sin cascada**
 - Estado: CERRADA (2026-10-21).

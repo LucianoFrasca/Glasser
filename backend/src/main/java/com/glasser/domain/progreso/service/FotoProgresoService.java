@@ -61,7 +61,7 @@ public class FotoProgresoService {
 	 * foto nueva se valida y se re-codifica a JPEG, se guarda el archivo y después la fila: si la fila falla
 	 * se borra el archivo, y si el archivo falla no queda fila. Dos pedidos simultáneos con el mismo id
 	 * dejan una sola foto. No es transaccional: decodificar y escribir en disco no tienen que tener tomada una
-	 * conexión de la base (D-112), así que hay una transacción corta antes y otra después.
+	 * conexión de la base (D-123), así que hay una transacción corta antes y otra después.
 	 */
 	public ResultadoDeAlta<FotoProgresoResponse> subir(UUID alumnoId, UUID id, LocalDate fecha, byte[] contenido) {
 		ResultadoDeAlta<FotoProgresoResponse> existente = transaccion

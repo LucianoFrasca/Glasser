@@ -22,7 +22,7 @@ spring:
     time-zone: UTC
   servlet:
     multipart:
-      # La foto sube hasta 5 MB (D-102). Estos topes quedan por encima a propósito: el tope real es el de
+      # La foto sube hasta 5 MB (D-113). Estos topes quedan por encima a propósito: el tope real es el de
       # LimiteDeCuerpoFilter y el del service, que responden con el formato ApiError. En memoria, para que
       # la foto (dato de salud) no pase por un archivo temporal sin cifrar.
       max-file-size: 6MB

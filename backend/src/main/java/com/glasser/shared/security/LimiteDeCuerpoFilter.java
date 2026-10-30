@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  * porque su tamaño no se puede conocer de antemano; los clientes de la app siempre lo mandan.
  * Corre antes que la cadena de seguridad, así un cuerpo enorme no llega ni a validar el token.
  * La única excepción es la subida de una foto de progreso ({@code PUT /api/alumno/fotos-progreso/{id}}),
- * que tiene su propio tope, {@link #MAX_BYTES_FOTO} (D-102); el resto de la API conserva los 256 KB.
+ * que tiene su propio tope, {@link #MAX_BYTES_FOTO} (D-113); el resto de la API conserva los 256 KB.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)

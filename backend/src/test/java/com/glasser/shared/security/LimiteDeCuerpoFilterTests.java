@@ -14,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * El tope general es de 256 KB (D-43); la única ruta con otro tope es la subida de una foto de progreso
- * (D-102), y solo con PUT.
+ * (D-113), y solo con PUT.
  */
 class LimiteDeCuerpoFilterTests {
 
