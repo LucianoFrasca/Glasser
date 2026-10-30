@@ -12,6 +12,8 @@ import java.util.UUID;
 import com.glasser.domain.alumno.entity.Alumno;
 import com.glasser.domain.alumno.entity.EstadoAlumno;
 import com.glasser.domain.alumno.repository.AlumnoRepository;
+import com.glasser.domain.engagement.entity.TipoEvento;
+import com.glasser.domain.engagement.service.EventoActividadService;
 import com.glasser.domain.entrenamiento.dto.LimitesEntrenamiento;
 import com.glasser.domain.entrenamiento.service.ResultadoDeAlta;
 import com.glasser.domain.progreso.dto.LimitesProgreso;
@@ -39,11 +41,14 @@ public class RegistroPesoService {
 
 	private final AlumnoRepository alumnoRepository;
 	private final RegistroPesoRepository pesoRepository;
+	private final EventoActividadService eventoService;
 	private final Clock clock;
 
-	public RegistroPesoService(AlumnoRepository alumnoRepository, RegistroPesoRepository pesoRepository, Clock clock) {
+	public RegistroPesoService(AlumnoRepository alumnoRepository, RegistroPesoRepository pesoRepository,
+			EventoActividadService eventoService, Clock clock) {
 		this.alumnoRepository = alumnoRepository;
 		this.pesoRepository = pesoRepository;
+		this.eventoService = eventoService;
 		this.clock = clock;
 	}
 
@@ -77,6 +82,10 @@ public class RegistroPesoService {
 				throw e;
 			}
 			throw new RecursoNoEncontradoException();
+		}
+		if (creado) {
+			// Reemplazar el peso del mismo día no suma otro evento (D-124).
+			eventoService.registrarEnFecha(alumnoId, TipoEvento.PESO_REGISTRADO, request.id(), fecha);
 		}
 		return new ResultadoDeAlta<>(new RegistroPesoResponse(request.id(), fecha, kg), creado);
 	}

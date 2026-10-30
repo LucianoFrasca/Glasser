@@ -1,0 +1,41 @@
+package com.glasser.domain.engagement.repository;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
+import com.glasser.domain.engagement.entity.EventoActividad;
+import com.glasser.domain.engagement.entity.TipoEvento;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface EventoActividadRepository extends JpaRepository<EventoActividad, UUID> {
+
+	/**
+	 * Inserta el evento salvo que ese registro de origen ya haya generado uno (UNIQUE tipo + referencia): un
+	 * reintento no duplica. Devuelve 1 si lo creó y 0 si ya existía. Es un INSERT ... ON CONFLICT y no un
+	 * {@code save}, igual que el resto de las altas idempotentes (D-10).
+	 */
+	@Modifying(flushAutomatically = true)
+	@Query(value = """
+			INSERT INTO evento_actividad (id, alumno_id, tipo, referencia_id, ocurrido_en, fecha_local)
+			VALUES (:id, :alumnoId, :tipo, :referenciaId, :ocurridoEn, :fechaLocal)
+			ON CONFLICT (tipo, referencia_id) DO NOTHING
+			""", nativeQuery = true)
+	int insertarSiNoExiste(@Param("id") UUID id, @Param("alumnoId") UUID alumnoId, @Param("tipo") String tipo,
+			@Param("referenciaId") UUID referenciaId, @Param("ocurridoEn") Instant ocurridoEn,
+			@Param("fechaLocal") LocalDate fechaLocal);
+
+	/** Días locales distintos del alumno con eventos de esos tipos hasta {@code hasta}, del más viejo al más nuevo. */
+	@Query("""
+			select distinct e.fechaLocal from EventoActividad e
+			where e.alumno.id = :alumnoId and e.tipo in :tipos and e.fechaLocal <= :hasta
+			order by e.fechaLocal
+			""")
+	List<LocalDate> fechasConActividad(@Param("alumnoId") UUID alumnoId, @Param("tipos") Collection<TipoEvento> tipos,
+			@Param("hasta") LocalDate hasta);
+}

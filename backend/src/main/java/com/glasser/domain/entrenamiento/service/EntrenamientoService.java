@@ -17,6 +17,8 @@ import com.glasser.domain.ejercicio.entity.Ejercicio;
 import com.glasser.domain.ejercicio.repository.EjercicioRepository;
 import com.glasser.domain.entrenamiento.dto.EntrenamientoResponse;
 import com.glasser.domain.entrenamiento.dto.EntrenamientosPaginaResponse;
+import com.glasser.domain.engagement.entity.TipoEvento;
+import com.glasser.domain.engagement.service.EventoActividadService;
 import com.glasser.domain.entrenamiento.dto.FinalizarEntrenamientoRequest;
 import com.glasser.domain.entrenamiento.dto.IniciarEntrenamientoRequest;
 import com.glasser.domain.entrenamiento.dto.LimitesEntrenamiento;
@@ -72,18 +74,20 @@ public class EntrenamientoService {
 	private final DiaRutinaRepository diaRutinaRepository;
 	private final EjercicioRutinaRepository ejercicioRutinaRepository;
 	private final EjercicioRepository ejercicioRepository;
+	private final EventoActividadService eventoService;
 	private final Clock clock;
 
 	public EntrenamientoService(AlumnoRepository alumnoRepository, EntrenamientoRepository entrenamientoRepository,
 			SerieRealizadaRepository serieRepository, DiaRutinaRepository diaRutinaRepository,
 			EjercicioRutinaRepository ejercicioRutinaRepository, EjercicioRepository ejercicioRepository,
-			Clock clock) {
+			EventoActividadService eventoService, Clock clock) {
 		this.alumnoRepository = alumnoRepository;
 		this.entrenamientoRepository = entrenamientoRepository;
 		this.serieRepository = serieRepository;
 		this.diaRutinaRepository = diaRutinaRepository;
 		this.ejercicioRutinaRepository = ejercicioRutinaRepository;
 		this.ejercicioRepository = ejercicioRepository;
+		this.eventoService = eventoService;
 		this.clock = clock;
 	}
 
@@ -193,7 +197,9 @@ public class EntrenamientoService {
 			throw new ValidacionException("El entrenamiento no puede terminar antes de haber empezado.");
 		}
 		entrenamiento.finalizar(finalizadoEn);
-		return aResponse(entrenamientoRepository.saveAndFlush(entrenamiento));
+		EntrenamientoRealizado guardado = entrenamientoRepository.saveAndFlush(entrenamiento);
+		eventoService.registrarEnInstante(alumnoId, TipoEvento.ENTRENAMIENTO_FINALIZADO, entrenamientoId, finalizadoEn);
+		return aResponse(guardado);
 	}
 
 	/**

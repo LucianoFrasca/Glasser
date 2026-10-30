@@ -23,6 +23,8 @@ import java.util.stream.Collectors;
 
 import com.glasser.domain.alumno.entity.EstadoAlumno;
 import com.glasser.domain.alumno.repository.AlumnoRepository;
+import com.glasser.domain.engagement.entity.TipoEvento;
+import com.glasser.domain.engagement.service.EventoActividadService;
 import com.glasser.domain.entrenamiento.service.ResultadoDeAlta;
 import com.glasser.domain.nutricion.dto.AlimentoConsumidoRequest;
 import com.glasser.domain.nutricion.dto.AlimentoConsumidoResponse;
@@ -84,13 +86,14 @@ public class RegistroComidaService {
 	private final AlimentoRepository alimentoRepository;
 	private final VersionPlanRepository versionRepository;
 	private final DiaPlanRepository diaRepository;
+	private final EventoActividadService eventoService;
 	private final Clock clock;
 
 	public RegistroComidaService(AlumnoRepository alumnoRepository, RegistroComidaRepository registroRepository,
 			AlimentoConsumidoRepository consumidoRepository, RegistroLibreComidaRepository libreRepository,
 			ComidaPlanificadaRepository comidaRepository, AlimentoPlanificadoComidaRepository planificadoRepository,
 			AlimentoRepository alimentoRepository, VersionPlanRepository versionRepository,
-			DiaPlanRepository diaRepository, Clock clock) {
+			DiaPlanRepository diaRepository, EventoActividadService eventoService, Clock clock) {
 		this.alumnoRepository = alumnoRepository;
 		this.registroRepository = registroRepository;
 		this.consumidoRepository = consumidoRepository;
@@ -100,6 +103,7 @@ public class RegistroComidaService {
 		this.alimentoRepository = alimentoRepository;
 		this.versionRepository = versionRepository;
 		this.diaRepository = diaRepository;
+		this.eventoService = eventoService;
 		this.clock = clock;
 	}
 
@@ -155,6 +159,7 @@ public class RegistroComidaService {
 		}
 		if (insertados == 1) {
 			guardarContenido(registro, request, consumos);
+			eventoService.registrarEnFecha(alumnoId, TipoEvento.COMIDA_REGISTRADA, request.id(), fecha);
 		}
 		return new ResultadoDeAlta<>(armarRespuestas(List.of(registro)).get(0), insertados == 1);
 	}

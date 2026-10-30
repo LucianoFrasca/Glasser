@@ -1340,6 +1340,33 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   `SERVIDOR_OCUPADO` con `Retry-After`; el cliente reintenta con el mismo `id` (idempotente). Un `OutOfMemoryError` no se
   captura: el presupuesto y el cupo son la defensa.
 
+**D-124 — Eventos de actividad de solo alta y zona horaria por alumno (parte 15a-1)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: `evento_actividad` (V11) registra `ENTRENAMIENTO_FINALIZADO`, `COMIDA_REGISTRADA` y `PESO_REGISTRADO`, con
+  `referencia_id` (el registro de origen), `ocurrido_en` y `fecha_local`. `UNIQUE (tipo, referencia_id)` da la idempotencia
+  (`INSERT ... ON CONFLICT DO NOTHING`, D-10) y el trigger `rechazar_cambio_de_historico` (V5) impide `UPDATE` y `DELETE`.
+  Sin backfill: los eventos arrancan vacíos.
+- `fecha_local` se calcula al emitir con la zona del alumno en ese momento y no se recalcula: cambiar la zona
+  (`PUT /api/alumno/zona-horaria`, zona de `ZoneId.getAvailableZoneIds()`, si no `400`) vale hacia adelante.
+  `alumno.zona_horaria` es `NOT NULL` con default `America/Argentina/Buenos_Aires`.
+- Entrenamiento: el día sale de `finalizadoEn` (hora real del dispositivo) en la zona del alumno. Comida y peso: el día es
+  la fecha que informa el dispositivo, así una sincronización tardía no corre la actividad al día de la sincronización.
+- El evento se emite en la misma transacción del registro. Un reintento que responde `200` no emite; guardar de nuevo el peso
+  del mismo día tampoco (solo emite cuando el peso es nuevo, `201`).
+- Reloj: `ClockConfig` sigue en UTC; el servicio de racha usa `clock.withZone(zona del alumno)` para "hoy" y para el lunes
+  de la semana (la semana empieza el lunes).
+
+**D-125 — La racha se deriva de los eventos, sin tabla propia (parte 15a-1)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: la racha actual y la máxima se calculan al consultar (`GET /api/alumno/engagement/racha`) sobre los días
+  distintos con entrenamiento o comida (el peso no cuenta). Son unos cientos de días por alumno y año, leídos con el índice
+  `(alumno_id, fecha_local)`, y como los eventos son inmutables la máxima histórica siempre se puede recalcular. Una tabla de
+  racha obligaría a mantener un contador consistente con reintentos y cambios de zona, con más riesgo y sin ganancia medible.
+- Reglas: la racha cuenta días con actividad; entre dos de ellos puede haber un día vacío (día de gracia, no suma) y con dos
+  vacíos seguidos se corta. La racha vigente existe si la última actividad es de hoy, ayer o anteayer. `enRiesgoHoy`: hay
+  racha vigente y todavía no hubo actividad hoy. La respuesta incluye `diasActivosEstaSemana` (del lunes a hoy).
+- Si el volumen lo pidiera, se puede cachear la máxima en una tabla sin cambiar el contrato.
+
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).
 - Decisión: `LimiteDeCuerpoFilter` corre antes que la cadena de seguridad y responde `413`

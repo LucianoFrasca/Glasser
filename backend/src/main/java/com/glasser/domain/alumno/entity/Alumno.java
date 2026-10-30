@@ -24,6 +24,8 @@ import jakarta.persistence.Table;
 @Table(name = "alumno")
 public class Alumno {
 
+	public static final String ZONA_POR_DEFECTO = "America/Argentina/Buenos_Aires";
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
@@ -45,6 +47,10 @@ public class Alumno {
 
 	@Column(name = "creado_en", nullable = false)
 	private Instant creadoEn;
+
+	/** Zona IANA con la que se corta el día y la semana del alumno (racha). Ya validada por el servicio. */
+	@Column(name = "zona_horaria", nullable = false)
+	private String zonaHoraria = ZONA_POR_DEFECTO;
 
 	protected Alumno() {
 	}
@@ -79,6 +85,14 @@ public class Alumno {
 
 	public Instant getCreadoEn() {
 		return creadoEn;
+	}
+
+	public String getZonaHoraria() {
+		return zonaHoraria;
+	}
+
+	public void cambiarZonaHoraria(String zonaHoraria) {
+		this.zonaHoraria = zonaHoraria;
 	}
 
 	/** Solo un alumno ACTIVO se puede pausar (lesión, vacaciones). */
