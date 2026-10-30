@@ -1,6 +1,7 @@
 package com.glasser.shared.error;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -65,6 +66,15 @@ class GlobalExceptionHandlerReglasTests {
 	}
 
 	@Test
+	void sinCupoParaProcesarUnaFotoResponde503ConReintentoYSuPropioCodigo() throws Exception {
+		mockMvc.perform(get("/prueba/saturado"))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(header().string("Retry-After", "5"))
+				.andExpect(jsonPath("$.codigo").value("SERVIDOR_OCUPADO"))
+				.andExpect(jsonPath("$.mensaje").value(ProcesamientoSaturadoException.MENSAJE));
+	}
+
+	@Test
 	void accesoDenegadoDesdeUnControllerResponde403ConElCuerpoDeSinPermisoYNoUn500() throws Exception {
 		mockMvc.perform(get("/prueba/denegado"))
 				.andExpect(status().isForbidden())
@@ -97,6 +107,11 @@ class GlobalExceptionHandlerReglasTests {
 		@GetMapping("/prueba/limite")
 		void limite() {
 			throw new LimiteDeEntrenamientosException();
+		}
+
+		@GetMapping("/prueba/saturado")
+		void saturado() {
+			throw new ProcesamientoSaturadoException();
 		}
 
 		@GetMapping("/prueba/denegado")

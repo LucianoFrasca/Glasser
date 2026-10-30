@@ -15,3 +15,6 @@ desktop.ini
 # Backend
 target/
 .env
+
+# Fotos de progreso locales (datos de salud)
+backend/datos/
