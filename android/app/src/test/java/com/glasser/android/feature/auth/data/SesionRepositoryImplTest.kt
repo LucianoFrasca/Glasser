@@ -17,6 +17,9 @@ import com.glasser.android.feature.rutinas.data.toEntidades
 import com.glasser.android.testutil.FakeAlarmaDeDescanso
 import com.glasser.android.testutil.FakeAlumnoDao
 import com.glasser.android.testutil.FakeDescansoDao
+import com.glasser.android.testutil.FakeAlimentoDao
+import com.glasser.android.testutil.FakeRegistroComidaDao
+import com.glasser.android.testutil.FakePlanAlimentacionDao
 import com.glasser.android.testutil.FakeAuthApi
 import com.glasser.android.testutil.FakeMeApi
 import com.glasser.android.testutil.FakeEntrenamientoDao
@@ -81,6 +84,7 @@ class SesionRepositoryImplTest {
         val entrenamientoDao = FakeEntrenamientoDao(outboxDao)
         val datosLocales = DatosLocalesDeUsuarioRoom(
             TransaccionDirecta(), alumnoDao, rutinaDao, entrenamientoDao, FakeDescansoDao(entrenamientoDao),
+            FakePlanAlimentacionDao(), FakeRegistroComidaDao(), FakeAlimentoDao(),
         )
         return SesionRepositoryImpl(
             authApi = authApi,

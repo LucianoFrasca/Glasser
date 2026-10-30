@@ -16,6 +16,18 @@ import com.glasser.android.feature.entrenamiento.data.EjercicioDeSesionEntity
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoEntity
 import com.glasser.android.feature.entrenamiento.data.SerieEntity
+import com.glasser.android.feature.nutricion.data.AlimentoConsumidoEntity
+import com.glasser.android.feature.nutricion.data.AlimentoDao
+import com.glasser.android.feature.nutricion.data.AlimentoEntity
+import com.glasser.android.feature.nutricion.data.AlimentoPlanificadoEntity
+import com.glasser.android.feature.nutricion.data.ComidaPlanificadaEntity
+import com.glasser.android.feature.nutricion.data.CopiaComidaConverter
+import com.glasser.android.feature.nutricion.data.DiaPlanEntity
+import com.glasser.android.feature.nutricion.data.PlanAlimentacionDao
+import com.glasser.android.feature.nutricion.data.PlanAlimentacionEntity
+import com.glasser.android.feature.nutricion.data.PorcionAlimentoEntity
+import com.glasser.android.feature.nutricion.data.RegistroComidaDao
+import com.glasser.android.feature.nutricion.data.RegistroComidaEntity
 import com.glasser.android.feature.rutinas.data.DiaRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.EjercicioDao
 import com.glasser.android.feature.rutinas.data.EjercicioEntity
@@ -34,7 +46,8 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
  * del consentimiento (D-55, D-56), rutina vigente también para el propio alumno (D-58) y marca local
  * del consentimiento aceptado (D-63); v5 sesiones y series del entrenamiento (D-76) y retención de
  * filas de la cola para deshacer, con `outbox.elegibleDesde` (D-77); v6 descanso en curso entre series
- * (D-83); v7 reemplazos y extras de cada sesión (D-96).
+ * (D-83); v7 reemplazos y extras de cada sesión (D-96); v8 nutrición del alumno: plan de alimentación vigente
+ * (D-102), alimentos y porciones guardados (D-104) y registro de comidas (D-103).
  */
 @Database(
     entities = [
@@ -50,11 +63,19 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
         SerieEntity::class,
         DescansoEntity::class,
         EjercicioDeSesionEntity::class,
+        PlanAlimentacionEntity::class,
+        DiaPlanEntity::class,
+        ComidaPlanificadaEntity::class,
+        AlimentoPlanificadoEntity::class,
+        AlimentoEntity::class,
+        PorcionAlimentoEntity::class,
+        RegistroComidaEntity::class,
+        AlimentoConsumidoEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
-@TypeConverters(CopiaDiaConverter::class)
+@TypeConverters(CopiaDiaConverter::class, CopiaComidaConverter::class)
 abstract class GlasserDatabase : RoomDatabase() {
 
     abstract fun alumnoDao(): AlumnoDao
@@ -70,6 +91,12 @@ abstract class GlasserDatabase : RoomDatabase() {
     abstract fun entrenamientoDao(): EntrenamientoDao
 
     abstract fun descansoDao(): DescansoDao
+
+    abstract fun planAlimentacionDao(): PlanAlimentacionDao
+
+    abstract fun alimentoDao(): AlimentoDao
+
+    abstract fun registroComidaDao(): RegistroComidaDao
 
     companion object {
         const val NOMBRE = "glasser.db"

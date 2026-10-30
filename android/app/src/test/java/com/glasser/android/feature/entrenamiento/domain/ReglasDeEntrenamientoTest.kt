@@ -193,4 +193,31 @@ class ReglasDeEntrenamientoTest {
         assertEquals(EstadoDeEnvio(0, false, 0), estadoDeEnvio(emptyList()))
         assertEquals(EstadoDeEnvio(0, false, 0), estadoDeEnvio(listOf(ConteoEnCola(OperacionEnCola.OTRA, true, 1))))
     }
+
+    @Test
+    fun `las comidas se cuentan aparte y las pendientes encienden hay datos sin enviar sin sumar series`() {
+        val estado = estadoDeEnvio(
+            listOf(
+                ConteoEnCola(OperacionEnCola.COMIDA, rechazada = false, cantidad = 2),
+                ConteoEnCola(OperacionEnCola.COMIDA, rechazada = true, cantidad = 1),
+                ConteoEnCola(OperacionEnCola.SERIE, rechazada = true, cantidad = 4),
+            ),
+        )
+
+        assertEquals(
+            EstadoDeEnvio(
+                seriesSinEnviar = 0,
+                hayOtrasOperacionesSinEnviar = true,
+                seriesRechazadas = 4,
+                comidasSinEnviar = 2,
+                comidasRechazadas = 1,
+            ),
+            estado,
+        )
+        // Una comida rechazada sola no deja nada sin enviar.
+        assertEquals(
+            EstadoDeEnvio(0, false, 0, comidasSinEnviar = 0, comidasRechazadas = 1),
+            estadoDeEnvio(listOf(ConteoEnCola(OperacionEnCola.COMIDA, true, 1))),
+        )
+    }
 }

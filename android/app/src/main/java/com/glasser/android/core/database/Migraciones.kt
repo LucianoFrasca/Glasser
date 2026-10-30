@@ -204,6 +204,96 @@ object Migraciones {
         }
     }
 
+    /**
+     * v7 -> v8: nutrición del alumno, con tablas vacías. Solo agrega tablas e índices; no toca datos.
+     * 1. Copia del plan de alimentación vigente (D-102): `plan_alimentacion` → `dia_plan` →
+     *    `comida_planificada` → `alimento_planificado`.
+     * 2. Alimentos y porciones guardados, con el alumno en la clave (D-104): `alimento` y `porcion_alimento`.
+     * 3. Registro de comidas (D-103): `registro_comida`, única por alumno, comida y fecha, y
+     *    `alimento_consumido`.
+     * Todas las claves foráneas son sin cascada, como el resto de la base.
+     */
+    val DE_7_A_8: Migration = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `plan_alimentacion` (`alumnoId` TEXT NOT NULL, `versionId` TEXT NOT NULL, " +
+                    "`numero` INTEGER NOT NULL, `fechaInicioMillis` INTEGER NOT NULL, PRIMARY KEY(`alumnoId`))",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `dia_plan` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, " +
+                    "`diaSemana` TEXT NOT NULL, `kcalCentesimas` INTEGER NOT NULL, `proteinasCentesimas` INTEGER NOT NULL, " +
+                    "`carbohidratosCentesimas` INTEGER NOT NULL, `grasasCentesimas` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                    "FOREIGN KEY(`alumnoId`) REFERENCES `plan_alimentacion`(`alumnoId`) " +
+                    "ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_dia_plan_alumnoId` ON `dia_plan` (`alumnoId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `comida_planificada` (`id` TEXT NOT NULL, `diaId` TEXT NOT NULL, " +
+                    "`alumnoId` TEXT NOT NULL, `nombre` TEXT NOT NULL, `orden` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                    "FOREIGN KEY(`diaId`) REFERENCES `dia_plan`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_comida_planificada_diaId` ON `comida_planificada` (`diaId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_comida_planificada_alumnoId` ON `comida_planificada` (`alumnoId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `alimento_planificado` (`id` TEXT NOT NULL, `comidaId` TEXT NOT NULL, " +
+                    "`alumnoId` TEXT NOT NULL, `orden` INTEGER NOT NULL, `alimentoId` TEXT NOT NULL, `nombre` TEXT NOT NULL, " +
+                    "`marca` TEXT, `porcionId` TEXT NOT NULL, `porcionDescripcion` TEXT NOT NULL, " +
+                    "`porcionGramosCentesimas` INTEGER NOT NULL, `cantidadCentesimas` INTEGER NOT NULL, " +
+                    "`kcalCentesimas` INTEGER NOT NULL, `proteinasCentesimas` INTEGER NOT NULL, " +
+                    "`carbohidratosCentesimas` INTEGER NOT NULL, `grasasCentesimas` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                    "FOREIGN KEY(`comidaId`) REFERENCES `comida_planificada`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_alimento_planificado_comidaId` ON `alimento_planificado` (`comidaId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_alimento_planificado_alumnoId` ON `alimento_planificado` (`alumnoId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `alimento` (`alumnoId` TEXT NOT NULL, `id` TEXT NOT NULL, `nombre` TEXT NOT NULL, " +
+                    "`marca` TEXT, `nombreBusqueda` TEXT NOT NULL, `codigoBarras` TEXT, `fuente` TEXT NOT NULL, " +
+                    "PRIMARY KEY(`alumnoId`, `id`))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_alimento_alumnoId_codigoBarras` ON `alimento` (`alumnoId`, `codigoBarras`)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `porcion_alimento` (`alumnoId` TEXT NOT NULL, `id` TEXT NOT NULL, " +
+                    "`alimentoId` TEXT NOT NULL, `orden` INTEGER NOT NULL, `descripcion` TEXT NOT NULL, " +
+                    "`gramosCentesimas` INTEGER NOT NULL, `kcalCentesimas` INTEGER NOT NULL, " +
+                    "`proteinasCentesimas` INTEGER NOT NULL, `carbohidratosCentesimas` INTEGER NOT NULL, " +
+                    "`grasasCentesimas` INTEGER NOT NULL, `base` INTEGER NOT NULL, PRIMARY KEY(`alumnoId`, `id`), " +
+                    "FOREIGN KEY(`alumnoId`, `alimentoId`) REFERENCES `alimento`(`alumnoId`, `id`) " +
+                    "ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_porcion_alimento_alumnoId_alimentoId` " +
+                    "ON `porcion_alimento` (`alumnoId`, `alimentoId`)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `registro_comida` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, " +
+                    "`comidaPlanificadaId` TEXT NOT NULL, `versionId` TEXT NOT NULL, `fecha` TEXT NOT NULL, " +
+                    "`modalidad` TEXT NOT NULL, `descripcion` TEXT, `copiaComida` TEXT NOT NULL, " +
+                    "`creadoEnMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_registro_comida_alumnoId_comidaPlanificadaId_fecha` " +
+                    "ON `registro_comida` (`alumnoId`, `comidaPlanificadaId`, `fecha`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_registro_comida_alumnoId_fecha` ON `registro_comida` (`alumnoId`, `fecha`)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `alimento_consumido` (`registroId` TEXT NOT NULL, `orden` INTEGER NOT NULL, " +
+                    "`alumnoId` TEXT NOT NULL, `alimentoId` TEXT NOT NULL, `porcionId` TEXT NOT NULL, " +
+                    "`cantidadCentesimas` INTEGER NOT NULL, PRIMARY KEY(`registroId`, `orden`), " +
+                    "FOREIGN KEY(`registroId`) REFERENCES `registro_comida`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_alimento_consumido_registroId` ON `alimento_consumido` (`registroId`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_alimento_consumido_alumnoId` ON `alimento_consumido` (`alumnoId`)",
+            )
+        }
+    }
+
     /** Todas las migraciones, en orden, para registrarlas en el builder de la base. */
-    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6, DE_6_A_7)
+    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6, DE_6_A_7, DE_7_A_8)
 }

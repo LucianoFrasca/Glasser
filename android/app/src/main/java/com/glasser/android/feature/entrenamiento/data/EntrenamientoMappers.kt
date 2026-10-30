@@ -11,6 +11,7 @@ import com.glasser.android.feature.entrenamiento.domain.SerieAnterior
 import com.glasser.android.feature.entrenamiento.domain.SerieRegistrada
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
 import com.glasser.android.feature.entrenamiento.domain.ejerciciosDeLaSesion
+import com.glasser.android.feature.nutricion.data.OperacionDeNutricion
 import com.glasser.android.feature.rutinas.data.EjercicioRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.domain.EjercicioDeRutina
 import java.time.Duration
@@ -119,9 +120,13 @@ fun Descanso.toEntity(alumnoId: String): DescansoEntity = DescansoEntity(
     avisado = avisoDado,
 )
 
-/** Una serie es una fila `SERIE_REGISTRADA`; cualquier otro tipo cuenta como otra operación. */
+/** Una serie es una fila `SERIE_REGISTRADA` y una comida, `COMIDA_REGISTRADA` (D-105); cualquier otro tipo cuenta como otra operación. */
 fun ConteoPorTipoYEstado.toDomain(): ConteoEnCola = ConteoEnCola(
-    operacion = if (tipoOperacion == OperacionDeEntrenamiento.TIPO_SERIE_REGISTRADA) OperacionEnCola.SERIE else OperacionEnCola.OTRA,
+    operacion = when (tipoOperacion) {
+        OperacionDeEntrenamiento.TIPO_SERIE_REGISTRADA -> OperacionEnCola.SERIE
+        OperacionDeNutricion.TIPO_COMIDA_REGISTRADA -> OperacionEnCola.COMIDA
+        else -> OperacionEnCola.OTRA
+    },
     rechazada = estado == EstadoOutbox.ERROR,
     cantidad = cantidad,
 )

@@ -15,8 +15,16 @@ import com.glasser.android.feature.rutinas.data.EjercicioEntity
 import com.glasser.android.feature.rutinas.data.EjercicioRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.GrupoMuscularEntity
 import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
+import com.glasser.android.testutil.alimentoConsumidoDePrueba
+import com.glasser.android.testutil.alimentoGuardadoDePrueba
+import com.glasser.android.testutil.alimentoPlanificadoDePrueba
+import com.glasser.android.testutil.comidaDePrueba
+import com.glasser.android.testutil.diaPlanDePrueba
 import com.glasser.android.testutil.ejercicioDeSesionDePrueba
 import com.glasser.android.testutil.entrenamientoDePrueba
+import com.glasser.android.testutil.planDePrueba
+import com.glasser.android.testutil.porcionDePrueba
+import com.glasser.android.testutil.registroComidaDePrueba
 import com.glasser.android.testutil.serieDePrueba
 import java.time.Instant
 import kotlinx.coroutines.flow.first
@@ -32,8 +40,8 @@ import org.junit.runner.RunWith
 /**
  * La limpieza del logout (D-57) contra una base Room real, con las claves foráneas activas: borra los
  * datos de usuario, conserva la cola de salida, la marca local del consentimiento (D-63) y el catálogo,
- * y limpia en parte los entrenamientos (D-76). Además verifica que toda tabla de la base esté
- * clasificada (D-75). Corre con emulador.
+ * y limpia en parte los entrenamientos (D-76) y la nutrición (D-104). Además verifica que toda tabla de la
+ * base esté clasificada (D-75). Corre con emulador.
  */
 @RunWith(AndroidJUnit4::class)
 class DatosLocalesDeUsuarioTest {
@@ -92,11 +100,32 @@ class DatosLocalesDeUsuarioTest {
         entrenamientoDao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-en-curso", "en-curso", "a"))
         // El descanso de la sesión en curso, que sí se borra aunque la sesión se conserve (D-83).
         db.descansoDao().guardar(DescansoEntity("en-curso", "a", "s-en-curso", 91_000L, totalSegundos = 90, avisado = false))
+        // Nutrición de otra cuenta ("n"), para no sumar filas a la cola de "a": el plan se borra entero; un
+        // registro enviado se borra con su alimento y uno con fila en la cola se conserva con el suyo (D-104).
+        val planDao = db.planAlimentacionDao()
+        planDao.insertarPlan(planDePrueba("n"))
+        planDao.insertarDias(listOf(diaPlanDePrueba("n-d", "n")))
+        planDao.insertarComidas(listOf(comidaDePrueba("n-c", "n-d", "n")))
+        planDao.insertarAlimentos(listOf(alimentoPlanificadoDePrueba("n-ap", "n-c", "n")))
+        guardarRegistroConAlimento("n", "n-enviado", alimentoId = "al-enviado")
+        guardarRegistroConAlimento("n", "n-pendiente", alimentoId = "al-pendiente")
+        db.outboxDao().insertar(filaDeLaCola("n", "n-pendiente", EstadoOutbox.PENDIENTE))
+    }
+
+    /** Un registro EDITADO de [alumnoId] con un alimento consumido guardado en el celular, con su porción. */
+    private suspend fun guardarRegistroConAlimento(alumnoId: String, registroId: String, alimentoId: String) {
+        db.alimentoDao().guardarAlimentos(listOf(alimentoGuardadoDePrueba(alimentoId, alumnoId)))
+        db.alimentoDao().guardarPorciones(listOf(porcionDePrueba("p-$alimentoId", alimentoId, alumnoId)))
+        db.registroComidaDao().insertarRegistro(registroComidaDePrueba(registroId, alumnoId, modalidad = "EDITADO"))
+        db.registroComidaDao().insertarConsumidos(
+            listOf(alimentoConsumidoDePrueba(registroId, alumnoId, alimentoId, "p-$alimentoId")),
+        )
     }
 
     private suspend fun borrarDatosDeUsuario() {
         DatosLocalesDeUsuarioRoom(
             RoomTransactionRunner(db), db.alumnoDao(), db.rutinaDao(), db.entrenamientoDao(), db.descansoDao(),
+            db.planAlimentacionDao(), db.registroComidaDao(), db.alimentoDao(),
         ).borrar()
     }
 
@@ -214,6 +243,31 @@ class DatosLocalesDeUsuarioTest {
         assertEquals(6, contarFilas("outbox"))
     }
 
+    @Test
+    fun conservaLosRegistrosDeComidaConFilaEnLaColaYLosAlimentosQueUsanDeCadaCuenta() = runTest {
+        for (alumno in listOf("a", "b")) {
+            guardarRegistroConAlimento(alumno, "$alumno-enviado", alimentoId = "al-enviado")
+            guardarRegistroConAlimento(alumno, "$alumno-pendiente", alimentoId = "al-pendiente")
+            guardarRegistroConAlimento(alumno, "$alumno-rechazado", alimentoId = "al-rechazado")
+            db.outboxDao().insertar(filaDeLaCola(alumno, "$alumno-pendiente", EstadoOutbox.PENDIENTE))
+            db.outboxDao().insertar(filaDeLaCola(alumno, "$alumno-rechazado", EstadoOutbox.ERROR))
+            // Uno que solo vino de una búsqueda: se borra, también si es MANUAL.
+            db.alimentoDao().guardarAlimentos(listOf(alimentoGuardadoDePrueba("al-buscado", alumno, fuente = "MANUAL")))
+            db.alimentoDao().guardarPorciones(listOf(porcionDePrueba("p-al-buscado", "al-buscado", alumno)))
+        }
+
+        borrarDatosDeUsuario()
+
+        for (alumno in listOf("a", "b")) {
+            assertEquals(setOf("$alumno-pendiente", "$alumno-rechazado"), idsDe("registro_comida", alumno))
+            assertEquals(setOf("al-pendiente", "al-rechazado"), idsDe("alimento", alumno))
+            assertEquals(setOf("p-al-pendiente", "p-al-rechazado"), idsDe("porcion_alimento", alumno))
+        }
+        assertEquals(4, contarFilas("alimento_consumido"))
+        // La cola no se toca.
+        assertEquals(4, contarFilas("outbox"))
+    }
+
     private fun filaDeLaCola(alumnoId: String, entidadId: String, estado: String) =
         OutboxEntity.nueva(alumnoId, "PRUEBA", "PRUEBA", entidadId, "{}", Instant.EPOCH).copy(estado = estado)
 
@@ -251,6 +305,10 @@ class DatosLocalesDeUsuarioTest {
             "dia_rutina_vigente",
             "ejercicio_rutina_vigente",
             "descanso",
+            "plan_alimentacion",
+            "dia_plan",
+            "comida_planificada",
+            "alimento_planificado",
         )
 
         /** Las que sobreviven al logout: la cola (D-57), la marca del consentimiento (D-63) y el catálogo público. */
@@ -262,14 +320,19 @@ class DatosLocalesDeUsuarioTest {
         )
 
         /**
-         * Las que [DatosLocalesDeUsuarioRoom] limpia en parte (D-76): borra las sesiones finalizadas y ya
-         * enviadas, y conserva la que está en curso y las que tienen filas en la cola, con sus series y sus
-         * reemplazos y extras (D-96).
+         * Las que [DatosLocalesDeUsuarioRoom] limpia en parte. Entrenamiento (D-76): borra las sesiones
+         * finalizadas y ya enviadas, y conserva la que está en curso y las que tienen filas en la cola, con sus
+         * series y sus reemplazos y extras (D-96). Nutrición (D-104): conserva los registros de comida con filas
+         * en la cola, con sus alimentos consumidos, y los alimentos guardados que esos registros usan.
          */
         val TABLAS_QUE_SE_LIMPIAN_EN_PARTE = setOf(
             "entrenamiento",
             "serie",
             "ejercicio_de_sesion",
+            "registro_comida",
+            "alimento_consumido",
+            "alimento",
+            "porcion_alimento",
         )
 
         /** Internas de SQLite (`sqlite_sequence`, `sqlite_stat1`, ...), de Android y de Room. */
