@@ -11,6 +11,9 @@ import com.glasser.android.testutil.FakeAlumnoDao
 import com.glasser.android.testutil.FakeAuthApi
 import com.glasser.android.testutil.FakeConsentimientoLocalDao
 import com.glasser.android.testutil.FakeDescansoDao
+import com.glasser.android.testutil.FakeAlimentoDao
+import com.glasser.android.testutil.FakeRegistroComidaDao
+import com.glasser.android.testutil.FakePlanAlimentacionDao
 import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
@@ -67,6 +70,7 @@ class LimpiezaAlCerrarSesionTest {
             transaccion = TransaccionDirecta(),
             datosLocales = DatosLocalesDeUsuarioRoom(
                 TransaccionDirecta(), alumnoDao, rutinaDao, entrenamientoDao, FakeDescansoDao(entrenamientoDao),
+            FakePlanAlimentacionDao(), FakeRegistroComidaDao(), FakeAlimentoDao(),
             ),
             programador = programador,
             alarmaDeDescanso = alarma,

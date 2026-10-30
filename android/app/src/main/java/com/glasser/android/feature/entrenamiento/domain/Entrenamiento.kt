@@ -98,14 +98,17 @@ data class UltimaVez(
 
 /**
  * Estado de envío de lo que registró el alumno de la sesión (spec 0.5). La unidad es la serie: iniciar
- * o finalizar una sesión y el consentimiento no suman a [seriesSinEnviar], solo encienden
- * [hayOtrasOperacionesSinEnviar] ("Hay datos sin enviar"). [seriesRechazadas] son las que el backend
- * rechazó de forma definitiva.
+ * o finalizar una sesión, el consentimiento y las comidas no suman a [seriesSinEnviar], solo encienden
+ * [hayOtrasOperacionesSinEnviar] ("Hay datos sin enviar"), así los textos de Hoy no cambian. [seriesRechazadas]
+ * son las que el backend rechazó de forma definitiva. Las comidas además se cuentan aparte para Nutrición
+ * (spec de nutrición 0.8, D-105): [comidasSinEnviar] y [comidasRechazadas].
  */
 data class EstadoDeEnvio(
     val seriesSinEnviar: Int,
     val hayOtrasOperacionesSinEnviar: Boolean,
     val seriesRechazadas: Int,
+    val comidasSinEnviar: Int = 0,
+    val comidasRechazadas: Int = 0,
 ) {
 
     /** Hay algo que todavía no salió del celular y se va a enviar solo (las rechazadas no se reenvían). */
@@ -124,10 +127,13 @@ data class ConteoEnCola(
     val cantidad: Int,
 )
 
-/** Qué representa una fila de la cola de salida, para contar por serie. */
+/** Qué representa una fila de la cola de salida, para contar por serie y por comida. */
 enum class OperacionEnCola {
     SERIE,
 
-    /** Iniciar o finalizar una sesión, el consentimiento o cualquier otra que no sea una serie. */
+    /** Una comida registrada (D-105). */
+    COMIDA,
+
+    /** Iniciar o finalizar una sesión, el consentimiento o cualquier otra que no sea una serie ni una comida. */
     OTRA,
 }
