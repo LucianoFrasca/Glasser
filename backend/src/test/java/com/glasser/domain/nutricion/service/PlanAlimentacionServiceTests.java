@@ -597,6 +597,9 @@ class PlanAlimentacionServiceTests {
 		assertThat(alimento.cantidad()).isEqualByComparingTo("2");
 		assertThat(alimento.macros().kcal()).isEqualByComparingTo("330.00");
 		assertThat(alimento.macros().grasas()).isEqualByComparingTo("7.20");
+		// pollo x2 = 330 / 7,20: una porción entera son 165 / 3,60
+		assertThat(alimento.macrosPorcion().kcal()).isEqualByComparingTo("165.00");
+		assertThat(alimento.macrosPorcion().grasas()).isEqualByComparingTo("3.60");
 	}
 
 	// ---- concurrencia ----
