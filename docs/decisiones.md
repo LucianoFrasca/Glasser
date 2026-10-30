@@ -1428,6 +1428,16 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   `SERVIDOR_OCUPADO` con `Retry-After`; el cliente reintenta con el mismo `id` (idempotente). Un `OutOfMemoryError` no se
   captura: el presupuesto y el cupo son la defensa.
 
+**D-106 — El plan de alimentación trae los macros de una porción entera (parte 12)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: cada alimento planificado de `GET /api/alumno/plan-alimentacion` (y del plan del coach) suma `macrosPorcion`
+  (kcal, proteínas, carbohidratos y grasas de la porción con cantidad 1, 2 decimales), además de `macros`
+  (`cantidad × porción`).
+- Motivo (regla 5): el celular guarda los macros solo en la porción. Sin este dato, un registro EDITADO que cambia la
+  cantidad o la porción de un alimento del plan que el celular nunca buscó (por ejemplo, un MANUAL del coach, que el
+  alumno no ve en su catálogo) no podía calcular sus macros y fallaba con `AlimentoNoDisponible` (D-102). Es un campo
+  nuevo y no cambia los existentes.
+
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).
 - Decisión: `LimiteDeCuerpoFilter` corre antes que la cadena de seguridad y responde `413`
