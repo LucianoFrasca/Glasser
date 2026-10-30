@@ -83,9 +83,18 @@ fun instanteDeCierre(iniciadoEn: Instant, ultimaSerieEn: Instant?, ahora: Instan
     return if (abandonada) referencia else maxOf(ahora, referencia)
 }
 
-/** Suma los conteos de la cola por serie (spec 0.5): pendientes, rechazadas y si hay otras operaciones sin enviar. */
+/**
+ * Suma los conteos de la cola (spec 0.5): series pendientes y rechazadas, si hay otras operaciones sin enviar
+ * (las comidas pendientes también cuentan como otras, para que Hoy diga "Hay datos sin enviar") y, aparte,
+ * comidas pendientes y rechazadas (D-105).
+ */
 fun estadoDeEnvio(conteos: List<ConteoEnCola>): EstadoDeEnvio = EstadoDeEnvio(
-    seriesSinEnviar = conteos.filter { it.operacion == OperacionEnCola.SERIE && !it.rechazada }.sumOf { it.cantidad },
-    hayOtrasOperacionesSinEnviar = conteos.any { it.operacion == OperacionEnCola.OTRA && !it.rechazada && it.cantidad > 0 },
-    seriesRechazadas = conteos.filter { it.operacion == OperacionEnCola.SERIE && it.rechazada }.sumOf { it.cantidad },
+    seriesSinEnviar = contar(conteos, OperacionEnCola.SERIE, rechazada = false),
+    hayOtrasOperacionesSinEnviar = conteos.any { it.operacion != OperacionEnCola.SERIE && !it.rechazada && it.cantidad > 0 },
+    seriesRechazadas = contar(conteos, OperacionEnCola.SERIE, rechazada = true),
+    comidasSinEnviar = contar(conteos, OperacionEnCola.COMIDA, rechazada = false),
+    comidasRechazadas = contar(conteos, OperacionEnCola.COMIDA, rechazada = true),
 )
+
+private fun contar(conteos: List<ConteoEnCola>, operacion: OperacionEnCola, rechazada: Boolean): Int =
+    conteos.filter { it.operacion == operacion && it.rechazada == rechazada }.sumOf { it.cantidad }

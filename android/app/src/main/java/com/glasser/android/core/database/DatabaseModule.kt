@@ -7,6 +7,9 @@ import com.glasser.android.feature.alumnos.data.AlumnoDao
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalDao
 import com.glasser.android.feature.entrenamiento.data.DescansoDao
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
+import com.glasser.android.feature.nutricion.data.AlimentoDao
+import com.glasser.android.feature.nutricion.data.PlanAlimentacionDao
+import com.glasser.android.feature.nutricion.data.RegistroComidaDao
 import com.glasser.android.feature.rutinas.data.EjercicioDao
 import com.glasser.android.feature.rutinas.data.RutinaDao
 import dagger.Binds
@@ -56,5 +59,14 @@ abstract class DatabaseModule {
 
         @Provides
         fun descansoDao(db: GlasserDatabase): DescansoDao = db.descansoDao()
+
+        @Provides
+        fun planAlimentacionDao(db: GlasserDatabase): PlanAlimentacionDao = db.planAlimentacionDao()
+
+        @Provides
+        fun alimentoDao(db: GlasserDatabase): AlimentoDao = db.alimentoDao()
+
+        @Provides
+        fun registroComidaDao(db: GlasserDatabase): RegistroComidaDao = db.registroComidaDao()
     }
 }

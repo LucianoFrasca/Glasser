@@ -36,6 +36,94 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 
 ## Cerradas
 
+**D-102 — Copia local del plan de alimentación y macros en centésimas (Room v8, parte 12a)**
+- Estado: CERRADA (2026-10-30).
+- Tablas (migración `DE_7_A_8`, que solo agrega tablas): `plan_alimentacion` (una por alumno: `versionId`, `numero`,
+  `fechaInicioMillis`) → `dia_plan` (`diaSemana` y los 4 totales del backend) → `comida_planificada` (`nombre`, `orden` =
+  posición en la respuesta) → `alimento_planificado` (`alimentoId`, nombre, marca, `porcionId`, descripción y gramos de
+  la porción, `cantidad` y los 4 macros que trae la respuesta). Claves foráneas sin cascada (D-38). Cada descarga reemplaza
+  la copia entera en una transacción (ids por versión, D-71); `204` la deja vacía y `404` la borra (como D-40/D-41). La
+  descarga la dispara la pantalla, como la rutina (`sincronizar()`, igual que `RutinaAlumnoRepositoryImpl`).
+- Decimales: cantidades, gramos, kcal y macros en **centésimas `Long`** en Room, en el dominio y en el JSON
+  (`CentesimasSerializer`, `BigDecimal` exacto, nunca `Double`). La réplica de `CalculoDeMacros`
+  (`round(cantidad × macro / 100)` HALF_UP con `multiplyExact`) da los mismos resultados que el backend (test con los
+  ejemplos de `PlanAlimentacionServiceTests`).
+- Regla 5 y el plan: `AlimentoPlanificadoResponse` trae `macros` = `cantidad × porción` ya redondeado, **no** los macros
+  de la porción, y derivarlos dividiendo por la cantidad pierde precisión (con cantidad < 1 hay más de una porción
+  posible). Se decide: (1) los macros de una porción solo se guardan en `porcion_alimento` (D-104), que llena una
+  búsqueda o un escaneo con valores exactos; (2) el `macros` del alimento planificado se guarda como **copia del valor
+  derivado que calculó el backend** (igual que los totales del día, que el backend persiste, D-73) y se usa solo como
+  lo asignado; nunca se multiplica ni se toma como macros de la porción. Lo consumido de un PLAN_COMPLETO es la suma de
+  esas copias (D-101: lo consumido es lo planificado).
+- Consecuencia y pendiente del backend: un EDITADO que cambia la cantidad o la porción de un alimento del plan necesita
+  la porción guardada en el celular (`ErrorDeRegistroComida.AlimentoNoDisponible` si falta). Un alimento MANUAL del coach
+  no aparece en la búsqueda del alumno (D-52), así que hoy no hay forma de obtener su porción. Se propone sumar al
+  backend los macros de la porción en `AlimentoPlanificadoResponse` (o el `AlimentoResponse` entero); con eso la descarga
+  del plan llenaría `porcion_alimento` sin cambiar el modelo local.
+
+**D-103 — Registro de comidas offline: tabla local, cola `COMIDA_REGISTRADA`, deshacer y validaciones (parte 12a)**
+- Estado: CERRADA (2026-10-30).
+- Tablas: `registro_comida` (`id` UUID v4 del dispositivo, `alumnoId`, `comidaPlanificadaId`, `versionId` con que se
+  registró (regla 4), `fecha` ISO local, `modalidad`, `descripcion` solo en LIBRE, `copiaComida`, `creadoEnMillis`;
+  índice único `(alumnoId, comidaPlanificadaId, fecha)` como el `UNIQUE` del backend) y `alimento_consumido` (`registroId`,
+  `orden`, alimento, porción y cantidad), con clave foránea al registro sin cascada (D-38, D-76). No referencia a la tabla
+  `alimento`: un alimento igual al planificado se calcula con la copia y puede no estar guardado.
+- `copiaComida` (JSON, `CopiaComidaConverter`, como `copiaDia` de D-76): nombre, orden y alimentos planificados con lo
+  asignado, tal como estaban al registrar. La copia del plan se reemplaza con cada versión nueva, y sin la foto un
+  registro de la versión anterior perdería su asignado y su consumido. Los macros no se guardan (regla 5): se calculan al
+  leer. EDITADO y REEMPLAZADO: un alimento igual a uno planificado (mismo alimento, porción y cantidad) vale lo de la copia;
+  el resto, `cantidad × porción` guardada. LIBRE: `null`.
+- Escritura (`RegistroComidaRepository.registrar`): validación pura antes de abrir la transacción (contenido por
+  modalidad, descripción de 1 a 300 sin caracteres de control ni de formato, 1 a 20 alimentos sin repetir, cantidad de
+  0,01 a 9999,99, fecha entre hoy − 90 y hoy + 1 en la zona del celular); dentro de una transacción que vuelve a leer la
+  sesión, las reglas que dependen del plan y de lo guardado (comida del plan del alumno, día de la semana de la fecha,
+  comida ya registrada ese día, tope de 16 por fecha, reglas de EDITADO y REEMPLAZADO del backend y porciones guardadas),
+  la fila de la cola y después el registro. Errores tipados `ErrorDeRegistroComida`, sin textos. Validar en el cliente
+  evita filas que el backend rechazaría con `400` y que quedarían en ERROR sin acción posible.
+- Cola: tipo `COMIDA_REGISTRADA`, entidad `COMIDA`, `entidadId` = id del registro, payload cifrado (D-74) = cuerpo exacto
+  de `RegistrarComidaRequest` (`null` explícitos, cantidad con 2 decimales). Se encola retenida
+  (`elegibleDesde = creadoEn + 11 s`, D-77) y, al terminar la transacción, se llama a `sincronizarAhora()`; el worker la
+  difiere con `sync-diferido` mientras siga retenida, igual que una serie. `ManejadorComidaRegistrada` (`@IntoSet` en
+  `NutricionDataModule`) no redefine `yaAplicada`: 201 y 200 son 2xx; `409 COMIDA_YA_REGISTRADA` y
+  `LIMITE_DE_REGISTROS_DE_COMIDA` son rechazos (ERROR); `409 CONFLICTO_CONCURRENCIA`, 401, 408, 429 y 5xx se reintentan.
+  `ProcesadorOutbox.clasificarHttp` ya lo hacía: no se cambió, solo se agregó el test con estos códigos.
+- Deshacer (`deshacer(id)`): una transacción que busca el registro del alumno, corre `ColaDeSalida.quitarRetenida` y,
+  solo si borró la fila, borra los alimentos consumidos y el registro. Si no, `NoSePuedeDeshacer` sin tocar nada.
+
+**D-104 — Alimentos guardados por alumno, búsqueda local primero y limpieza parcial al cerrar sesión (parte 12a)**
+- Estado: CERRADA (2026-10-30).
+- Tablas: `alimento` y `porcion_alimento` con **`alumnoId` en la clave primaria** (`(alumnoId, id)`, la porción con
+  clave foránea compuesta a su alimento). Un MANUAL es privado de quien lo cargó (D-52) y los registros pendientes de una
+  cuenta sobreviven al logout: con la clave por alumno, la copia de una cuenta nunca aparece en la búsqueda de otra del
+  mismo celular. Se escriben con `@Upsert` (un `REPLACE` borraría el alimento y rompería la clave de sus porciones); las
+  porciones no cambian en el backend (D-73), así que nunca se borran durante la sesión. `fuente` se guarda como la manda
+  el backend y el dominio la reduce a `GLOBAL` | `MANUAL`.
+- Búsqueda: `buscar(texto)` lee de Room al instante (`instr` sobre nombre y marca normalizados como el backend); la red
+  solo suma: `buscarEnLinea(texto, pagina)` (50 por página, `hayMas`) y `porCodigoDeBarras` guardan lo que traen y
+  `buscar` lo emite. Sin red (`Conectividad`) fallan al instante con `ErrorDeAlimento.SinConexion`, sin esperar timeouts;
+  un `404` del código es `NoEncontrado` y un código que no tiene de 8 a 14 dígitos, `CodigoInvalido` sin consultar. El tope
+  de 5 s y el antirrebote de 300 ms (spec 5.6) son de la pantalla.
+- Logout (`DatosLocalesDeUsuarioRoom`, misma transacción): el plan se borra entero. Se borran los registros de comida sin
+  ninguna fila en la cola (ya enviados) con sus alimentos consumidos, y se conservan los que tienen fila en cualquier
+  estado (pendiente, retenida o ERROR), como D-76. Después se borran las porciones y alimentos guardados que ningún
+  registro restante usa (también los MANUAL) y se conservan, con todas sus porciones, los que sí, para calcular sus macros
+  cuando esa cuenta vuelva. Las tablas nuevas están clasificadas en `DatosLocalesDeUsuarioTest`.
+- Riesgo aceptado (el de D-76): los registros con fila en la cola, la copia de su comida y los alimentos que usan quedan
+  en Room sin cifrar después del logout, hasta que esa cuenta vuelva y se envíen. Son datos de alimentación (no
+  restricciones de salud), y la descripción de una comida LIBRE es texto libre del alumno.
+  Tampoco hay plazo para descartar las filas en ERROR (revisión de seguridad, BAJO): se asume igual que las series. Un
+  registro ya enviado se borra en el logout y no se vuelve a bajar, así que registrar otra vez la misma comida tras
+  reiniciar sesión recibe `409` `COMIDA_YA_REGISTRADA` y queda en ERROR; la 12b tiene que mostrar ese rechazo con un
+  mensaje propio, o bajar los registros del día al sincronizar.
+
+**D-105 — Estado de envío con comidas (parte 12a)**
+- Estado: CERRADA (2026-10-30).
+- `OperacionEnCola` suma `COMIDA` (las filas `COMIDA_REGISTRADA`) y `EstadoDeEnvio` suma `comidasSinEnviar` y
+  `comidasRechazadas` (con 0 por defecto, así las pantallas existentes no cambian). Una comida pendiente también enciende
+  `hayOtrasOperacionesSinEnviar`, de modo que Hoy sigue diciendo "Hay datos sin enviar" con los mismos textos; cambiar la
+  unidad a "registros" (spec de nutrición 0.8 y 11.5) queda para la 12b. El estado por registro
+  (`EstadoDeEnvioDeRegistro`: enviado, pendiente o rechazado) sale de la misma subconsulta a la cola que las series (D-76).
+
 **D-96 — Reemplazar o sumar ejercicios en la sesión: tabla `ejercicio_de_sesion` (Room v7) y reglas (parte 10d-1, D-37)**
 - Estado: CERRADA (2026-10-27). Decisiones del usuario: reemplazar solo un ejercicio con 0 series; el reemplazo
   hereda series, descanso y rango del planificado; el extra no tiene objetivo de series, descansa 90 s y no tiene

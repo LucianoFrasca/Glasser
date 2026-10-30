@@ -559,6 +559,84 @@ class MigracionesTest {
     }
 
     @Test
+    fun de7a8CreaLasTablasDeLaNutricionVaciasYConservaLaSesionYLaCola() = runTest {
+        helper.createDatabase(nombreBase, 7).use { db ->
+            db.insert(
+                "entrenamiento",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("id", "e-1")
+                    put("alumnoId", "a")
+                    put("diaRutinaId", "d")
+                    put("versionRutina", 1)
+                    put("diaOrden", 0)
+                    put("diaNombre", "Pecho")
+                    put("copiaDia", """{"ejercicios":[]}""")
+                    put("estado", "EN_CURSO")
+                    put("iniciadoEn", 1_000L)
+                    putNull("finalizadoEn")
+                },
+            )
+            insertarEnLaColaV4(db, "o-1", payload = "v1:cifrado-1", intentos = 0, ultimoError = null, estado = "PENDIENTE")
+        }
+
+        helper.runMigrationsAndValidate(nombreBase, 8, true, Migraciones.DE_7_A_8).use { db ->
+            db.query("SELECT id FROM entrenamiento").use { cursor ->
+                assertEquals(1, cursor.count)
+            }
+            db.query("SELECT id, payload FROM outbox").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("o-1", cursor.getString(0))
+                assertEquals("v1:cifrado-1", cursor.getString(1))
+            }
+            for (tabla in TABLAS_DE_LA_NUTRICION) {
+                db.query("SELECT COUNT(*) FROM `$tabla`").use { cursor ->
+                    cursor.moveToFirst()
+                    assertEquals("La tabla $tabla tiene que quedar vacía", 0, cursor.getInt(0))
+                }
+            }
+            db.execSQL("PRAGMA foreign_keys = ON")
+            fun registro(id: String, comidaId: String, fecha: String) = ContentValues().apply {
+                put("id", id)
+                put("alumnoId", "a")
+                put("comidaPlanificadaId", comidaId)
+                put("versionId", "v-1")
+                put("fecha", fecha)
+                put("modalidad", "PLAN_COMPLETO")
+                putNull("descripcion")
+                put("copiaComida", """{"nombre":"Almuerzo","orden":0,"alimentos":[]}""")
+                put("creadoEnMillis", 1_000L)
+            }
+            // Una sola por alumno, comida y fecha (D-101).
+            db.insert("registro_comida", SQLiteDatabase.CONFLICT_ABORT, registro("r-1", "c-1", "2026-10-26"))
+            db.insert("registro_comida", SQLiteDatabase.CONFLICT_ABORT, registro("r-2", "c-1", "2026-11-02"))
+            assertThrows(SQLiteConstraintException::class.java) {
+                db.insert("registro_comida", SQLiteDatabase.CONFLICT_ABORT, registro("r-3", "c-1", "2026-10-26"))
+            }
+            // Una porción referencia a su alimento del mismo alumno: sin él no entra.
+            assertThrows(SQLiteConstraintException::class.java) {
+                db.insert(
+                    "porcion_alimento",
+                    SQLiteDatabase.CONFLICT_ABORT,
+                    ContentValues().apply {
+                        put("alumnoId", "a")
+                        put("id", "p-1")
+                        put("alimentoId", "inexistente")
+                        put("orden", 0)
+                        put("descripcion", "100 g")
+                        put("gramosCentesimas", 10_000)
+                        put("kcalCentesimas", 0)
+                        put("proteinasCentesimas", 0)
+                        put("carbohidratosCentesimas", 0)
+                        put("grasasCentesimas", 0)
+                        put("base", 1)
+                    },
+                )
+            }
+        }
+    }
+
+    @Test
     fun laBaseAbreConTodasLasMigracionesRegistradas() = runTest {
         helper.createDatabase(nombreBase, 1).close()
 
@@ -578,8 +656,25 @@ class MigracionesTest {
             assertEquals(emptyList<Any>(), db.entrenamientoDao().observarSeriesConEnvio("inexistente", "inexistente").first())
             assertNull(db.descansoDao().actual("inexistente"))
             assertEquals(emptyList<Any>(), db.entrenamientoDao().ejerciciosDeSesion("inexistente", "inexistente"))
+            assertNull(db.planAlimentacionDao().observar("inexistente").first())
+            assertEquals(emptyList<Any>(), db.alimentoDao().buscar("inexistente", "").first())
+            assertEquals(emptyList<Any>(), db.registroComidaDao().observarDeLaFecha("inexistente", "2026-10-26").first())
         } finally {
             db.close()
         }
+    }
+
+    private companion object {
+        /** Las tablas que agrega la v8 (D-102 a D-104). */
+        val TABLAS_DE_LA_NUTRICION = listOf(
+            "plan_alimentacion",
+            "dia_plan",
+            "comida_planificada",
+            "alimento_planificado",
+            "alimento",
+            "porcion_alimento",
+            "registro_comida",
+            "alimento_consumido",
+        )
     }
 }

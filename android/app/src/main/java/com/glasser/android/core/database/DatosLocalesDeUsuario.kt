@@ -3,6 +3,9 @@ package com.glasser.android.core.database
 import com.glasser.android.feature.alumnos.data.AlumnoDao
 import com.glasser.android.feature.entrenamiento.data.DescansoDao
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
+import com.glasser.android.feature.nutricion.data.AlimentoDao
+import com.glasser.android.feature.nutricion.data.PlanAlimentacionDao
+import com.glasser.android.feature.nutricion.data.RegistroComidaDao
 import com.glasser.android.feature.rutinas.data.RutinaDao
 import javax.inject.Inject
 
@@ -16,10 +19,15 @@ import javax.inject.Inject
  * - el catálogo de ejercicios, que es público;
  * - parte de los entrenamientos (D-76): la sesión en curso y las que tienen alguna fila en la cola (de
  *   la sesión o de una de sus series, en cualquier estado), con todas sus series y sus reemplazos y extras
- *   (D-96). Se borran las finalizadas que ya se enviaron enteras.
- * El descanso en curso (D-83) sí se borra entero, también el de la sesión en curso que se conserva.
- * Cada tabla nueva con datos de usuario se suma acá. El login llama al mismo borrado, así que no toca
- * la sesión en curso de quien vuelve a entrar.
+ *   (D-96). Se borran las finalizadas que ya se enviaron enteras;
+ * - parte de la nutrición (D-104): los registros de comida que tienen alguna fila en la cola (pendiente,
+ *   retenida o en ERROR), con sus alimentos consumidos, y los alimentos guardados que esos registros usan,
+ *   con todas sus porciones, para poder calcular sus macros cuando ese alumno vuelva. Se borran los
+ *   registros ya enviados y el resto de los alimentos guardados (también los MANUAL, que son privados).
+ * El descanso en curso (D-83) y la copia del plan de alimentación (D-102) sí se borran enteros: el plan
+ * se vuelve a descargar y cada registro guarda la copia de su comida.
+ * Cada tabla nueva con datos de usuario se suma acá, siempre de hijos a padres por las claves foráneas sin
+ * cascada. El login llama al mismo borrado, así que no toca lo que conserva quien vuelve a entrar.
  */
 interface DatosLocalesDeUsuario {
     suspend fun borrar()
@@ -31,6 +39,9 @@ class DatosLocalesDeUsuarioRoom @Inject constructor(
     private val rutinaDao: RutinaDao,
     private val entrenamientoDao: EntrenamientoDao,
     private val descansoDao: DescansoDao,
+    private val planAlimentacionDao: PlanAlimentacionDao,
+    private val registroComidaDao: RegistroComidaDao,
+    private val alimentoDao: AlimentoDao,
 ) : DatosLocalesDeUsuario {
 
     override suspend fun borrar() {
@@ -44,6 +55,15 @@ class DatosLocalesDeUsuarioRoom @Inject constructor(
             entrenamientoDao.borrarSeriesDeSesionesFinalizadasEnviadas()
             entrenamientoDao.borrarEjerciciosDeSesionesFinalizadasEnviadas()
             entrenamientoDao.borrarSesionesFinalizadasEnviadas()
+            planAlimentacionDao.borrarTodosLosAlimentos()
+            planAlimentacionDao.borrarTodasLasComidas()
+            planAlimentacionDao.borrarTodosLosDias()
+            planAlimentacionDao.borrarTodosLosPlanes()
+            // Primero los registros: lo que queda de ellos decide qué alimentos guardados se conservan.
+            registroComidaDao.borrarConsumidosDeRegistrosEnviados()
+            registroComidaDao.borrarRegistrosEnviados()
+            alimentoDao.borrarPorcionesSinRegistros()
+            alimentoDao.borrarAlimentosSinRegistros()
         }
     }
 }
