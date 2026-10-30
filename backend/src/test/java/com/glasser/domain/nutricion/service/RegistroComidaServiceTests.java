@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -56,6 +57,7 @@ import com.glasser.domain.nutricion.repository.RegistroComidaRepository;
 import com.glasser.domain.nutricion.repository.RegistroLibreComidaRepository;
 import com.glasser.domain.nutricion.repository.VersionPlanRepository;
 import com.glasser.shared.error.ComidaYaRegistradaException;
+import com.glasser.shared.error.ConflictoDeConcurrenciaException;
 import com.glasser.shared.error.LimiteDeRegistrosDeComidaException;
 import com.glasser.shared.error.RecursoNoEncontradoException;
 import com.glasser.shared.error.ValidacionException;
@@ -68,6 +70,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.beans.BeanUtils;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -136,6 +139,7 @@ class RegistroComidaServiceTests {
 				new BigDecimal("1.00"), 1));
 
 		when(alumnoRepository.findById(alumno.getId())).thenReturn(Optional.of(alumno));
+		lenient().when(alumnoRepository.buscarParaRegistrar(alumno.getId())).thenReturn(Optional.of(alumno));
 		when(comidaRepository.findDelAlumno(almuerzo.getId(), alumno.getId())).thenReturn(Optional.of(almuerzo));
 		when(planificadoRepository.findDeLasComidas(anyCollection())).thenReturn(List.of(planPollo, planArroz));
 		when(alimentoRepository.findVisiblesConPorcionesByIdIn(anyCollection(), eq(usuarioId())))
@@ -537,6 +541,26 @@ class RegistroComidaServiceTests {
 				.hasMessageContaining("2020");
 		assertThatThrownBy(() -> registrar(martes)).isInstanceOf(ValidacionException.class)
 				.hasMessageContaining("día de la semana");
+	}
+
+	@Test
+	void noSePuedeRegistrarUnaComidaDeHaceMasDeNoventaDias() {
+		// 91 días antes del 2026-10-23 del reloj: el lunes 2026-07-20.
+		RegistrarComidaRequest antigua = new RegistrarComidaRequest(UUID.randomUUID(), almuerzo.getId(),
+				LocalDate.of(2026, 7, 20), ModalidadRegistroComida.PLAN_COMPLETO, null, null);
+
+		assertThatThrownBy(() -> registrar(antigua)).isInstanceOf(ValidacionException.class)
+				.hasMessageContaining("90 días");
+
+		verify(registroRepository, never()).insertarSiNoExiste(any(), any(), any(), any(), anyString(), any());
+	}
+
+	@Test
+	void unLockVencidoDelAlumnoResponde409() {
+		when(alumnoRepository.buscarParaRegistrar(alumno.getId()))
+				.thenThrow(new PessimisticLockingFailureException("lock"));
+
+		assertThatThrownBy(() -> registrar(planCompleto())).isInstanceOf(ConflictoDeConcurrenciaException.class);
 	}
 
 	@Test

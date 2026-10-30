@@ -52,9 +52,11 @@ import com.glasser.domain.nutricion.repository.RegistroComidaRepository;
 import com.glasser.domain.nutricion.repository.RegistroLibreComidaRepository;
 import com.glasser.domain.nutricion.repository.VersionPlanRepository;
 import com.glasser.shared.error.ComidaYaRegistradaException;
+import com.glasser.shared.error.ConflictoDeConcurrenciaException;
 import com.glasser.shared.error.LimiteDeRegistrosDeComidaException;
 import com.glasser.shared.error.RecursoNoEncontradoException;
 import com.glasser.shared.error.ValidacionException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -114,9 +116,14 @@ public class RegistroComidaService {
 	@Transactional
 	public ResultadoDeAlta<RegistroComidaResponse> registrar(UUID alumnoId, UUID usuarioId,
 			RegistrarComidaRequest request) {
-		exigirAlumnoNoDadoDeBaja(alumnoId);
+		// El lock serializa los registros del alumno: el tope por fecha deja de ser blando.
+		bloquearAlumnoNoDadoDeBaja(alumnoId);
 		validar(request);
 		LocalDate fecha = fechaValida(request.fecha());
+		if (fecha.isBefore(LocalDate.now(clock).minusDays(LimitesRegistroComida.DIAS_DE_PASADO_MAX))) {
+			throw new ValidacionException("Solo podés registrar comidas de los últimos "
+					+ LimitesRegistroComida.DIAS_DE_PASADO_MAX + " días.");
+		}
 
 		Optional<RegistroComida> existente = registroRepository.findByIdAndAlumnoId(request.id(), alumnoId);
 		if (existente.isPresent()) {
@@ -130,7 +137,6 @@ public class RegistroComidaService {
 		if (registroRepository.existsByAlumnoIdAndComidaIdAndFecha(alumnoId, comida.getId(), fecha)) {
 			throw new ComidaYaRegistradaException();
 		}
-		// Tope blando: dos pedidos simultáneos pueden pasarlo por un registro, que no cambia lo que acota.
 		if (registroRepository.countByAlumnoIdAndFecha(alumnoId, fecha) >= LimitesRegistroComida.REGISTROS_POR_FECHA_MAX) {
 			throw new LimiteDeRegistrosDeComidaException();
 		}
@@ -309,6 +315,17 @@ public class RegistroComidaService {
 	}
 
 	// ---- Reglas de negocio (RF-03) ----
+
+	/** Como {@link #exigirAlumnoNoDadoDeBaja} pero con lock de escritura; un lock vencido responde 409. */
+	private void bloquearAlumnoNoDadoDeBaja(UUID alumnoId) {
+		try {
+			alumnoRepository.buscarParaRegistrar(alumnoId).filter(a -> a.getEstado() != EstadoAlumno.BAJA)
+					.orElseThrow(RecursoNoEncontradoException::new);
+		}
+		catch (PessimisticLockingFailureException e) {
+			throw new ConflictoDeConcurrenciaException();
+		}
+	}
 
 	/** Un alumno dado de baja se trata como inexistente; INVITADO, ACTIVO y PAUSADO registran comidas. */
 	private void exigirAlumnoNoDadoDeBaja(UUID alumnoId) {

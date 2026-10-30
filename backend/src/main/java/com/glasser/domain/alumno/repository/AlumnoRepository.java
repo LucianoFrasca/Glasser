@@ -6,14 +6,29 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.glasser.domain.alumno.entity.Alumno;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 
 public interface AlumnoRepository extends JpaRepository<Alumno, UUID> {
 
+	String ESPERA_DEL_LOCK_MS = "3000";
+
 	Optional<Alumno> findByUsuarioId(UUID usuarioId);
+
+	/**
+	 * Lock de escritura sobre la fila del alumno: los registros de comida del mismo alumno se serializan, así el
+	 * conteo del tope por fecha es exacto. La espera tiene tope ({@link #ESPERA_DEL_LOCK_MS}).
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = ESPERA_DEL_LOCK_MS))
+	@Query("select a from Alumno a where a.id = :alumnoId")
+	Optional<Alumno> buscarParaRegistrar(@Param("alumnoId") UUID alumnoId);
 
 	/** Resuelve el aislamiento: un alumno ajeno al coach no aparece, igual que uno inexistente. */
 	Optional<Alumno> findByIdAndCoachId(UUID id, UUID coachId);
