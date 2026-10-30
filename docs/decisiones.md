@@ -31,7 +31,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Sumado en la parte 9: el rate limiting también tiene que cubrir los `POST` de entrenamientos (`POST /api/alumno/entrenamientos`, `.../series` y `.../finalizar`): cada uno escribe filas con ids que elige el cliente. Mientras tanto, D-44 acota las filas por cuenta (20 sesiones cada 24 horas de inicio, 200 series por sesión y fechas desde 2020), pero no la frecuencia de los pedidos.
 - Sumado en la parte 11a: el rate limiting también tiene que cubrir `POST /api/alimentos` (cada llamada escribe un alimento y una porción, y no hay tope por usuario) y `GET /api/alimentos/codigo-barras/{codigo}` (un código desconocido dispara una consulta saliente a Open Food Facts y, si lo conoce, una escritura). Mientras tanto, el servidor espera como máximo `OPEN_FOOD_FACTS_TIMEOUT_MS` (3 segundos) por consulta y guarda cada código una sola vez.
 - Sumado en la parte 11b: el rate limiting también tiene que cubrir `PUT /api/alumnos/{alumnoId}/plan-alimentacion` (cada llamada agrega hasta 1.120 alimentos planificados más sus comidas y días, y no hay tope de versiones). El tamaño de cada request ya está acotado (D-43, ver D-56) y el lock del plan serializa los guardados de un mismo alumno (3 s de espera máxima).
-- Sumado en la parte 12: el rate limiting también tiene que cubrir `POST /api/alumno/registros-comida` (cada llamada escribe un registro y hasta 20 alimentos consumidos con un id que elige el cliente). Mientras tanto, D-101 acota las filas por fecha (16 registros por alumno y fecha, 20 alimentos por registro, fechas desde 2020 hasta un día adelante), pero no la frecuencia de los pedidos ni la cantidad de fechas distintas.
+- Sumado en la parte 12: el rate limiting también tiene que cubrir `POST /api/alumno/registros-comida` (cada llamada escribe un registro y hasta 20 alimentos consumidos con un id que elige el cliente). Mientras tanto, D-101 acota las filas por fecha (16 registros por alumno y fecha, 20 alimentos por registro, fechas hasta 90 días atrás y un día adelante), pero no la frecuencia de los pedidos ni la cantidad de fechas distintas.
 
 ## Cerradas
 
@@ -1177,10 +1177,11 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   (un registro hecho sin conexión con la versión anterior se sincroniza igual); de otro alumno, inexistente o con
   el alumno dado de baja, `404` con el mismo mensaje. La `fecha` tiene que caer en el día de la semana de esa comida
   (`400` si no).
-- Fecha y vigencia de la versión: la `fecha` se valida contra el día de la semana de la comida, pero no contra la
-  vigencia de su versión. Es a propósito: un registro hecho sin conexión se sincroniza días después y la versión pudo
-  cerrarse en el medio. El comparativo usa la versión más nueva entre las comidas registradas y el tope de 16 registros
-  por fecha acota las filas, así que aceptar fechas fuera de la vigencia no abre una vía de abuso nueva.
+- Fecha y vigencia de la versión: la `fecha` se valida contra el día de la semana de la comida y contra una ventana de
+  90 días hacia atrás (`DIAS_DE_PASADO_MAX`, la antigüedad que guarda la caché del dispositivo), pero no contra la
+  vigencia exacta de su versión: un registro hecho sin conexión se sincroniza días después y la versión pudo cerrarse
+  en el medio. La ventana acota las fechas distintas por cuenta (revisión de seguridad, MEDIO); el comparativo usa la
+  versión más nueva entre las comidas registradas.
 - Existencia de un UUID ajeno: el `201` de un `id` libre contra el `404` de un `id` de otro alumno deja saber si ese
   UUID existe. Se acepta porque hay que conocer un UUID v4 (no se adivina) y porque es el mismo criterio que en
   entrenamientos (D-44).
@@ -1189,14 +1190,18 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   coach). Un MANUAL de otro usuario que no está en la comida sigue respondiendo `400`.
 - Defensa en la base (V9): triggers `BEFORE UPDATE OR DELETE` hacen inmutables `registro_comida`, `alimento_consumido`
   y `registro_libre_comida` (reusan `rechazar_cambio_de_historico()` de V5; ni el `ON CONFLICT DO NOTHING` ni el
-  `TRUNCATE` los disparan) y un trigger `BEFORE INSERT` impide que un registro tenga a la vez alimentos consumidos y
+  `TRUNCATE` los disparan; no se bloquea el `TRUNCATE` a propósito, igual que en V5 y V8, porque la eliminación de datos
+  del alumno (RNF-29) todavía no está definida y solo un rol de base con privilegios puede ejecutarlo) y un trigger `BEFORE INSERT` impide que un registro tenga a la vez alimentos consumidos y
   texto libre.
 - Fechas del cliente: la `fecha` es la del dispositivo; no puede ir más de un día adelante de la del servidor en UTC
-  (cubre las zonas horarias al este de UTC) ni ser anterior al 1 de enero de 2020 (mismo piso que D-44).
+  (cubre las zonas horarias al este de UTC) ni más de 90 días atrás en el `POST`; la consulta y el CHECK de la base
+  conservan el piso del 1 de enero de 2020 (mismo piso que D-44).
 - Topes de filas: hasta 20 alimentos por registro (como una comida del plan, D-43; el peor caso pesa menos de 10 KB
   contra los 256 KB de `LimiteDeCuerpoFilter`) y hasta 16 registros por alumno y fecha (`409`
   `LIMITE_DE_REGISTROS_DE_COMIDA`: 8 comidas por día de plan por 2 por las versiones que comparten día). Es un tope
-  blando que no reemplaza el rate limiting de D-20: la fecha puede variar, así que no acota las filas totales por cuenta.
+  exacto: el `POST` toma un lock de escritura sobre la fila del alumno (espera máxima de 3 s, `409` si vence), así dos
+  registros simultáneos no pasan el tope. Con la ventana de 90 días acota las filas por cuenta (hasta unos 1.440
+  registros), pero no reemplaza el rate limiting de D-20.
 - Consulta: `GET /api/alumno/registros-comida?fecha=AAAA-MM-DD` devuelve los registros del día en el orden del plan, cada
   uno con `asignado` (lo que el plan daba a esa comida) y `consumido`, y el `comparativo` del día: `asignado` son los
   totales del día del plan (kcal, proteínas, carbohidratos y grasas) y `consumido` la suma de las comidas registradas.

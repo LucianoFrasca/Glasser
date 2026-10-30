@@ -585,6 +585,8 @@ class RegistroComidaIntegrationTests {
 				null)).andExpect(status().isBadRequest());
 		registrar(e.alumno().token(), cuerpo(UUID.randomUUID(), e.almuerzo(), LocalDate.of(2019, 12, 30),
 				"PLAN_COMPLETO", null, null)).andExpect(status().isBadRequest());
+		registrar(e.alumno().token(), cuerpo(UUID.randomUUID(), e.almuerzo(), lunes.minusWeeks(14), "PLAN_COMPLETO",
+				null, null)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("VALIDACION"));
 		registrar(e.alumno().token(), "{\"id\":\"" + UUID.randomUUID() + "\",\"comidaPlanificadaId\":\"" + e.almuerzo()
 				+ "\",\"fecha\":\"" + lunes + "\"}").andExpect(status().isBadRequest());
 		registrar(e.alumno().token(), cuerpo(UUID.randomUUID(), e.almuerzo(), lunes, "LIBRE", null, "   "))

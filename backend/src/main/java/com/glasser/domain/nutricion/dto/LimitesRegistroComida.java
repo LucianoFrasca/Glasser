@@ -27,7 +27,14 @@ public final class LimitesRegistroComida {
 	 */
 	public static final int DIAS_DE_FUTURO_MAX = 1;
 
-	/** Piso fijo y lejano: un registro hecho sin conexión se sincroniza días después, pero una fecha absurda se rechaza. */
+	/**
+	 * Cuánto hacia atrás puede registrarse una comida: un registro hecho sin conexión se sincroniza días después,
+	 * pero no meses. Acota las fechas distintas por cuenta (con el tope por fecha, las filas totales) mientras no
+	 * haya rate limiting (D-20); coincide con la antigüedad que guarda la caché del dispositivo.
+	 */
+	public static final int DIAS_DE_PASADO_MAX = 90;
+
+	/** Piso fijo de las consultas y del CHECK de la base: una fecha absurda se rechaza. */
 	public static final LocalDate FECHA_MINIMA = LocalDate.of(2020, 1, 1);
 
 	private LimitesRegistroComida() {
