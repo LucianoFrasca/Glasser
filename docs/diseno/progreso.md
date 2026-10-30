@@ -295,15 +295,15 @@ Prohibido en todos los textos: "dieta", "tratamiento", "prescripción". Terminol
 ---
 
 ## A confirmar (depende del Figma o del usuario)
-1. **Figma:** no se abrió. Cotejar Progreso, Registrar peso, cámara, grilla y ampliada con sus nodos; si no hay diseño de Progreso en el Figma, esta spec manda y se pide uno.
+1. **Figma:** no hay diseño de Progreso (confirmado 2026-10-30): esta spec manda y se pide uno al Figma; si llega, cotejar Progreso, Registrar peso, cámara, grilla y ampliada con sus nodos; si no hay diseño de Progreso en el Figma, esta spec manda y se pide uno.
 2. **Número de RF** de Progreso en `docs/producto.md` (se citó sin número).
-3. **Gráfico de línea o solo lista** (el usuario dijo "lista o línea simple"): se propone ambos, línea chica encima de la lista; si cuesta, solo lista.
+3. **Gráfico de línea o solo lista:** DECIDIDO (2026-10-30): línea simple chica encima de la lista; si cuesta, queda solo la lista.
 4. **Consentimiento:** ¿el consentimiento actual (`alumnos.md`) cubre peso y fotos o hace falta uno nuevo? Se asumió que fotos requieren consentimiento explícito de datos de salud; para el peso se propone lo mismo.
 5. **"Se guardan cifrados"** (aviso): confirmar con backend (almacenamiento y transporte); si no, se quita esa parte.
 6. **"Deshacer" tras guardar peso:** depende de si la cola de salida admite retener un registro (en Entrenamiento son 5 s, 5.7).
-7. **Zoom con pellizco** en la foto ampliada: opcional, puede quedar fuera.
+7. **Zoom con pellizco** en la foto ampliada: DECIDIDO (2026-10-30): queda fuera por ahora; la foto se ve ajustada a la pantalla.
 8. **Orden de la barra inferior** con 3 destinos y con 5: ¿Progreso queda 3.º hoy y 4.º después? Propuesta.
 9. **Variación "desde el inicio":** contra el primer registro del alumno (propuesta) o contra una fecha elegida.
-10. **Borrado del peso** del día que además es el "último": confirmar que el peso actual pasa a ser el anterior.
+10. **Borrado del peso** del día que además es el "último": DECIDIDO (2026-10-30): el peso actual pasa a ser el registro anterior; si no queda ninguno, estado vacío.
 11. **Disparador de cámara:** flash, enfoque y cuadrícula quedan fuera salvo que el Figma los muestre.
 12. **Ícono de Progreso** (`trending-up`) y etiqueta "Progreso" (la preentrega usa "Progreso").
