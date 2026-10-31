@@ -36,6 +36,14 @@ interface AlimentoApi {
      */
     @GET("api/alimentos/codigo-barras/{codigo}")
     suspend fun porCodigoDeBarras(@Path("codigo") codigo: String): Response<AlimentoDto>
+
+    /**
+     * Carga manual (`201`): el alimento queda privado de quien lo crea, que sale del token. No es
+     * idempotente, así que no pasa por la cola. Un código no exitoso tira `HttpException`; el `400` de un
+     * código de barras repetido trae un `ApiError` `VALIDACION` sin detalles por campo.
+     */
+    @POST("api/alimentos")
+    suspend fun crear(@Body cuerpo: CrearAlimentoRequestDto): AlimentoDto
 }
 
 /**

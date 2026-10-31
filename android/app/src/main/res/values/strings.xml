@@ -249,8 +249,8 @@
     <string name="entrenamiento_sync_otras_pendientes">Hay datos sin enviar.</string>
     <string name="entrenamiento_sync_sin_conexion_otras_pendientes">Sin conexión. Hay datos sin enviar.</string>
     <plurals name="entrenamiento_sync_error">
-        <item quantity="one">%d serie no se pudo enviar. Quedó guardada en tu celular, pero tu coach no la va a ver.</item>
-        <item quantity="other">%d series no se pudieron enviar. Quedaron guardadas en tu celular, pero tu coach no las va a ver.</item>
+        <item quantity="one">%d registro no se pudo enviar. Quedó guardado en tu celular, pero tu coach no lo va a ver.</item>
+        <item quantity="other">%d registros no se pudieron enviar. Quedaron guardados en tu celular, pero tu coach no los va a ver.</item>
     </plurals>
 
     <string name="entrenamiento_logout_titulo">¿Cerrar sesión?</string>
@@ -666,4 +666,234 @@
     <string name="rutinas_descanso_ninguno_hablado">sin descanso</string>
     <string name="rutinas_params_descartar_titulo">¿Descartar los cambios?</string>
     <string name="rutinas_params_descartar_cuerpo">Si salís ahora, no se guarda este ejercicio.</string>
+
+    <!-- Nutrición del alumno (docs/diseno/nutricion.md) -->
+    <string name="alumno_nav_nutricion">Nutrición</string>
+    <string name="nutricion_titulo">Nutrición</string>
+    <string name="nutricion_disclaimer">Los valores son orientativos y no reemplazan la consulta profesional.</string>
+    <string name="nutricion_cargando">Buscando tu plan…</string>
+    <string name="nutricion_sin_plan_titulo">Tu coach todavía no te asignó un plan de alimentación</string>
+    <string name="nutricion_sin_plan_cuerpo">Cuando lo arme, lo vas a ver acá.</string>
+    <string name="nutricion_sin_plan_boton">Volver a revisar</string>
+    <string name="nutricion_sin_conexion_titulo">Todavía no bajamos tu plan</string>
+    <string name="nutricion_sin_conexion_cuerpo">Conectate una vez para descargarlo. Después lo vas a poder usar sin conexión.</string>
+    <string name="nutricion_error_titulo">No pudimos bajar tu plan</string>
+    <string name="nutricion_error_cuerpo">Probá de nuevo en un rato.</string>
+    <string name="nutricion_reintentar">Reintentar</string>
+    <string name="nutricion_dia_sin_comidas_titulo">Hoy no tenés comidas asignadas</string>
+    <string name="nutricion_dia_sin_comidas_cuerpo">Tu plan no incluye comidas para este día.</string>
+    <string name="nutricion_snackbar_sin_conexion">Sin conexión. No pudimos revisar tu plan.</string>
+    <plurals name="nutricion_rechazadas">
+        <item quantity="one">%d comida no se pudo enviar. Quedó guardada en tu celular, pero tu coach no la va a ver.</item>
+        <item quantity="other">%d comidas no se pudieron enviar. Quedaron guardadas en tu celular, pero tu coach no las va a ver.</item>
+    </plurals>
+
+    <!-- Comparativa del día -->
+    <string name="nutricion_comparativa_dia">Hoy · %1$s</string>
+    <string name="nutricion_comparativa_faltan">Te faltan %1$s kcal</string>
+    <string name="nutricion_comparativa_pasaste">Te pasaste %1$s kcal</string>
+    <string name="nutricion_comparativa_llegaste">Llegaste a tus %1$s kcal</string>
+    <string name="nutricion_comparativa_solo_libres">Todavía no sumaste macros.</string>
+    <string name="nutricion_comparativa_kcal">%1$s de %2$s kcal</string>
+    <string name="nutricion_comparativa_kcal_asignadas">Asignadas: %1$s kcal</string>
+    <string name="nutricion_comparativa_gramos">%1$s de %2$s g</string>
+    <string name="nutricion_comparativa_gramos_asignados">Asignados: %1$s g</string>
+    <string name="nutricion_proteinas">Proteínas</string>
+    <string name="nutricion_carbohidratos">Carbohidratos</string>
+    <string name="nutricion_grasas">Grasas</string>
+    <plurals name="nutricion_comparativa_libres">
+        <item quantity="one">%d comida libre no suma macros.</item>
+        <item quantity="other">%d comidas libres no suman macros.</item>
+    </plurals>
+    <string name="nutricion_comparativa_cd">Hoy, %1$s. %2$s. Proteínas, %3$s. Carbohidratos, %4$s. Grasas, %5$s.</string>
+    <string name="nutricion_comparativa_cd_kcal">%1$s: %2$s de %3$s kilocalorías</string>
+    <string name="nutricion_comparativa_cd_kcal_asignadas">%1$s: %2$s kilocalorías asignadas</string>
+    <string name="nutricion_comparativa_cd_gramos">%1$s de %2$s gramos</string>
+    <string name="nutricion_comparativa_cd_gramos_asignados">%1$s gramos asignados</string>
+    <string name="nutricion_todas_registradas">Registraste todas las comidas de hoy.</string>
+
+    <!-- Tarjetas de comida -->
+    <string name="nutricion_chip_pendiente">Pendiente</string>
+    <string name="nutricion_chip_registrada">Registrada</string>
+    <string name="nutricion_chip_libre">Libre</string>
+    <string name="nutricion_sin_macros">Sin macros</string>
+    <string name="nutricion_macros_linea">%1$s kcal · P %2$s · C %3$s · G %4$s</string>
+    <string name="nutricion_macros_hablado">%1$s kilocalorías, %2$s de proteínas, %3$s de carbohidratos, %4$s de grasas</string>
+    <string name="nutricion_kcal">%1$s kcal</string>
+    <string name="nutricion_kcal_hablado">%1$s kilocalorías</string>
+    <string name="nutricion_marca_sin_enviar">" · Sin enviar"</string>
+    <string name="nutricion_marca_no_se_pudo_enviar">" · No se pudo enviar"</string>
+    <string name="nutricion_marca_sin_enviar_hablado">sin enviar</string>
+    <string name="nutricion_marca_no_se_pudo_enviar_hablado">no se pudo enviar</string>
+    <string name="nutricion_alimento_linea">%1$s · %2$s</string>
+    <string name="nutricion_alimento_hablado">%1$s, %2$s</string>
+    <string name="nutricion_cantidad_gramos">%1$s g</string>
+    <string name="nutricion_cantidad_gramos_hablado">%1$s gramos</string>
+    <plurals name="nutricion_cantidad_porciones">
+        <item quantity="one">%1$s porción</item>
+        <item quantity="other">%1$s porciones</item>
+    </plurals>
+    <string name="nutricion_comi_lo_asignado">Comí lo asignado</string>
+    <string name="nutricion_comi_lo_asignado_cd">Comí lo asignado en %1$s</string>
+    <string name="nutricion_cambiar">Cambiar</string>
+    <string name="nutricion_cambiar_cd">Cambiar %1$s</string>
+    <string name="nutricion_pendiente_cd">%1$s, pendiente. %2$s. %3$s.</string>
+    <string name="nutricion_registrada_cd">%1$s, registrada. %2$s%3$s.</string>
+    <string name="nutricion_registrada_libre_cd">%1$s, libre, sin macros%2$s.</string>
+
+    <!-- Aviso al registrar y detalle -->
+    <string name="nutricion_registraste_el">Registraste el %1$s</string>
+    <string name="nutricion_registraste_la">Registraste la %1$s</string>
+    <string name="nutricion_registraste_comida">Registraste la comida</string>
+    <string name="nutricion_deshacer">Deshacer</string>
+    <string name="nutricion_deshacer_no_se_puede">Ya no se puede deshacer esta comida.</string>
+    <string name="nutricion_deshecha">Deshiciste el registro de %1$s</string>
+    <string name="nutricion_registrar_error">No pudimos registrar la comida. Probá de nuevo.</string>
+    <string name="nutricion_detalle_cerrar">Cerrar</string>
+    <string name="nutricion_detalle_modo_plan_completo">Como lo asignado</string>
+    <string name="nutricion_detalle_modo_editado">Con cambios</string>
+    <string name="nutricion_detalle_modo_reemplazado">Con otros alimentos</string>
+    <string name="nutricion_detalle_modo_libre">Comida libre</string>
+    <string name="nutricion_detalle_total">Total: %1$s</string>
+
+    <!-- Comidas de hoy en Hoy -->
+    <string name="nutricion_hoy_titulo">Tus comidas de hoy</string>
+    <string name="nutricion_hoy_proxima">Próxima: %1$s</string>
+    <string name="nutricion_hoy_cd">Tus comidas de hoy. %1$s Abre Nutrición.</string>
+
+    <!-- Registrar comida -->
+    <string name="nutricion_registrar_volver_cd">Volver</string>
+    <string name="nutricion_registrar_tipo">Tipo de registro</string>
+    <string name="nutricion_registrar_con_alimentos">Con alimentos</string>
+    <string name="nutricion_registrar_libre">Libre</string>
+    <string name="nutricion_registrar_asignado">Asignado: %1$s</string>
+    <string name="nutricion_registrar_por_porcion">%1$s kcal por %2$s</string>
+    <string name="nutricion_registrar_cantidad">Cantidad</string>
+    <string name="nutricion_registrar_cantidad_cd_gramos">Cantidad de %1$s en gramos</string>
+    <string name="nutricion_registrar_cantidad_cd_porciones">Cantidad de %1$s en porciones</string>
+    <string name="nutricion_registrar_unidad_gramos">g</string>
+    <string name="nutricion_registrar_unidad_porciones">porciones</string>
+    <string name="nutricion_registrar_cantidad_error">Ingresá una cantidad mayor a 0.</string>
+    <string name="nutricion_registrar_menos_gramos">Restar %1$s gramos</string>
+    <string name="nutricion_registrar_mas_gramos">Sumar %1$s gramos</string>
+    <string name="nutricion_registrar_menos_porciones">Restar %1$s porciones</string>
+    <string name="nutricion_registrar_mas_porciones">Sumar %1$s porciones</string>
+    <string name="nutricion_registrar_quitar">Quitar</string>
+    <string name="nutricion_registrar_quitar_cd">Quitar %1$s</string>
+    <string name="nutricion_registrar_quitaste">Quitaste %1$s</string>
+    <string name="nutricion_registrar_volver_a_lo_asignado">Volver a lo asignado</string>
+    <string name="nutricion_registrar_total">Esta comida: %1$s</string>
+    <string name="nutricion_registrar_total_cd">Esta comida, %1$s</string>
+    <string name="nutricion_registrar_guardar">Guardar comida</string>
+    <string name="nutricion_registrar_ayuda_sin_alimentos">Volvé a lo asignado o registrá una comida libre.</string>
+    <string name="nutricion_registrar_ayuda_cantidad">Corregí las cantidades para guardar la comida.</string>
+    <string name="nutricion_registrar_ayuda_libre">Contanos qué comiste para registrarla.</string>
+    <string name="nutricion_registrar_libre_etiqueta">¿Qué comiste?</string>
+    <string name="nutricion_registrar_libre_aviso">Una comida libre queda registrada, pero no suma macros.</string>
+    <string name="nutricion_registrar_libre_contador">%1$d / %2$d</string>
+    <string name="nutricion_registrar_error_guardar">No pudimos guardar la comida. Probá de nuevo.</string>
+    <string name="nutricion_registrar_descartar_titulo">¿Descartar los cambios?</string>
+    <string name="nutricion_registrar_descartar_cuerpo">Todavía no guardaste esta comida.</string>
+    <string name="nutricion_registrar_seguir_editando">Seguir editando</string>
+    <string name="nutricion_registrar_descartar">Descartar</string>
+    <string name="nutricion_registrar_no_disponible_titulo">No encontramos esta comida</string>
+    <string name="nutricion_registrar_no_disponible_cuerpo">Puede que tu coach haya cambiado el plan. Volvé a Nutrición para ver lo que te toca.</string>
+    <string name="nutricion_registrar_no_disponible_boton">Volver a Nutrición</string>
+
+    <!-- Registrar comida: cambiar y agregar alimentos (parte 12b-3) -->
+    <string name="nutricion_registrar_cambiar">Cambiar</string>
+    <string name="nutricion_registrar_cambiar_cd">Cambiar %1$s</string>
+    <string name="nutricion_registrar_agregar">Agregar un alimento</string>
+    <string name="nutricion_registrar_cambiaste">Cambiaste %1$s por %2$s</string>
+    <string name="nutricion_registrar_agregamos">Agregamos %1$s</string>
+    <string name="nutricion_registrar_guardamos_y_agregamos">Guardamos %1$s y lo agregamos.</string>
+    <string name="nutricion_registrar_ya_estaba">Ya tenés %1$s en esta comida.</string>
+
+    <!-- Búsqueda de alimentos -->
+    <string name="nutricion_buscar_titulo">Buscar alimento</string>
+    <string name="nutricion_buscar_etiqueta">Buscar alimento</string>
+    <string name="nutricion_buscar_hint">Buscá un alimento</string>
+    <string name="nutricion_buscar_borrar_cd">Borrar lo escrito</string>
+    <string name="nutricion_buscar_sin_conexion">Sin conexión. Solo buscamos entre tus alimentos recientes y los de tu plan.</string>
+    <string name="nutricion_buscar_inicial">Escribí el nombre de un alimento o escaneá su código.</string>
+    <string name="nutricion_buscar_de_tu_plan">De tu plan</string>
+    <string name="nutricion_buscar_usados_antes">Usados antes</string>
+    <string name="nutricion_buscar_resultados">Resultados</string>
+    <string name="nutricion_buscar_buscando">Buscando…</string>
+    <string name="nutricion_buscar_error_en_linea">No pudimos buscar en línea. Probá de nuevo.</string>
+    <string name="nutricion_buscar_sin_resultados_titulo">No encontramos «%1$s»</string>
+    <string name="nutricion_buscar_sin_resultados_cuerpo">Revisá cómo lo escribiste o escaneá el código del envase.</string>
+    <string name="nutricion_buscar_ver_mas">Ver más resultados</string>
+    <string name="nutricion_buscar_escanear">Escanear código</string>
+    <string name="nutricion_buscar_no_lo_encontras">¿No lo encontrás?</string>
+    <string name="nutricion_buscar_cargalo_a_mano">Cargalo a mano</string>
+    <string name="nutricion_buscar_marca_porcion">%1$s · por %2$s</string>
+    <string name="nutricion_buscar_porcion">Por %1$s</string>
+    <string name="nutricion_buscar_por_porcion_hablado">por %1$s</string>
+    <plurals name="nutricion_buscar_resultados_cd">
+        <item quantity="one">%d resultado</item>
+        <item quantity="other">%d resultados</item>
+    </plurals>
+
+    <!-- Escáner de código de barras -->
+    <string name="nutricion_escaner_titulo">Escanear código</string>
+    <string name="nutricion_escaner_cerrar_cd">Cerrar</string>
+    <string name="nutricion_escaner_prender_linterna">Prender la linterna</string>
+    <string name="nutricion_escaner_apagar_linterna">Apagar la linterna</string>
+    <string name="nutricion_escaner_ayuda">Apuntá al código de barras del envase</string>
+    <string name="nutricion_escaner_poca_luz">Si no lee, prendé la linterna.</string>
+    <string name="nutricion_escaner_camara_activa">Cámara activa. Si no podés apuntar, usá Escribir el código. %1$s</string>
+    <string name="nutricion_escaner_permiso_titulo">Necesitamos la cámara</string>
+    <string name="nutricion_escaner_permiso_cuerpo">La usamos solo para leer el código de barras de un envase. No guardamos fotos.</string>
+    <string name="nutricion_escaner_permitir">Permitir la cámara</string>
+    <string name="nutricion_escaner_denegado_titulo">La cámara está desactivada</string>
+    <string name="nutricion_escaner_denegado_cuerpo">Podés escribir el código a mano, o activarla desde los ajustes del celular.</string>
+    <string name="nutricion_escaner_abrir_ajustes">Abrir ajustes</string>
+    <string name="nutricion_escaner_sin_camara_titulo">Este celular no tiene cámara</string>
+    <string name="nutricion_escaner_sin_camara_cuerpo">Podés escribir el código a mano o cargar el alimento.</string>
+    <string name="nutricion_escaner_escribir">Escribir el código</string>
+    <string name="nutricion_escaner_cargar_el_alimento">Cargar el alimento a mano</string>
+    <string name="nutricion_escaner_cargar_a_mano">Cargar a mano</string>
+    <string name="nutricion_escaner_escanear_otro">Escanear otro</string>
+    <string name="nutricion_escaner_cancelar">Cancelar</string>
+    <string name="nutricion_escaner_buscando">Buscando el alimento…</string>
+    <string name="nutricion_escaner_leido">Código leído. Buscando el alimento.</string>
+    <string name="nutricion_escaner_desconocido_titulo">No conocemos este código</string>
+    <string name="nutricion_escaner_desconocido_cuerpo">No está en nuestra base. Podés cargar el alimento a mano y queda guardado para vos.</string>
+    <string name="nutricion_escaner_sin_conexion_titulo">Sin conexión</string>
+    <string name="nutricion_escaner_sin_conexion_cuerpo">No podemos buscar este código ahora. Podés cargar el alimento a mano o probar más tarde.</string>
+    <string name="nutricion_escaner_error_titulo">No pudimos buscar el código</string>
+    <string name="nutricion_escaner_error_cuerpo">Probá de nuevo en un rato o cargalo a mano.</string>
+    <string name="nutricion_escaner_dialogo_titulo">Escribí el código</string>
+    <string name="nutricion_escaner_dialogo_etiqueta">Código de barras</string>
+    <string name="nutricion_escaner_dialogo_hint">Entre 8 y 14 números</string>
+    <string name="nutricion_escaner_dialogo_error">Ingresá entre 8 y 14 números.</string>
+    <string name="nutricion_escaner_buscar">Buscar</string>
+
+    <!-- Carga manual de un alimento -->
+    <string name="nutricion_cargar_titulo">Cargar un alimento</string>
+    <string name="nutricion_cargar_nombre">Nombre</string>
+    <string name="nutricion_cargar_marca">Marca (opcional)</string>
+    <string name="nutricion_cargar_codigo">Código de barras (opcional)</string>
+    <string name="nutricion_cargar_valores">Valores por 100 g</string>
+    <string name="nutricion_cargar_kcal">Calorías (kcal)</string>
+    <string name="nutricion_cargar_proteinas">Proteínas (g)</string>
+    <string name="nutricion_cargar_carbohidratos">Carbohidratos (g)</string>
+    <string name="nutricion_cargar_grasas">Grasas (g)</string>
+    <string name="nutricion_cargar_kcal_cd">Calorías en kilocalorías, por 100 gramos</string>
+    <string name="nutricion_cargar_proteinas_cd">Proteínas en gramos, por 100 gramos</string>
+    <string name="nutricion_cargar_carbohidratos_cd">Carbohidratos en gramos, por 100 gramos</string>
+    <string name="nutricion_cargar_grasas_cd">Grasas en gramos, por 100 gramos</string>
+    <string name="nutricion_cargar_privado">Queda guardado solo para vos. Tu coach no lo ve ni lo puede usar en tu plan.</string>
+    <string name="nutricion_cargar_guardar">Guardar alimento</string>
+    <string name="nutricion_cargar_error_nombre">Escribí el nombre del alimento.</string>
+    <string name="nutricion_cargar_error_texto">Usá solo letras, números y signos comunes.</string>
+    <string name="nutricion_cargar_error_codigo">Ingresá entre 8 y 14 números.</string>
+    <string name="nutricion_cargar_error_valor">Ingresá un número entre 0 y 10.000.</string>
+    <string name="nutricion_cargar_error_codigo_repetido">Ya cargaste un alimento con este código.</string>
+    <string name="nutricion_cargar_usar_el_que_ya_cargaste">Usar el que ya cargaste</string>
+    <string name="nutricion_cargar_sin_conexion">Sin conexión. Conectate para guardar el alimento.</string>
+    <string name="nutricion_cargar_error_guardar">No pudimos guardar el alimento. Probá de nuevo.</string>
+    <string name="nutricion_cargar_descartar_titulo">¿Descartar el alimento?</string>
+    <string name="nutricion_cargar_descartar_cuerpo">Todavía no lo guardaste.</string>
 </resources>

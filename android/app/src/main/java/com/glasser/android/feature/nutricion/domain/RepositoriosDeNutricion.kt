@@ -56,6 +56,27 @@ interface AlimentoRepository {
      * [ErrorDeAlimento.NoEncontrado].
      */
     suspend fun porCodigoDeBarras(codigo: String): Result<Alimento>
+
+    /**
+     * "De tu plan" (spec 5.3): hasta 10 alimentos guardados en el celular que están en el plan vigente, por
+     * nombre. Solo de lectura local: funciona sin red. Un alimento del plan aparece cuando el celular ya lo
+     * tiene de una búsqueda o un escaneo (D-124).
+     */
+    fun observarDeTuPlan(): Flow<List<Alimento>>
+
+    /**
+     * "Usados antes" (spec 5.3): hasta 10 alimentos guardados en el celular que el alumno consumió en una
+     * comida registrada, del más reciente al más viejo. Solo de lectura local: funciona sin red.
+     */
+    fun observarUsadosAntes(): Flow<List<Alimento>>
+
+    /**
+     * Carga [alimento] a mano en el backend (`POST /api/alimentos`, spec 7) y lo guarda en el celular, donde
+     * lo ven [buscar] y [porCodigoDeBarras]. Necesita red: no es una escritura offline (spec 11.3). Valida
+     * antes con [validarNuevoAlimento] y, sin red, falla al instante con [ErrorDeCargaDeAlimento.SinConexion].
+     * Devuelve el alimento creado, con su única porción "100 g". Los fallos son [ErrorDeCargaDeAlimento].
+     */
+    suspend fun crear(alimento: NuevoAlimento): Result<Alimento>
 }
 
 /**
@@ -89,4 +110,10 @@ interface RegistroComidaRepository {
 
     /** El comparativo de [fecha]: asignado por el plan vigente contra lo consumido, sin las comidas libres. */
     fun observarComparativo(fecha: LocalDate): Flow<ComparativoDelDia>
+
+    /**
+     * Cuántas comidas registradas, de cualquier fecha, rechazó el backend de forma definitiva
+     * ([EstadoDeEnvioDeRegistro.RECHAZADO]), para el aviso de Nutrición (spec 0.8). 0 sin sesión.
+     */
+    fun observarRechazadas(): Flow<Int>
 }

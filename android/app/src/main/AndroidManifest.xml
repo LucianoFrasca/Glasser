@@ -14,6 +14,15 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!--
+        Escaner de codigos de barras (D-125). La camara es opcional: el escaner tiene un camino completo sin ella
+        (escribir el codigo o cargar el alimento a mano), asi que la app tambien se instala en equipos sin camara.
+        El autofoco se declara igual porque el permiso CAMERA lo da por requerido.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+    <!--
         allowBackup en false: la app guarda la sesion y va a guardar datos de salud del
         alumno, y no queremos que salgan del dispositivo por el backup automatico de Android.
         dataExtractionRules cubre lo mismo en Android 12+, incluida la transferencia entre equipos.

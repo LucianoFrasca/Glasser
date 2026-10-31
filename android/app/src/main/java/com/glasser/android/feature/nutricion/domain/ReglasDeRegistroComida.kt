@@ -15,7 +15,7 @@ object LimitesRegistroComida {
 }
 
 /** Caracteres de control y de formato: el `SIN_CARACTERES_DE_CONTROL` del backend, al revés. */
-private val CARACTERES_NO_PERMITIDOS = Regex("[\\p{Cntrl}\\p{Cf}]")
+internal val CARACTERES_NO_PERMITIDOS = Regex("[\\p{Cntrl}\\p{Cf}]")
 
 /**
  * Valida lo que se registra según la [modalidad] (D-101), sin mirar el plan. Devuelve el primer error
@@ -64,6 +64,25 @@ fun validarFecha(fecha: LocalDate, hoy: LocalDate): ErrorDeRegistroComida? {
     val hasta = hoy.plusDays(LimitesRegistroComida.DIAS_DE_FUTURO_MAX)
     return if (fecha < desde || fecha > hasta) ErrorDeRegistroComida.FechaFueraDeRango() else null
 }
+
+/**
+ * Los macros de una porción entera de [porcionId] de [alimentoId] que el celular conoce sin red (regla 5), o
+ * `null` si no los tiene:
+ * - [guardada]: los de la porción guardada de una búsqueda o un escaneo, que quien llama ya verificó que es
+ *   de ese alimento.
+ * - Si no, los que trajo el plan (D-106) para ese mismo alimento y porción entre los [planificados] de la
+ *   comida. Así un EDITADO puede cambiar la cantidad de un alimento del plan que el alumno nunca buscó, por
+ *   ejemplo un MANUAL del coach. Solo los de la comida: el backend acepta un alimento que el alumno no ve en
+ *   su catálogo solo si es de esa comida (D-101).
+ * Los dos valores son los mismos en el backend (las porciones no cambian, D-73).
+ */
+fun macrosDeLaPorcion(
+    alimentoId: String,
+    porcionId: String,
+    planificados: List<AlimentoPlanificado>,
+    guardada: Macros?,
+): Macros? = guardada
+    ?: planificados.firstOrNull { it.alimentoId == alimentoId && it.porcionId == porcionId }?.macrosPorcion
 
 /**
  * Valida los [alimentos] de un EDITADO o un REEMPLAZADO contra los [planificados] de la comida, con la

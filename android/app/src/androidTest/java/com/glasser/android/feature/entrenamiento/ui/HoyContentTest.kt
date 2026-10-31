@@ -38,6 +38,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.glasser.android.core.designsystem.GlasserTheme
 import com.glasser.android.testutil.assertAreaTactilDe48dp
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
+import com.glasser.android.feature.nutricion.ui.ComidasDeHoy
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,7 +66,9 @@ class HoyContentTest {
         state: InicioAlumnoUiState,
         fontScale: Float = 1f,
         anchoDp: Int? = null,
+        comidasDeHoy: ComidasDeHoy? = null,
         onIrAEntrenar: () -> Unit = {},
+        onIrANutricion: () -> Unit = {},
         onEmpezar: (String) -> Unit = {},
         onContinuar: (String) -> Unit = {},
         onReintentar: () -> Unit = {},
@@ -79,7 +82,9 @@ class HoyContentTest {
                     HoyContent(
                         state = state,
                         snackbarHostState = SnackbarHostState(),
+                        comidasDeHoy = comidasDeHoy,
                         onIrAEntrenar = onIrAEntrenar,
+                        onIrANutricion = onIrANutricion,
                         onEmpezar = onEmpezar,
                         onContinuar = onContinuar,
                         onReintentar = onReintentar,
@@ -312,8 +317,8 @@ class HoyContentTest {
         var fueAEntrenar = 0
         mostrar(conRutina, onIrAEntrenar = { fueAEntrenar++ })
 
-        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 2").assertIsSelected()
-        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 2").performClick()
+        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 3").assertIsSelected()
+        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 3").performClick()
 
         assertEquals(1, fueAEntrenar)
     }
@@ -413,6 +418,95 @@ class HoyContentTest {
         conRutina.copy(envio = envio, pendienteVisible = true, sinConexion = sinConexion)
 
     @Test
+    fun laBarraInferiorTieneTresPestanasYLlevaANutricion() {
+        var fueANutricion = 0
+        mostrar(conRutina, onIrANutricion = { fueANutricion++ })
+
+        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 3").assertIsDisplayed().assertAreaTactilDe48dp()
+        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 3").performClick()
+
+        assertEquals(1, fueANutricion)
+    }
+
+    @Test
+    fun lasComidasPendientesSonLaTarjetaDeAccesoDirectoAUnSoloDestinoTactil() {
+        var aberturas = 0
+        mostrar(
+            conRutina,
+            comidasDeHoy = ComidasDeHoy(kcalDeDiferencia = 860, kcalAsignadas = 2_100, proxima = "Almuerzo"),
+            onIrANutricion = { aberturas++ },
+        )
+
+        rule.onNodeWithText("Tus comidas de hoy").assertIsDisplayed()
+        rule.onNodeWithText("Te faltan 860 kcal").assertIsDisplayed()
+        rule.onNodeWithText("Próxima: Almuerzo").assertIsDisplayed()
+        // Es un atajo de lectura: no trae "Comí lo asignado" ni ningún otro botón propio.
+        rule.onNodeWithText("Comí lo asignado").assertDoesNotExist()
+        val tarjeta = rule.onNodeWithContentDescription("Tus comidas de hoy. Te faltan 860 kcal. Próxima: Almuerzo. Abre Nutrición.")
+        tarjeta.assertAreaTactilDe48dp().performClick()
+
+        assertEquals(1, aberturas)
+    }
+
+    @Test
+    fun laTarjetaDeComidasSeLeeComoUnSoloElementoParaTalkBack() {
+        mostrar(
+            conRutina,
+            comidasDeHoy = ComidasDeHoy(kcalDeDiferencia = 860, kcalAsignadas = 2_100, proxima = "Almuerzo"),
+        )
+
+        rule.onNodeWithContentDescription("Tus comidas de hoy. Te faltan 860 kcal. Próxima: Almuerzo. Abre Nutrición.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun conTodasLasComidasRegistradasLaTarjetaLoDice() {
+        mostrar(conRutina, comidasDeHoy = ComidasDeHoy(kcalDeDiferencia = 0, kcalAsignadas = 2_100, proxima = null))
+
+        rule.onNodeWithText("Registraste todas las comidas de hoy.").assertIsDisplayed()
+    }
+
+    @Test
+    fun conSoloComidasLibresLaTarjetaNoDiceCuantoFalta() {
+        mostrar(conRutina, comidasDeHoy = ComidasDeHoy(kcalDeDiferencia = null, kcalAsignadas = 2_100, proxima = "Cena"))
+
+        rule.onNodeWithText("Próxima: Cena").assertIsDisplayed()
+        rule.onNodeWithText("kcal", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun sinPlanEseDiaLaTarjetaNoSeMuestra() {
+        mostrar(conRutina, comidasDeHoy = null)
+
+        rule.onNodeWithText("Tus comidas de hoy").assertDoesNotExist()
+    }
+
+    @Test
+    fun laTarjetaDeComidasTambienSeMuestraSinRutina() {
+        mostrar(
+            InicioAlumnoUiState(nombre = "Tomás", rutina = EstadoRutinaAlumno.SinRutina),
+            comidasDeHoy = ComidasDeHoy(kcalDeDiferencia = 100, kcalAsignadas = 2_100, proxima = "Merienda"),
+        )
+
+        rule.onNodeWithText("Tus comidas de hoy").assertIsDisplayed()
+        rule.onNodeWithText("Tu coach todavía no te asignó una rutina").assertIsDisplayed()
+    }
+
+    @Test
+    fun unaComidaSinEnviarSeCuentaComoRegistroEnLaFilaDeSincronizacion() {
+        mostrar(conEnvio(EstadoDeEnvio(0, hayOtrasOperacionesSinEnviar = true, seriesRechazadas = 0, comidasSinEnviar = 1)))
+
+        rule.onNodeWithText("1 registro sin enviar").assertIsDisplayed()
+    }
+
+    @Test
+    fun unaComidaRechazadaSeCuentaComoRegistroEnElBanner() {
+        mostrar(conEnvio(EstadoDeEnvio(0, false, seriesRechazadas = 1, comidasRechazadas = 1)))
+
+        rule.onNodeWithText("2 registros no se pudieron enviar", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun conUnaSerieSinEnviarDiceCuantosRegistrosFaltan() {
         mostrar(conEnvio(envio(series = 1)))
 
@@ -477,7 +571,7 @@ class HoyContentTest {
         mostrar(conEnvio(envio(rechazadas = 2)))
 
         rule.onNodeWithText(
-            "2 series no se pudieron enviar. Quedaron guardadas en tu celular, pero tu coach no las va a ver.",
+            "2 registros no se pudieron enviar. Quedaron guardados en tu celular, pero tu coach no los va a ver.",
         ).assertIsDisplayed()
         rule.onNodeWithText("Todo sincronizado").assertDoesNotExist()
     }
@@ -487,7 +581,7 @@ class HoyContentTest {
         mostrar(conEnvio(envio(rechazadas = 1)))
 
         rule.onNodeWithText(
-            "1 serie no se pudo enviar. Quedó guardada en tu celular, pero tu coach no la va a ver.",
+            "1 registro no se pudo enviar. Quedó guardado en tu celular, pero tu coach no lo va a ver.",
         ).assertIsDisplayed()
     }
 
@@ -499,7 +593,7 @@ class HoyContentTest {
             rule.onNodeWithText(it).assertDoesNotExist()
         }
         // Los únicos controles son "Cerrar sesión" (barra), "Empezá" y la barra inferior: nada dentro del banner.
-        val banner = rule.onNode(hasText("2 series", substring = true)).fetchSemanticsNode()
+        val banner = rule.onNode(hasText("2 registros", substring = true)).fetchSemanticsNode()
         assertFalse(banner.config.contains(SemanticsActions.OnClick))
     }
 
@@ -507,7 +601,7 @@ class HoyContentTest {
     fun conRechazadasYPendientesLaFilaDePendienteVaDebajoDelBanner() {
         mostrar(conEnvio(envio(series = 1, rechazadas = 1)))
 
-        val banner = rule.onNodeWithText("1 serie no se pudo enviar", substring = true).getBoundsInRoot()
+        val banner = rule.onNodeWithText("1 registro no se pudo enviar", substring = true).getBoundsInRoot()
         val fila = rule.onNodeWithText("1 registro sin enviar").getBoundsInRoot()
         assertTrue("la fila de pendiente va debajo del banner", fila.top >= banner.bottom)
     }
@@ -518,7 +612,7 @@ class HoyContentTest {
 
         rule.onNode(
             SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite) and
-                hasText("1 serie no se pudo enviar", substring = true),
+                hasText("1 registro no se pudo enviar", substring = true),
         ).assertIsDisplayed()
     }
 
@@ -526,9 +620,9 @@ class HoyContentTest {
     fun conFuenteAl200ElBannerSigueVisibleYSinBotones() {
         mostrar(conEnvio(envio(series = 2, rechazadas = 3)), fontScale = 2f, anchoDp = 320)
 
-        rule.onNodeWithText("3 series no se pudieron enviar", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("3 registros no se pudieron enviar", substring = true).assertIsDisplayed()
         rule.onNodeWithText("2 registros sin enviar").assertIsDisplayed()
-        rule.onAllNodes(hasClickAction() and hasText("series", substring = true)).assertCountEquals(0)
+        rule.onAllNodes(hasClickAction() and hasText("registros", substring = true)).assertCountEquals(0)
     }
 
     @Test

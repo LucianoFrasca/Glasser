@@ -10,7 +10,7 @@ import com.glasser.android.feature.nutricion.data.PlanAlimentacionEntity
 import com.glasser.android.feature.nutricion.data.PorcionAlimentoEntity
 import com.glasser.android.feature.nutricion.data.RegistroComidaEntity
 
-/** Filas de la nutrición (Room v8) para los tests instrumentados. */
+/** Filas de la nutrición (Room v9) para los tests instrumentados. */
 
 fun planDePrueba(alumnoId: String, versionId: String = "v-1") = PlanAlimentacionEntity(alumnoId, versionId, 1, 1_000L)
 
@@ -20,11 +20,18 @@ fun diaPlanDePrueba(id: String, alumnoId: String, diaSemana: String = "LUNES") =
 fun comidaDePrueba(id: String, diaId: String, alumnoId: String, orden: Int = 0) =
     ComidaPlanificadaEntity(id, diaId, alumnoId, "Almuerzo", orden)
 
-fun alimentoPlanificadoDePrueba(id: String, comidaId: String, alumnoId: String, orden: Int = 0) = AlimentoPlanificadoEntity(
-    id = id, comidaId = comidaId, alumnoId = alumnoId, orden = orden, alimentoId = "a-pollo", nombre = "Pechuga de pollo",
+fun alimentoPlanificadoDePrueba(
+    id: String,
+    comidaId: String,
+    alumnoId: String,
+    orden: Int = 0,
+    alimentoId: String = "a-pollo",
+) = AlimentoPlanificadoEntity(
+    id = id, comidaId = comidaId, alumnoId = alumnoId, orden = orden, alimentoId = alimentoId, nombre = "Pechuga de pollo",
     marca = null, porcionId = "p-pollo", porcionDescripcion = "100 g", porcionGramosCentesimas = 10_000,
     cantidadCentesimas = 200, kcalCentesimas = 33_000, proteinasCentesimas = 6_200, carbohidratosCentesimas = 0,
-    grasasCentesimas = 720,
+    grasasCentesimas = 720, porcionKcalCentesimas = 16_500, porcionProteinasCentesimas = 3_100,
+    porcionCarbohidratosCentesimas = 0, porcionGrasasCentesimas = 360,
 )
 
 fun alimentoGuardadoDePrueba(id: String, alumnoId: String, nombre: String = "Banana", codigoBarras: String? = null, fuente: String = "CURADURIA") =

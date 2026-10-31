@@ -91,13 +91,13 @@ data class InicioAlumnoUiState(
 
     /**
      * Lo que muestra la fila de sincronización de Hoy: [envio] sin lo pendiente mientras no pasó el retraso
-     * para que con señal no parpadee. Las series rechazadas se ven siempre.
+     * para que con señal no parpadee. Los registros rechazados se ven siempre.
      */
     val indicadorDeEnvio: EstadoDeEnvio
         get() = if (pendienteVisible) {
             envio
         } else {
-            envio.copy(seriesSinEnviar = 0, hayOtrasOperacionesSinEnviar = false)
+            envio.copy(seriesSinEnviar = 0, comidasSinEnviar = 0, hayOtrasOperacionesSinEnviar = false)
         }
 
     /**

@@ -53,7 +53,9 @@ data class ComidaPlanificada(
 /**
  * Un alimento planificado en una comida. [macros] es lo asignado para [cantidadCentesimas] porciones,
  * tal como lo calculó el backend (`cantidad × macros de la porción`, D-73): es la copia de un valor
- * derivado y nunca se usa como macros de la porción (D-102). Las cantidades y gramos van en centésimas.
+ * derivado y nunca se usa como macros de la porción (D-102). [macrosPorcion] son los de una porción entera
+ * tal como los manda el plan (D-106): con ellos se calcula otra cantidad de este alimento sin haberlo
+ * buscado; `null` si el backend no los mandó. Las cantidades y gramos van en centésimas.
  */
 data class AlimentoPlanificado(
     val id: String,
@@ -65,4 +67,5 @@ data class AlimentoPlanificado(
     val porcionGramosCentesimas: Long,
     val cantidadCentesimas: Long,
     val macros: Macros,
+    val macrosPorcion: Macros?,
 )

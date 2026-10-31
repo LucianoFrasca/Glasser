@@ -18,8 +18,9 @@ import kotlinx.serialization.json.JsonUnquotedLiteral
 /*
  * DTOs de red de la nutrición, con los nombres de los records del backend (`domain/nutricion/dto`). Los
  * decimales (`BigDecimal` en el backend: cantidades, gramos, kcal y macros) se leen y escriben como
- * centésimas en `Long` con [CentesimasSerializer], nunca a través de `Double`. Ningún campo tiene valor
- * por defecto: así los `null` del request se mandan explícitos.
+ * centésimas en `Long` con [CentesimasSerializer], nunca a través de `Double`. Ningún campo de un request
+ * tiene valor por defecto: así sus `null` se mandan explícitos. Solo un campo de respuesta agregado después
+ * ([AlimentoPlanificadoDto.macrosPorcion]) lo tiene, para leer un backend que todavía no lo manda.
  */
 
 /** `MacrosResponse`: kcal y macros con 2 decimales. */
@@ -57,7 +58,10 @@ data class ComidaPlanificadaDto(
     val alimentos: List<AlimentoPlanificadoDto>,
 )
 
-/** `AlimentoPlanificadoResponse`. [macros] es `cantidad × macros de la porción`, ya calculado por el backend. */
+/**
+ * `AlimentoPlanificadoResponse`. [macros] es `cantidad × macros de la porción`, ya calculado por el backend;
+ * [macrosPorcion], los de una porción entera (D-106), `null` si el backend es anterior a ese campo.
+ */
 @Serializable
 data class AlimentoPlanificadoDto(
     val id: String,
@@ -69,6 +73,7 @@ data class AlimentoPlanificadoDto(
     @Serializable(with = CentesimasSerializer::class) val porcionGramos: Long,
     @Serializable(with = CentesimasSerializer::class) val cantidad: Long,
     val macros: MacrosDto,
+    val macrosPorcion: MacrosDto? = null,
 )
 
 /** `AlimentoResponse`. [fuente] es `CURADURIA`, `OPEN_FOOD_FACTS` o `MANUAL`; la porción base va primero. */
@@ -103,6 +108,29 @@ data class AlimentosPaginaDto(
     val tamanio: Int,
     val totalElementos: Long,
     val totalPaginas: Int,
+)
+
+/**
+ * `POST /api/alimentos` (`CrearAlimentoRequest`): un alimento MANUAL con una porción. [marca] y
+ * [codigoBarras] van `null` explícitos cuando no hay.
+ */
+@Serializable
+data class CrearAlimentoRequestDto(
+    val nombre: String,
+    val marca: String?,
+    val codigoBarras: String?,
+    val porcion: PorcionRequestDto,
+)
+
+/** `PorcionRequest`: los macros de la porción entera, con 2 decimales. */
+@Serializable
+data class PorcionRequestDto(
+    val descripcion: String,
+    @Serializable(with = CentesimasSerializer::class) val gramos: Long,
+    @Serializable(with = CentesimasSerializer::class) val kcal: Long,
+    @Serializable(with = CentesimasSerializer::class) val proteinas: Long,
+    @Serializable(with = CentesimasSerializer::class) val carbohidratos: Long,
+    @Serializable(with = CentesimasSerializer::class) val grasas: Long,
 )
 
 /**

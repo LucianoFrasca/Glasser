@@ -294,6 +294,20 @@ object Migraciones {
         }
     }
 
+    /**
+     * v8 -> v9: macros de una porción entera en cada alimento planificado (D-106, D-124). Cuatro columnas
+     * nullable con `ALTER TABLE`, sin recrear la tabla: las filas existentes quedan con `NULL` hasta la
+     * próxima descarga del plan, que reemplaza la copia entera.
+     */
+    val DE_8_A_9: Migration = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `alimento_planificado` ADD COLUMN `porcionKcalCentesimas` INTEGER")
+            db.execSQL("ALTER TABLE `alimento_planificado` ADD COLUMN `porcionProteinasCentesimas` INTEGER")
+            db.execSQL("ALTER TABLE `alimento_planificado` ADD COLUMN `porcionCarbohidratosCentesimas` INTEGER")
+            db.execSQL("ALTER TABLE `alimento_planificado` ADD COLUMN `porcionGrasasCentesimas` INTEGER")
+        }
+    }
+
     /** Todas las migraciones, en orden, para registrarlas en el builder de la base. */
-    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6, DE_6_A_7, DE_7_A_8)
+    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6, DE_6_A_7, DE_7_A_8, DE_8_A_9)
 }
