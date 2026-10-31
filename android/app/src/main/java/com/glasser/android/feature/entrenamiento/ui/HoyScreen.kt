@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.glasser.android.R
 import com.glasser.android.core.designsystem.GlassSpacing
@@ -42,6 +44,10 @@ import com.glasser.android.core.designsystem.components.GlassTextButton
 import com.glasser.android.core.designsystem.components.GlassTextButtonTone
 import com.glasser.android.core.designsystem.components.GlassTopBar
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
+import com.glasser.android.feature.nutricion.ui.ComidasDeHoy
+import com.glasser.android.feature.nutricion.ui.NutricionViewModel
+import com.glasser.android.feature.nutricion.ui.TarjetaDeComidasDeHoy
+import com.glasser.android.feature.nutricion.ui.comidasDeHoy
 import com.glasser.android.feature.rutinas.domain.DiaDeRutina
 import com.glasser.android.feature.rutinas.ui.etiquetaDia
 import com.glasser.android.feature.rutinas.ui.rememberResources
@@ -69,12 +75,18 @@ private val FORMATO_DE_HORA: DateTimeFormatter = DateTimeFormatter.ofPattern("HH
 @Composable
 fun HoyScreen(
     onIrAEntrenar: () -> Unit,
+    onIrANutricion: () -> Unit,
     onSesionIniciada: (entrenamientoId: String, ejercicioRutinaId: String) -> Unit,
     onContinuar: (entrenamientoId: String) -> Unit,
     viewModel: InicioAlumnoViewModel,
+    nutricionViewModel: NutricionViewModel,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val nutricion by nutricionViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // "Tus comidas de hoy" depende de la fecha local: si cambió el día con la app abierta, se recalcula.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { nutricionViewModel.onPantallaVisible() }
 
     AvisoPorSnackbar(
         eventos = viewModel.sinConexionAlRevisar,
@@ -95,7 +107,9 @@ fun HoyScreen(
     HoyContent(
         state = state,
         snackbarHostState = snackbarHostState,
+        comidasDeHoy = nutricion.plan.comidasDeHoy(),
         onIrAEntrenar = onIrAEntrenar,
+        onIrANutricion = onIrANutricion,
         onEmpezar = viewModel::onEmpezar,
         onContinuar = onContinuar,
         onReintentar = viewModel::onReintentar,
@@ -108,8 +122,10 @@ fun HoyScreen(
 @Composable
 fun HoyContent(
     state: InicioAlumnoUiState,
+    comidasDeHoy: ComidasDeHoy?,
     snackbarHostState: SnackbarHostState,
     onIrAEntrenar: () -> Unit,
+    onIrANutricion: () -> Unit,
     onEmpezar: (diaRutinaId: String) -> Unit,
     onContinuar: (entrenamientoId: String) -> Unit,
     onReintentar: () -> Unit,
@@ -147,6 +163,7 @@ fun HoyContent(
                     seleccionado = DestinoAlumno.HOY,
                     onIrAHoy = {},
                     onIrAEntrenar = onIrAEntrenar,
+                    onIrANutricion = onIrANutricion,
                 )
             }
         },
@@ -166,12 +183,12 @@ fun HoyContent(
             }
             // El banner ocupa el lugar de la fila (0.5); la fila de pendiente queda debajo.
             val indicador = state.indicadorDeEnvio
-            if (indicador.seriesRechazadas > 0) {
+            if (indicador.registrosRechazados > 0) {
                 GlassErrorBanner(
                     message = pluralStringResource(
                         R.plurals.entrenamiento_sync_error,
-                        indicador.seriesRechazadas,
-                        indicador.seriesRechazadas,
+                        indicador.registrosRechazados,
+                        indicador.registrosRechazados,
                     ),
                 )
                 Spacer(Modifier.height(GlassSpacing.s))
@@ -186,6 +203,10 @@ fun HoyContent(
             } else if (conRutina != null) {
                 TarjetaDelDia(dia = conRutina.diaSugerido, posicion = conRutina.posicionDiaSugerido + 1)
             }
+            comidasDeHoy?.let {
+                Spacer(Modifier.height(GlassSpacing.m))
+                TarjetaDeComidasDeHoy(comidas = it, onClick = onIrANutricion)
+            }
             if (fuenteGrande) {
                 // Con fuente grande el botón y "Cerrar sesión" pasan dentro del scroll, para que las barras no se coman la pantalla.
                 Spacer(Modifier.height(GlassSpacing.l))
@@ -199,6 +220,10 @@ fun HoyContent(
             }
             Spacer(Modifier.height(GlassSpacing.xxl))
         } else {
+            if (!inicializando) comidasDeHoy?.let {
+                TarjetaDeComidasDeHoy(comidas = it, onClick = onIrANutricion)
+                Spacer(Modifier.height(GlassSpacing.m))
+            }
             EstadoSinRutina(
                 estado = state.rutina,
                 revisando = state.revisando,
@@ -236,24 +261,24 @@ private fun BotonCerrarSesion(enabled: Boolean, onClick: () -> Unit, modifier: M
 
 /**
  * Una línea discreta con el estado de sincronización (docs/diseno/entrenamiento.md 0.5): siempre con texto,
- * sin color como único portador. La unidad es la serie; si solo hay operaciones de la sesión, dice que hay
+ * sin color como único portador. La unidad es el registro (series y comidas); si solo hay operaciones de la sesión, dice que hay
  * datos sin enviar. Con series rechazadas y nada más que decir no hay línea: lo dice el banner de error.
  */
 @Composable
 private fun IndicadorDeSincronizacion(envio: EstadoDeEnvio, sinConexion: Boolean) {
-    val series = envio.seriesSinEnviar
+    val registros = envio.registrosSinEnviar
     val texto = when {
-        sinConexion && series > 0 ->
-            pluralStringResource(R.plurals.entrenamiento_sync_sin_conexion_pendientes, series, series)
+        sinConexion && registros > 0 ->
+            pluralStringResource(R.plurals.entrenamiento_sync_sin_conexion_pendientes, registros, registros)
         sinConexion && envio.hayOtrasOperacionesSinEnviar ->
             stringResource(R.string.entrenamiento_sync_sin_conexion_otras_pendientes)
         sinConexion -> stringResource(R.string.entrenamiento_sync_sin_conexion)
-        series > 0 -> pluralStringResource(R.plurals.entrenamiento_sync_pendientes, series, series)
+        registros > 0 -> pluralStringResource(R.plurals.entrenamiento_sync_pendientes, registros, registros)
         envio.hayOtrasOperacionesSinEnviar -> stringResource(R.string.entrenamiento_sync_otras_pendientes)
-        envio.seriesRechazadas == 0 -> stringResource(R.string.entrenamiento_sync_ok)
+        envio.registrosRechazados == 0 -> stringResource(R.string.entrenamiento_sync_ok)
         else -> return
     }
-    val sincronizado = !sinConexion && !envio.hayPendientes && envio.seriesRechazadas == 0
+    val sincronizado = !sinConexion && !envio.hayPendientes && envio.registrosRechazados == 0
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (sincronizado) {
             GlassIcon(icon = R.drawable.ic_check, tint = MaterialTheme.colorScheme.primary, size = 16.dp)
@@ -440,7 +465,7 @@ private fun TarjetaDelDia(dia: DiaDeRutina, posicion: Int) {
 /**
  * Confirmación de cierre de sesión (0.7). Siempre se pregunta, porque volver a entrar necesita red. El cuerpo
  * se arma con los párrafos que apliquen, en el orden de la spec: siempre, sin conexión, entrenamiento en
- * curso y lo pendiente (con la cantidad de series, o solo operaciones de la sesión). No hay opción de
+ * curso y lo pendiente (con la cantidad de registros, o solo operaciones de la sesión). No hay opción de
  * descartar: los registros sin enviar quedan en el celular. "Cancelar" es la salida segura y recibe el foco
  * inicial.
  */
@@ -466,12 +491,12 @@ private fun DialogoCerrarSesion(
                 if (hayEntrenamientoEnCurso) {
                     Parrafo(stringResource(R.string.entrenamiento_logout_en_curso), colors.textSecondary)
                 }
-                if (envio.seriesSinEnviar > 0) {
+                if (envio.registrosSinEnviar > 0) {
                     Parrafo(
                         pluralStringResource(
                             R.plurals.entrenamiento_logout_series_pendientes,
-                            envio.seriesSinEnviar,
-                            envio.seriesSinEnviar,
+                            envio.registrosSinEnviar,
+                            envio.registrosSinEnviar,
                         ),
                         colors.textSecondary,
                     )
@@ -506,12 +531,14 @@ private fun Parrafo(texto: String, color: Color) {
 private fun HoyConRutinaPreview() {
     GlasserTheme {
         HoyContent(
+            comidasDeHoy = null,
             state = InicioAlumnoUiState(
                 nombre = "Tomás",
                 rutina = EstadoRutinaAlumno.ConRutina(rutinaDeEjemplo()),
             ),
             snackbarHostState = remember { SnackbarHostState() },
             onIrAEntrenar = {},
+            onIrANutricion = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},
@@ -527,6 +554,7 @@ private fun HoyConRutinaPreview() {
 private fun HoySinRutinaPreview() {
     GlasserTheme {
         HoyContent(
+            comidasDeHoy = null,
             state = InicioAlumnoUiState(
                 nombre = "Tomás",
                 rutina = EstadoRutinaAlumno.SinRutina,
@@ -536,6 +564,7 @@ private fun HoySinRutinaPreview() {
             ),
             snackbarHostState = remember { SnackbarHostState() },
             onIrAEntrenar = {},
+            onIrANutricion = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},
@@ -551,12 +580,14 @@ private fun HoySinRutinaPreview() {
 private fun HoyConRutinaFuenteGrandePreview() {
     GlasserTheme {
         HoyContent(
+            comidasDeHoy = null,
             state = InicioAlumnoUiState(
                 nombre = "Tomás",
                 rutina = EstadoRutinaAlumno.ConRutina(rutinaDeEjemplo()),
             ),
             snackbarHostState = remember { SnackbarHostState() },
             onIrAEntrenar = {},
+            onIrANutricion = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},
@@ -572,9 +603,11 @@ private fun HoyConRutinaFuenteGrandePreview() {
 private fun HoySinRutinaFuenteGrandePreview() {
     GlasserTheme {
         HoyContent(
+            comidasDeHoy = null,
             state = InicioAlumnoUiState(nombre = "Tomás", rutina = EstadoRutinaAlumno.SinRutina),
             snackbarHostState = remember { SnackbarHostState() },
             onIrAEntrenar = {},
+            onIrANutricion = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},

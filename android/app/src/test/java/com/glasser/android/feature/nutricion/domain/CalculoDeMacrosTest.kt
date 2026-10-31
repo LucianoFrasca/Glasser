@@ -7,7 +7,7 @@ import org.junit.Test
 /**
  * La réplica de `CalculoDeMacros` del backend contra los ejemplos de
  * `PlanAlimentacionServiceTests.totalesPorDiaSumanCantidadPorMacrosDeLaPorcionConEscala2YHalfUp`, y el
- * consumido y el comparativo del día (regla 5, D-73, D-101).
+ * consumido, los macros de la porción que el celular conoce y el comparativo del día (regla 5, D-73, D-101, D-106).
  */
 class CalculoDeMacrosTest {
 
@@ -89,10 +89,40 @@ class CalculoDeMacrosTest {
         assertEquals(1, comparativo.comidasLibres)
     }
 
-    private fun planificado(alimentoId: String, porcionId: String, cantidad: Long, macros: Macros) = AlimentoPlanificado(
-        id = "ap-$alimentoId", alimentoId = alimentoId, nombre = alimentoId, marca = null, porcionId = porcionId,
-        porcionDescripcion = "100 g", porcionGramosCentesimas = 10_000, cantidadCentesimas = cantidad, macros = macros,
-    )
+    @Test
+    fun laPorcionSaleDeLaGuardadaODelPlanParaEseAlimentoYPorcionDeLaComida() {
+        val planificados = listOf(
+            planificado("pollo", "p-pollo", 200, Macros(33_000, 6_200, 0, 720), macrosPorcion = pollo),
+            planificado("arroz", "p-arroz", 150, Macros(19_500, 405, 4_200, 45)),
+        )
+
+        // Del plan (D-106): mismo alimento y misma porción.
+        assertEquals(pollo, macrosDeLaPorcion("pollo", "p-pollo", planificados, guardada = null))
+        // La guardada manda; son los mismos valores en el backend.
+        assertEquals(pollo, macrosDeLaPorcion("pollo", "p-pollo", planificados, guardada = pollo))
+        // Otra porción del mismo alimento, o un plan que no trajo la porción: no se conoce.
+        assertNull(macrosDeLaPorcion("pollo", "p-pollo-filete", planificados, guardada = null))
+        assertNull(macrosDeLaPorcion("arroz", "p-arroz", planificados, guardada = null))
+        // La porción de otro alimento no sirve.
+        assertNull(macrosDeLaPorcion("arroz", "p-pollo", planificados, guardada = null))
+    }
+
+    @Test
+    fun unEditadoConMasCantidadDeUnAlimentoDelPlanUsaLaPorcionDelPlan() {
+        val planificados = listOf(planificado("pollo", "p-pollo", 200, Macros(33_000, 6_200, 0, 720), macrosPorcion = pollo))
+        val consumos = listOf(
+            ConsumoConPorcion("pollo", "p-pollo", 300, macrosDeLaPorcion("pollo", "p-pollo", planificados, guardada = null)),
+        )
+
+        assertEquals(Macros(49_500, 9_300, 0, 1_080), consumidoDe(ModalidadDeComida.EDITADO, planificados, consumos))
+    }
+
+    private fun planificado(alimentoId: String, porcionId: String, cantidad: Long, macros: Macros, macrosPorcion: Macros? = null) =
+        AlimentoPlanificado(
+            id = "ap-$alimentoId", alimentoId = alimentoId, nombre = alimentoId, marca = null, porcionId = porcionId,
+            porcionDescripcion = "100 g", porcionGramosCentesimas = 10_000, cantidadCentesimas = cantidad, macros = macros,
+            macrosPorcion = macrosPorcion,
+        )
 
     private fun registro(id: String, modalidad: ModalidadDeComida, consumido: Macros?) = RegistroDeComida(
         id = id, comidaPlanificadaId = "c-$id", versionId = "v-1", comidaNombre = "Almuerzo",

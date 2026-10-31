@@ -46,6 +46,7 @@ class FakePlanAlimentacionDao : PlanAlimentacionDao {
     fun dias(): List<DiaPlanEntity> = tablas.value.dias
     fun comidas(): List<ComidaPlanificadaEntity> = tablas.value.comidas
     fun alimentos(): List<AlimentoPlanificadoEntity> = tablas.value.alimentos
+    fun observarAlimentos(): Flow<List<AlimentoPlanificadoEntity>> = tablas.map { it.alimentos }.distinctUntilChanged()
 
     override fun observar(alumnoId: String): Flow<PlanConDiasFila?> = tablas.map { t ->
         val plan = t.planes.singleOrNull { it.alumnoId == alumnoId } ?: return@map null
@@ -155,6 +156,10 @@ class FakeRegistroComidaDao(private val outbox: FakeOutboxDao = FakeOutboxDao())
     fun registros(): List<RegistroComidaEntity> = registrosTabla.value
     fun consumidos(): List<AlimentoConsumidoEntity> = consumidosTabla.value
 
+    /** Registros y consumidos juntos, para las consultas de [FakeAlimentoDao] que los cruzan. */
+    fun observarRegistrosYConsumidos(): Flow<Pair<List<RegistroComidaEntity>, List<AlimentoConsumidoEntity>>> =
+        combine(registrosTabla, consumidosTabla) { registros, consumidos -> registros to consumidos }
+
     override suspend fun insertarRegistro(registro: RegistroComidaEntity) {
         val actuales = registrosTabla.value
         require(actuales.none { it.id == registro.id }) { "UNIQUE constraint failed: registro_comida.id" }
@@ -194,6 +199,14 @@ class FakeRegistroComidaDao(private val outbox: FakeOutboxDao = FakeOutboxDao())
                 }
         }.distinctUntilChanged()
 
+    override fun observarRechazados(alumnoId: String): Flow<Int> =
+        combine(registrosTabla, outbox.observarFilas()) { registros, filas ->
+            registros.count { registro ->
+                registro.alumnoId == alumnoId &&
+                    filas.any { it.alumnoId == registro.alumnoId && it.entidadId == registro.id && it.estado == EstadoOutbox.ERROR }
+            }
+        }.distinctUntilChanged()
+
     override suspend fun consumidosDe(alumnoId: String, registroIds: List<String>): List<AlimentoConsumidoEntity> =
         consumidosTabla.value.filter { it.alumnoId == alumnoId && it.registroId in registroIds }.reversed()
 
@@ -221,8 +234,14 @@ class FakeRegistroComidaDao(private val outbox: FakeOutboxDao = FakeOutboxDao())
         outbox.filas().none { it.alumnoId == registro.alumnoId && it.entidadId == registro.id }
 }
 
-/** [AlimentoDao] en memoria. La limpieza del logout mira los consumidos de [registros]. */
-class FakeAlimentoDao(private val registros: FakeRegistroComidaDao = FakeRegistroComidaDao()) : AlimentoDao {
+/**
+ * [AlimentoDao] en memoria. La limpieza del logout y "Usados antes" miran los consumidos de [registros]; "De tu
+ * plan", los alimentos planificados de [plan].
+ */
+class FakeAlimentoDao(
+    private val registros: FakeRegistroComidaDao = FakeRegistroComidaDao(),
+    private val plan: FakePlanAlimentacionDao = FakePlanAlimentacionDao(),
+) : AlimentoDao {
 
     private val alimentosTabla = MutableStateFlow<List<AlimentoEntity>>(emptyList())
     private val porcionesTabla = MutableStateFlow<List<PorcionAlimentoEntity>>(emptyList())
@@ -240,6 +259,24 @@ class FakeAlimentoDao(private val registros: FakeRegistroComidaDao = FakeRegistr
                 .sortedWith(compareBy({ it.nombreBusqueda }, { it.nombre }, { it.id }))
         }
 
+    override fun observarDelPlan(alumnoId: String, limite: Int): Flow<List<AlimentoEntity>> =
+        combine(alimentosTabla, porcionesTabla, plan.observarAlimentos()) { alimentos, _, planificados ->
+            alimentos.filter { a -> a.alumnoId == alumnoId && planificados.any { it.alumnoId == alumnoId && it.alimentoId == a.id } }
+                .sortedWith(compareBy({ it.nombreBusqueda }, { it.nombre }, { it.id }))
+                .take(limite)
+        }
+
+    override fun observarUsadosAntes(alumnoId: String, limite: Int): Flow<List<AlimentoEntity>> =
+        combine(alimentosTabla, porcionesTabla, registros.observarRegistrosYConsumidos()) { alimentos, _, (filas, consumidos) ->
+            val ultimoUso = consumidos.filter { it.alumnoId == alumnoId }
+                .mapNotNull { c -> filas.singleOrNull { it.id == c.registroId && it.alumnoId == alumnoId }?.let { c.alimentoId to it.creadoEnMillis } }
+                .groupBy({ it.first }, { it.second })
+                .mapValues { (_, usos) -> usos.max() }
+            alimentos.filter { it.alumnoId == alumnoId && it.id in ultimoUso }
+                .sortedWith(compareByDescending<AlimentoEntity> { ultimoUso.getValue(it.id) }.thenBy { it.id })
+                .take(limite)
+        }
+
     override suspend fun porCodigoDeBarras(alumnoId: String, codigo: String): AlimentoEntity? =
         alimentosTabla.value.filter { it.alumnoId == alumnoId && it.codigoBarras == codigo }
             .sortedWith(compareBy({ it.fuente == "MANUAL" }, { it.id }))
@@ -247,6 +284,9 @@ class FakeAlimentoDao(private val registros: FakeRegistroComidaDao = FakeRegistr
 
     override suspend fun porcionesDe(alumnoId: String, alimentoIds: List<String>): List<PorcionAlimentoEntity> =
         porcionesTabla.value.filter { it.alumnoId == alumnoId && it.alimentoId in alimentoIds }.reversed()
+
+    override suspend fun alimentosPorId(alumnoId: String, alimentoIds: List<String>): List<AlimentoEntity> =
+        alimentosTabla.value.filter { it.alumnoId == alumnoId && it.id in alimentoIds }
 
     override suspend fun porciones(alumnoId: String, porcionIds: List<String>): List<PorcionAlimentoEntity> =
         porcionesTabla.value.filter { it.alumnoId == alumnoId && it.id in porcionIds }

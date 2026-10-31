@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -65,7 +66,8 @@ fun GlassErrorBanner(
 /**
  * Barra de progreso de 0 a 1 con extremos redondeados. Una pista vacía es "sin datos".
  * [stateDescription] lo arma quien la usa ("1 de 4 comidas cargadas") para TalkBack; con `null` la barra es
- * decorativa y no entra al árbol de accesibilidad (el dato ya está en un texto cercano).
+ * decorativa y no entra al árbol de accesibilidad (el dato ya está en un texto cercano). [color] es el relleno:
+ * lima por defecto; las barras de macros usan los tokens `macro*` (nutrición, spec 2).
  */
 @Composable
 fun GlassProgressBar(
@@ -73,6 +75,7 @@ fun GlassProgressBar(
     stateDescription: String?,
     modifier: Modifier = Modifier,
     height: Dp = 4.dp,
+    color: Color = MaterialTheme.colorScheme.primary,
 ) {
     val fraction = progress.coerceIn(0f, 1f)
     Box(
@@ -96,7 +99,7 @@ fun GlassProgressBar(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction)
-                .background(MaterialTheme.colorScheme.primary, GlassPill),
+                .background(color, GlassPill),
         )
     }
 }

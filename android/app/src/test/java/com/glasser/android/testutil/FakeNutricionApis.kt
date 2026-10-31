@@ -3,6 +3,8 @@ package com.glasser.android.testutil
 import com.glasser.android.feature.nutricion.data.AlimentoApi
 import com.glasser.android.feature.nutricion.data.AlimentoDto
 import com.glasser.android.feature.nutricion.data.AlimentosPaginaDto
+import com.glasser.android.feature.nutricion.data.CrearAlimentoRequestDto
+import com.glasser.android.feature.nutricion.data.PorcionDto
 import com.glasser.android.feature.nutricion.data.PlanAlimentacionAlumnoApi
 import com.glasser.android.feature.nutricion.data.PlanAlimentacionDto
 import com.glasser.android.feature.nutricion.data.RegistrarComidaRequestDto
@@ -23,7 +25,7 @@ class FakePlanAlimentacionAlumnoApi(var respuesta: suspend () -> Response<PlanAl
     }
 }
 
-/** [AlimentoApi] en memoria: registra cada pedido y responde lo que digan [alBuscar] y [alPedirCodigo]. */
+/** [AlimentoApi] en memoria: registra cada pedido y responde lo que digan [alBuscar], [alPedirCodigo] y [alCrear]. */
 class FakeAlimentoApi : AlimentoApi {
     val busquedas = CopyOnWriteArrayList<Pair<String, Int>>()
     val codigos = CopyOnWriteArrayList<String>()
@@ -39,6 +41,29 @@ class FakeAlimentoApi : AlimentoApi {
     override suspend fun porCodigoDeBarras(codigo: String): Response<AlimentoDto> {
         codigos += codigo
         return alPedirCodigo(codigo)
+    }
+
+    val creados = CopyOnWriteArrayList<CrearAlimentoRequestDto>()
+
+    /** Por defecto responde el alimento MANUAL que crearía el backend, con id y porción fijos. */
+    var alCrear: suspend (CrearAlimentoRequestDto) -> AlimentoDto = { cuerpo ->
+        AlimentoDto(
+            id = "a-creado",
+            nombre = cuerpo.nombre,
+            marca = cuerpo.marca,
+            codigoBarras = cuerpo.codigoBarras,
+            fuente = "MANUAL",
+            porciones = listOf(
+                with(cuerpo.porcion) {
+                    PorcionDto("p-creado", descripcion, gramos, kcal, proteinas, carbohidratos, grasas, base = true)
+                },
+            ),
+        )
+    }
+
+    override suspend fun crear(cuerpo: CrearAlimentoRequestDto): AlimentoDto {
+        creados += cuerpo
+        return alCrear(cuerpo)
     }
 }
 

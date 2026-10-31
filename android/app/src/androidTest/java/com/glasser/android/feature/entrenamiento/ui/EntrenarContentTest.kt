@@ -69,6 +69,7 @@ class EntrenarContentTest {
     private fun mostrar(
         state: InicioAlumnoUiState,
         onIrAHoy: () -> Unit = {},
+        onIrANutricion: () -> Unit = {},
         onEmpezar: (String) -> Unit = {},
         onContinuar: (String) -> Unit = {},
         onReintentar: () -> Unit = {},
@@ -79,6 +80,7 @@ class EntrenarContentTest {
                     state = state,
                     snackbarHostState = SnackbarHostState(),
                     onIrAHoy = onIrAHoy,
+                    onIrANutricion = onIrANutricion,
                     onEmpezar = onEmpezar,
                     onContinuar = onContinuar,
                     onReintentar = onReintentar,
@@ -248,8 +250,8 @@ class EntrenarContentTest {
         var fueAHoy = 0
         mostrar(conRutina, onIrAHoy = { fueAHoy++ })
 
-        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 2").assertIsSelected()
-        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 2").performClick()
+        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 3").assertIsSelected()
+        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 3").performClick()
 
         assertEquals(1, fueAHoy)
     }
@@ -265,6 +267,7 @@ class EntrenarContentTest {
                             state = conRutina.copy(entrenamiento = enCurso),
                             snackbarHostState = SnackbarHostState(),
                             onIrAHoy = {},
+                            onIrANutricion = {},
                             onEmpezar = {},
                             onContinuar = { llamados += it },
                             onReintentar = {},

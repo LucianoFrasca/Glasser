@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -141,17 +142,21 @@ private fun GlassNavItem(
         ) {
             GlassIcon(icon = destination.icon, tint = contentColor, size = 24.dp)
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = destination.label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                ),
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // La etiqueta crece hasta 1,3 veces y no más: a 200 % y 320 dp "Nutrición" no entra en un tercio del ancho y
+            // quedaría cortada. La pestaña conserva su nombre completo para TalkBack (contentDescription).
+            CompositionLocalProvider(LocalDensity provides densidadConTopeDeFuente(TOPE_DE_ESCALA_DE_LA_ETIQUETA)) {
+                Text(
+                    text = destination.label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    ),
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
@@ -168,3 +173,6 @@ private fun GlassBottomNavPreview() {
         GlassBottomNav(destinations = destinations, selectedIndex = 1, onSelect = {})
     }
 }
+
+/** Escala de fuente más grande que alcanza la etiqueta de una pestaña de la barra inferior. */
+private const val TOPE_DE_ESCALA_DE_LA_ETIQUETA = 1.3f

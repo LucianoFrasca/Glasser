@@ -36,6 +36,79 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 
 ## Cerradas
 
+**D-125 — Escáner: CameraX y ML Kit incluido en la app, cámara opcional (parte 12b)**
+- Estado: CERRADA (2026-10-31).
+- Decisión: CameraX 1.6.2 (`camera-core`, `camera2`, `lifecycle`, `view`) para la vista previa y el análisis de cuadros, y ML Kit
+  `barcode-scanning` 17.3.0 **incluido en la app** (bundled) y no `play-services-mlkit-barcode-scanning`. Versiones estables con más de
+  dos semanas de publicadas. Formatos: EAN-13, EAN-8, UPC-A y UPC-E (spec 6.7).
+- Motivo: la versión bundled pesa unos 2,4 MB por arquitectura contra unos 200 KB de la de Play services, pero lee desde el primer uso
+  sin red y sin Google Play services. La app es offline first y el escáner resuelve sin red los códigos que el celular ya conoce
+  (spec 0.3): una descarga del modelo en el primer uso dejaría al alumno sin escáner justo cuando no tiene señal, y el emulador y los
+  equipos sin servicios de Google no lo tendrían. El costo de tamaño es aceptable para una app de este alcance.
+- Manifiesto: permiso `CAMERA` y `uses-feature` de cámara y autofoco con `required="false"`: el escáner tiene un camino completo sin
+  cámara (escribir el código o cargar el alimento a mano, spec 6.9), así que la app se instala igual en equipos sin ella.
+- La cámara vive en un único archivo (`CamaraDeEscaneo`) y `EscanerContent` la recibe como un parámetro composable: los tests de UI
+  ponen un reemplazo y no tocan hardware. Al salir de la pantalla se desenlaza la cámara (apaga la linterna), se cierra el lector y
+  el hilo de análisis. Sin sonido; la lectura se confirma con háptica. Los códigos leídos y el texto buscado no se loguean.
+
+**D-126 — Pantallas de Nutrición del alumno: decisiones de la spec (parte 12b)**
+- Estado: CERRADA (2026-10-31).
+- Nutrición es la tercera pestaña de la barra inferior (Hoy, Entrenar, Nutrición) y Hoy suma una tarjeta de acceso directo; la barra
+  se oculta en Registrar comida, Búsqueda, Escáner y Carga manual.
+- La modalidad se deduce y no se elige: sin cambios es el plan completo, otras cantidades o menos alimentos es EDITADO y cualquier
+  alimento que no es de la comida es REEMPLAZADO (misma regla que el backend, D-101); solo "Libre" es una elección.
+- "Comí lo asignado" no pide confirmación y ofrece "Deshacer" 10 s; la comparativa usa tres barras separadas (con `color` opcional en
+  `GlassProgressBar`) en lugar de la barra de tres segmentos.
+- "Libre" es un texto de hasta 200 caracteres dentro de una comida del plan; no suma macros (regla 5).
+- Búsqueda: lo local primero. Los resultados salen de Room al escribir y la red solo suma, tras 300 ms sin teclear y con un tope de
+  5 s; sin red lo dice al instante. "De tu plan" y "Usados antes" se ven sin escribir y sin red.
+- Escáner sin sonido y con salida manual completa. Alimento manual solo con red hasta resolver la pregunta 3 de la spec 11
+  (`POST /api/alimentos` no es idempotente).
+
+**D-127 — Elegir un alimento y volver a Registrar comida (parte 12b)**
+- Estado: CERRADA (2026-10-31).
+- Búsqueda, Escáner y Carga manual no devuelven un resultado por la pila: llaman a `RegistrarComidaViewModel.onAlimentoElegido` (que
+  sigue vivo debajo) y vuelven a Registrar comida, que es la dueña de la comida en edición y muestra el `Snackbar`. La ruta lleva solo
+  la clave del alimento que se cambia (`reemplazaClave`), no el alimento.
+- El alimento elegido arranca con la porción base: hereda la cantidad del que reemplaza si están en la misma unidad (gramos o
+  porciones); si no, 100 g o 1 porción. `AlimentoEnEdicion.deAlimento` lo arma sobre la misma estructura que un alimento del plan.
+- Un alimento no puede estar dos veces en una comida (el backend lo rechaza, D-101): elegir uno que ya está avisa "Ya tenés {A} en
+  esta comida." y no cambia nada.
+- Carga manual: el error de cada campo se ve al dejarlo o al intentar guardar, y el primer campo con error toma el foco. "Guardar
+  alimento" se habilita con nombre y los cuatro valores escritos; un campo vacío nunca vale 0. Con un código ya cargado se ofrece
+  "Usar el que ya cargaste", que elige el alimento existente.
+- Escáner: pedir el permiso va precedido de una explicación; si se niega, se ofrece escribir el código, cargar a mano y abrir los
+  ajustes. El estado "no volver a preguntar" no se recuerda entre aperturas: el sistema responde "denegado" al instante al pedirlo.
+- El campo de búsqueda usa la acción `Done` del teclado en lugar de `Search`: los resultados se actualizan al escribir y
+  `GlassTextField` solo conecta esa acción.
+
+**D-124 — Macros de la porción en el plan local (Room v9), sugeridos de la búsqueda, carga manual en línea y rechazadas por comida (parte 12b, datos)**
+- Estado: CERRADA (2026-10-31).
+- Macros de la porción (D-106): `AlimentoPlanificadoDto.macrosPorcion` se lee con `null` por defecto (un backend anterior no
+  lo manda) y se guarda en `alimento_planificado` (4 columnas nullable en centésimas, migración `DE_8_A_9` con `ALTER TABLE`,
+  sin recrear la tabla) y en la copia de la comida de cada registro (campos con `null` por defecto, así se leen las copias
+  viejas). No se llenan `alimento` ni `porcion_alimento` con lo del plan, como proponía D-102: el plan no trae la fuente, el
+  código ni la porción base, y un MANUAL del coach aparecería en la búsqueda del alumno y en otras comidas, donde el backend
+  lo rechaza (solo acepta un alimento que el alumno no ve dentro de su propia comida, D-101). La regla es
+  `macrosDeLaPorcion` (dominio): la porción guardada de ese alimento o, si no está, la del plan para ese mismo alimento y
+  porción **en esa comida**. La usan la validación de `registrar` y el cálculo del consumido al leer, que sale de la copia
+  aunque el plan cambie de versión.
+- "De tu plan" y "Usados antes" (spec 5.3): consultas locales de hasta 10, acotadas por `alumnoId` y solo sobre alimentos
+  guardados (con todas sus porciones). "De tu plan" son los guardados que están en el plan vigente, por nombre; "Usados antes",
+  los guardados que aparecen en un alimento consumido, por el último registro que los usó. Un alimento del plan que el celular
+  nunca buscó no aparece en "De tu plan": no se sabe si el alumno lo ve en su catálogo. Para listarlos todos hace falta que el
+  backend mande la fuente (o si es visible para el alumno) en `AlimentoPlanificadoResponse`.
+- Carga manual (`AlimentoRepository.crear`, spec 7): en línea, porque `POST /api/alimentos` no es idempotente (spec 11.3).
+  Sin red falla al instante. Valida antes con los límites de `CrearAlimentoRequest` (nombre de 1 a 150 y marca hasta 100 sin
+  los espacios de las puntas y sin caracteres de control ni de formato, código de 8 a 14 dígitos, valores de 0 a 10.000) y
+  manda una sola porción "100 g" de 100 g con los valores de la etiqueta. El `400` `VALIDACION` sin detalles por campo con un
+  código pedido es `CodigoYaCargado` (el resto de las validaciones del backend traen detalles). Lo creado se guarda con el
+  alumno en la clave (D-104), solo si la sesión no cambió y si la respuesta es MANUAL y con el código pedido.
+- Estado de envío por comida (spec 0.8): `RegistroDeComida.envio` y `creadoEn` ya alcanzan para " · Sin enviar" (el
+  antirrebote de 5 s después de la ventana de deshacer es de la pantalla) y " · No se pudo enviar". Se suma
+  `RegistroComidaRepository.observarRechazadas()`, que cuenta los registros de cualquier fecha con una fila en `ERROR`
+  (mismo criterio que el estado por registro), para el aviso de Nutrición sin depender del dominio del entrenamiento.
+
 **D-102 — Copia local del plan de alimentación y macros en centésimas (Room v8, parte 12a)**
 - Estado: CERRADA (2026-10-30).
 - Tablas (migración `DE_7_A_8`, que solo agrega tablas): `plan_alimentacion` (una por alumno: `versionId`, `numero`,

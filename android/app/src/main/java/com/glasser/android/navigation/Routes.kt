@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * argumento: una ruta se puede abrir con un Intent armado desde afuera, así que las pantallas leen la
  * sesión de la fuente local y nunca autorizan ni filtran con argumentos. Las del entrenamiento
  * ([AlumnoSesion], [AlumnoRegistrarSerie], [AlumnoRegistrarExtra], [AlumnoSelectorEjercicio],
- * [AlumnoCronometro] y [AlumnoResumen]) llevan ids de la sesión como argumento y son la excepción: el
+ * [AlumnoCronometro] y [AlumnoResumen]) y [AlumnoRegistrarComida] llevan ids como argumento y son la excepción: el
  * repositorio los resuelve siempre contra el alumno de la sesión actual y, si no son suyos, responde como si no
  * existieran.
  */
@@ -61,7 +61,7 @@ internal object RutinaSelector
 @Serializable
 internal object RutinaParametros
 
-// Rutas del alumno (parte 10a). AlumnoGraph agrupa Hoy y Entrenar, los dos destinos de la barra
+// Rutas del alumno (parte 10a). AlumnoGraph agrupa Hoy, Entrenar y Nutrición, los destinos de la barra
 // inferior, para que compartan el ViewModel de la rutina.
 @Serializable
 internal object AlumnoGraph
@@ -116,3 +116,38 @@ internal data class AlumnoSelectorEjercicio(val entrenamientoId: String, val eje
  */
 @Serializable
 internal data class AlumnoRegistrarExtra(val entrenamientoId: String, val ejercicioId: String)
+
+/** Nutrición: el plan de hoy y su comparativa. Tercer destino de la barra inferior del alumno (parte 12b). */
+@Serializable
+internal object AlumnoNutricion
+
+/** Nombre del argumento de [AlumnoRegistrarComida]: es el de su propiedad. */
+internal const val ARGUMENTO_COMIDA_PLANIFICADA_ID = "comidaPlanificadaId"
+
+/**
+ * Registrar la comida [comidaPlanificadaId] del plan de hoy con cambios o como comida libre. Va fuera de la barra
+ * inferior, sobre Nutrición. El repositorio resuelve el id contra el plan del alumno de la sesión.
+ */
+@Serializable
+internal data class AlumnoRegistrarComida(val comidaPlanificadaId: String)
+
+/** Nombre del argumento de [AlumnoBuscarAlimento], [AlumnoEscanearCodigo] y [AlumnoCargarAlimento]. */
+internal const val ARGUMENTO_REEMPLAZA_CLAVE = "reemplazaClave"
+
+/** Nombre del argumento de [AlumnoCargarAlimento]: el código de barras que no se conocía. */
+internal const val ARGUMENTO_CODIGO_DE_BARRAS = "codigo"
+
+/**
+ * Buscar un alimento para Registrar comida (parte 12b). Con [reemplazaClave] cambia ese alimento de la comida; sin
+ * ella suma uno. Va fuera de la barra inferior, sobre Registrar comida.
+ */
+@Serializable
+internal data class AlumnoBuscarAlimento(val reemplazaClave: String? = null)
+
+/** El escáner de códigos de barras, abierto desde la Búsqueda. [reemplazaClave] viaja hasta Registrar comida. */
+@Serializable
+internal data class AlumnoEscanearCodigo(val reemplazaClave: String? = null)
+
+/** La Carga manual de un alimento, con el [codigo] ya completado si vino del escáner. */
+@Serializable
+internal data class AlumnoCargarAlimento(val codigo: String? = null, val reemplazaClave: String? = null)

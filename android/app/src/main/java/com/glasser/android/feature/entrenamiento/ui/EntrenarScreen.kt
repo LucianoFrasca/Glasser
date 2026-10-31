@@ -43,12 +43,13 @@ import com.glasser.android.feature.rutinas.ui.rememberResources
 
 /**
  * Pantalla Entrenar: los días de la rutina vigente con todos sus ejercicios, sin gestos para
- * abrirlos, y un "Empezá" explícito por día. [onIrAHoy] cambia de pestaña; [onSesionIniciada] abre la
+ * abrirlos, y un "Empezá" explícito por día. [onIrAHoy] y [onIrANutricion] cambian de pestaña; [onSesionIniciada] abre la
  * sesión recién creada y [onContinuar] la que está en curso.
  */
 @Composable
 fun EntrenarScreen(
     onIrAHoy: () -> Unit,
+    onIrANutricion: () -> Unit,
     onSesionIniciada: (entrenamientoId: String, ejercicioRutinaId: String) -> Unit,
     onContinuar: (entrenamientoId: String) -> Unit,
     viewModel: InicioAlumnoViewModel,
@@ -72,6 +73,7 @@ fun EntrenarScreen(
         state = state,
         snackbarHostState = snackbarHostState,
         onIrAHoy = onIrAHoy,
+        onIrANutricion = onIrANutricion,
         onEmpezar = viewModel::onEmpezar,
         onContinuar = onContinuar,
         onReintentar = viewModel::onReintentar,
@@ -83,6 +85,7 @@ fun EntrenarContent(
     state: InicioAlumnoUiState,
     snackbarHostState: SnackbarHostState,
     onIrAHoy: () -> Unit,
+    onIrANutricion: () -> Unit,
     onEmpezar: (diaRutinaId: String) -> Unit,
     onContinuar: (entrenamientoId: String) -> Unit,
     onReintentar: () -> Unit,
@@ -96,6 +99,7 @@ fun EntrenarContent(
                     seleccionado = DestinoAlumno.ENTRENAR,
                     onIrAHoy = onIrAHoy,
                     onIrAEntrenar = {},
+                    onIrANutricion = onIrANutricion,
                 )
             }
         },
@@ -329,6 +333,7 @@ private fun EntrenarConRutinaPreview() {
             ),
             snackbarHostState = remember { SnackbarHostState() },
             onIrAHoy = {},
+            onIrANutricion = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},
@@ -344,6 +349,7 @@ private fun EntrenarErrorPreview() {
             state = InicioAlumnoUiState(rutina = EstadoRutinaAlumno.ErrorDeDescarga),
             snackbarHostState = remember { SnackbarHostState() },
             onIrAHoy = {},
+            onIrANutricion = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},
