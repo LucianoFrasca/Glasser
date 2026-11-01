@@ -79,6 +79,13 @@ interface OutboxDao {
      */
     @Query("UPDATE outbox SET elegibleDesde = NULL WHERE seq = :seq")
     suspend fun liberarRetencion(seq: Long): Int
+
+    /**
+     * Borra las filas de tipo [tipoOperacion] del registro [entidadId] del alumno [alumnoId], en cualquier
+     * estado (D-129, D-132). Devuelve cuántas borró.
+     */
+    @Query("DELETE FROM outbox WHERE alumnoId = :alumnoId AND tipoOperacion = :tipoOperacion AND entidadId = :entidadId")
+    suspend fun borrarDeEntidad(alumnoId: String, tipoOperacion: String, entidadId: String): Int
 }
 
 /** Resultado de [OutboxDao.observarConteoPorTipo]. No es una tabla. */

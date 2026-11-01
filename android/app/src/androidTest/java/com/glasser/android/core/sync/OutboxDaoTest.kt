@@ -265,6 +265,29 @@ class OutboxDaoTest {
         dao.insertar(repetida.copy(seq = 0))
     }
 
+    @Test
+    fun lasFilasDeUnRegistroSeBorranPorTipoYAlumnoEnCualquierEstado() = runTest {
+        dao.insertar(fila("peso-1"))
+        dao.insertar(fila("peso-1").copy(estado = EstadoOutbox.ERROR))
+        dao.insertar(fila("peso-2"))
+        dao.insertar(fila("peso-1", alumnoId = otroAlumno))
+        dao.insertar(fila("peso-1").copy(tipoOperacion = "OTRO_TIPO"))
+
+        // Borra la pendiente y la que está en ERROR.
+        assertEquals(2, dao.borrarDeEntidad(alumno, "CONSENTIMIENTO_ACEPTADO", "peso-1"))
+
+        // Las del otro registro, las del otro alumno y las de otro tipo quedan.
+        assertEquals(0, dao.borrarDeEntidad(alumno, "CONSENTIMIENTO_ACEPTADO", "peso-1"))
+        assertEquals(
+            setOf(
+                ConteoPorTipoYEstado("CONSENTIMIENTO_ACEPTADO", EstadoOutbox.PENDIENTE, 1),
+                ConteoPorTipoYEstado("OTRO_TIPO", EstadoOutbox.PENDIENTE, 1),
+            ),
+            dao.observarConteoPorTipo(alumno).first().toSet(),
+        )
+        assertEquals(1, dao.borrarDeEntidad(otroAlumno, "CONSENTIMIENTO_ACEPTADO", "peso-1"))
+    }
+
     private companion object {
         /** Desde cuándo se pueden enviar las filas retenidas de estos tests, en epoch millis. */
         const val ELEGIBLE_DESDE = 1_000_000L

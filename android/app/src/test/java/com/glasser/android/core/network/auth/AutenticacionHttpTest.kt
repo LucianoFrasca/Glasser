@@ -10,6 +10,9 @@ import com.glasser.android.testutil.FakeAlumnoDao
 import com.glasser.android.testutil.FakeDescansoDao
 import com.glasser.android.testutil.FakeAlimentoDao
 import com.glasser.android.testutil.FakeRegistroComidaDao
+import com.glasser.android.testutil.FakeRegistroPesoDao
+import com.glasser.android.testutil.FakeFotoProgresoDao
+import com.glasser.android.testutil.almacenDeFotosDePrueba
 import com.glasser.android.testutil.FakePlanAlimentacionDao
 import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
@@ -241,6 +244,7 @@ class AutenticacionHttpTest {
         val datosLocales = DatosLocalesDeUsuarioRoom(
             TransaccionDirecta(), FakeAlumnoDao(), FakeRutinaDao(), entrenamientoDao, FakeDescansoDao(entrenamientoDao),
             FakePlanAlimentacionDao(), FakeRegistroComidaDao(), FakeAlimentoDao(),
+            FakeRegistroPesoDao(), FakeFotoProgresoDao(), almacenDeFotosDePrueba(),
         )
         val programador = FakeProgramadorSync()
         val repositorio = SesionRepositoryImpl(

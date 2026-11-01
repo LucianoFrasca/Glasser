@@ -308,6 +308,31 @@ object Migraciones {
         }
     }
 
+    /**
+     * v9 -> v10: progreso del alumno (D-128), con tablas vacías. Solo agrega tablas e índices; no toca datos.
+     * `registro_peso` es única por alumno y fecha, como el `UNIQUE` del backend (D-114); `foto_progreso` no
+     * guarda la ruta del archivo, solo su tamaño si está en el celular. Ninguna guarda el estado de envío: sale
+     * de la cola.
+     */
+    val DE_9_A_10: Migration = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `registro_peso` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, " +
+                    "`fecha` TEXT NOT NULL, `decimasKg` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_registro_peso_alumnoId_fecha` ON `registro_peso` (`alumnoId`, `fecha`)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `foto_progreso` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, " +
+                    "`fecha` TEXT NOT NULL, `creadoEnMillis` INTEGER NOT NULL, `bytesLocal` INTEGER, PRIMARY KEY(`id`))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_foto_progreso_alumnoId_fecha` ON `foto_progreso` (`alumnoId`, `fecha`)",
+            )
+        }
+    }
+
     /** Todas las migraciones, en orden, para registrarlas en el builder de la base. */
-    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6, DE_6_A_7, DE_7_A_8, DE_8_A_9)
+    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6, DE_6_A_7, DE_7_A_8, DE_8_A_9, DE_9_A_10)
 }
