@@ -1511,6 +1511,115 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   alumno no ve en su catálogo) no podía calcular sus macros y fallaba con `AlimentoNoDisponible` (D-102). Es un campo
   nuevo y no cambia los existentes.
 
+**D-128 — Progreso en Room v10: `registro_peso` y `foto_progreso`, estado de envío derivado de la cola (parte 13b)**
+- Estado: CERRADA (2026-10-31).
+- Tablas (migración `DE_9_A_10`, que solo agrega tablas vacías): `registro_peso` (`id` UUID, `alumnoId`, `fecha` ISO,
+  `decimasKg` entero; único por `(alumnoId, fecha)` como el `UNIQUE` del backend, D-114) y `foto_progreso` (`id` UUID,
+  `alumnoId`, `fecha`, `creadoEnMillis`, `bytesLocal` nullable). El `alumnoId` sale siempre de la sesión.
+- Desvío del pedido: ninguna tabla tiene columna de estado. El estado (peso `ENVIADO`/`PENDIENTE`/`ERROR`; foto
+  `SUBIDA`/`PENDIENTE_DE_SUBIDA`/`ERROR`) sale de la fila de la cola con el mismo `entidadId`, como las series y las
+  comidas (D-76, D-105): quien pasa una fila a ERROR es `ProcesadorOutbox`, que no conoce las tablas de cada funcionalidad,
+  así que una columna propia se desincronizaría.
+- Desvío del pedido: no se guarda la ruta del archivo. El archivo se llama `<uuid>.jpg` y la ruta se arma con el id
+  (`AlmacenDeFotos`); `bytesLocal` en `null` significa "solo en el backend". Una ruta absoluta de `filesDir` puede cambiar
+  si la app se mueve de almacenamiento.
+- No se sumó una rama en `OperacionEnCola` (`EntrenamientoMappers`): las filas de peso y foto cuentan como `OTRA`, así Hoy
+  sigue diciendo "Hay datos sin enviar", y el estado por ítem que necesita Progreso sale de sus propios flujos.
+
+**D-129 — Cola `PESO_REGISTRADO`: el reemplazo del mismo día retira el envío anterior (parte 13b, verifica D-114)**
+- Estado: CERRADA (2026-10-31).
+- Payload cifrado (D-74): `{fecha, cuerpo: {id, kg}}` con kg exacto con 1 decimal (`DecimasKgSerializer`, sin `Double`).
+  Sin retención ni deshacer (spec de Progreso, "A confirmar" 6, queda para la 13c si se pide).
+- `registrarPeso(fecha, kg)` valida antes de escribir (20 a 500, máximo 1 decimal, fecha de hoy en el celular a 7 días
+  atrás medido también en UTC, D-115). En una transacción: si el día ya tenía peso, borra la fila y **retira de la cola
+  todas sus filas** (`ColaDeSalida.retirar`, `OutboxDao.borrarDeEntidad`), y escribe el peso nuevo con un UUID nuevo y su
+  fila. Verificación de D-114: como la cola es FIFO y un solo procesador (mutex), nunca sale un id viejo después del
+  nuevo; si el viejo estaba en vuelo, termina antes y el nuevo sale después y gana (tests de reemplazo en vuelo y después
+  de un envío fallido).
+
+**D-130 — Fotos: compresión en el celular, archivo privado y cola `FOTO_SUBIDA` (parte 13b)**
+- Estado: CERRADA (2026-10-31).
+- `CompresorDeFotosAndroid`: decodifica muestreada, aplica la orientación EXIF a los píxeles (el backend la pierde,
+  D-117), escala el lado mayor a 1600 px, pinta lo transparente sobre blanco y codifica JPEG 85 (baja a 75, 60, 45 si no
+  entra en 5 MB). `Bitmap.compress` no escribe EXIF: no sale ubicación. Sin dependencias nuevas (`android.media.ExifInterface`,
+  minSdk 26).
+- El JPEG se guarda atómico en `filesDir/progreso/<uuid>.jpg` antes de la transacción que encola; si algo falla se borra.
+  El payload lleva solo `{id, fecha}` y `ManejadorFotoSubida` lee el archivo al enviar: si no está, tira
+  `ArchivoDeFotoNoDisponible` y la fila queda en ERROR (`ERROR_LOCAL ArchivoDeFotoNoDisponible`, sin ruta). El multipart
+  (`archivo` image/jpeg con nombre fijo `foto.jpg` y `fecha` text/plain) sale con `Content-Length` (test con MockWebServer).
+- Tope local de 100 fotos y fecha de 2020 a hoy, para no encolar lo que el backend rechazaría.
+- Riesgo aceptado: los JPEG quedan sin cifrar en el almacenamiento privado de la app (como D-104 con los registros).
+
+**D-131 — Clasificación de las respuestas de peso y foto (parte 13b)**
+- Estado: CERRADA (2026-10-31). `clasificarHttp` no cambió.
+- 2xx (201 o 200 por id repetido): enviada. Definitivos (ERROR, la cola sigue): 400 `VALIDACION` (incluida la fecha
+  fuera de ventana tras más de 7 días sin red, D-115), 404, 409 `LIMITE_DE_FOTOS`, 411, 413. Reintentables: red, 401, 408,
+  429 sin sumar al tope; 5xx, incluido 503 `SERVIDOR_OCUPADO`, sumando al tope de D-75. `Retry-After` no se lee: espera el
+  backoff exponencial de WorkManager.
+- 409 `CONSENTIMIENTO_REQUERIDO` es **definitivo**: la fila `CONSENTIMIENTO_ACEPTADO` va antes en la cola FIFO, así que si
+  el backend igual lo pide, reintentar no lo arregla, y una fila reintentable trabaría series y comidas que vienen detrás.
+
+**D-132 — Borrar peso y foto: llamada directa con la cola quieta (parte 13b, D-121)**
+- Estado: CERRADA (2026-10-31).
+- Como no hay cola de borrado diferido, borrar es una llamada en línea sin outbox: sin red falla al instante con
+  `ErrorDeProgreso.SinConexion` y no toca nada. 204 y 404 son éxito (D-121); después, en una transacción, se borran la fila
+  local y sus filas de la cola, y el archivo de la foto. Otro código: `Inesperado` sin tocar nada.
+- Corre dentro de `ProcesadorOutbox.conLaColaQuieta` (el mutex del procesador): un PUT en vuelo del mismo registro nunca
+  llega al backend después del DELETE.
+- Peso y foto **siempre** van al backend, también una foto que todavía figura como pendiente: una subida cortada a mitad
+  (logout, red, proceso muerto) puede haber llegado aunque la fila no lo sepa, y borrarla solo en el celular la dejaría en
+  el servidor (revisión de seguridad, MEDIO; decisión del usuario). Sin red no se borra nada, ni local. El peso tampoco
+  puede saltear la red: el backend puede tener un valor anterior de ese día.
+- Desvío de la spec de Progreso ("una ya subida emite un borrado offline, outbox"): queda como llamada directa.
+
+**D-133 — Refresco del historial y descarga bajo demanda (parte 13b)**
+- Estado: CERRADA (2026-10-31).
+- `refrescar()` (lo dispara la 13c al abrir Progreso) trae los pesos de hoy − 90 a hoy + 1 (UTC puede ir adelantado) y los
+  metadatos de las fotos, con la cola quieta, y en una transacción que vuelve a leer la sesión: borra los pesos del rango sin
+  fila en la cola e inserta los del backend salvo en los días con un peso con fila; borra las fotos subidas que ya no están
+  y suma las nuevas sin archivo. Los archivos los barre después (D-135). Lo que tiene fila en la cola (pendiente o ERROR) no se pisa. Un id que no
+  es UUID o una fecha inválida descartan el refresco entero.
+- `descargarFoto(id)` baja el JPEG solo cuando la foto no tiene archivo en el celular, con tope de 5 MB y escritura atómica,
+  y anota `bytesLocal`; si la foto se borró mientras bajaba, borra el archivo.
+- Limitación: la "variación desde el inicio" es contra el primer peso guardado en el celular (los 90 días del refresco más
+  lo registrado acá), no contra el primero de la cuenta.
+
+**D-134 — Progreso en el logout (parte 13b, D-57)**
+- Estado: CERRADA (2026-10-31).
+- `DatosLocalesDeUsuarioRoom` borra los pesos y las fotos sin fila en la cola y conserva los que tienen fila en cualquier
+  estado, con su archivo, para enviarlos cuando esa cuenta vuelva. Después barre `filesDir/progreso/`: borra todo archivo
+  que no sea de una foto que quedó en Room (también temporales de una escritura cortada). Las dos tablas están clasificadas
+  en `DatosLocalesDeUsuarioTest` como "se limpian en parte".
+
+**D-135 — El refresco también barre los archivos huérfanos, sin cruzarse con una foto que se guarda (parte 13b, revisión)**
+- Estado: CERRADA (2026-10-31).
+- Al final de `refrescar`, `AlmacenDeFotos.conservarSolo` con los ids de **todas** las fotos de Room (el directorio es
+  compartido por las cuentas del celular): se van los archivos de las fotos que el backend ya no tiene y los huérfanos que
+  dejó un cierre a mitad de una escritura, sin esperar a un logout.
+- `guardarFoto` escribe el JPEG antes que su fila. Para que el barrido no lo borre en ese medio, la escritura del archivo
+  con su transacción y el barrido comparten un `Mutex` del repositorio (que es `@Singleton`). La compresión queda afuera.
+
+**D-136 — `borrarPeso` solo borra el peso que vio antes del DELETE (parte 13b, revisión)**
+- Estado: CERRADA (2026-10-31).
+- Con la cola quieta se toma el id del peso del día antes de llamar al DELETE. Al volver, la transacción borra la fila y
+  retira su envío solo si el día sigue teniendo ese id. Si mientras tanto el alumno registró otro peso (registrar no espera a
+  la cola), ese queda en Room con su fila pendiente: lo cargó después de pedir el borrado y se envía normalmente.
+
+**D-137 — Las fotos solo se leen de un `content://` y una imagen que no entra en memoria es ilegible (parte 13b, revisión)**
+- Estado: CERRADA (2026-10-31).
+- `guardarFoto` rechaza todo URI que no sea `content://` con `ErrorDeProgreso.OrigenNoPermitido`, sin comprimir nada, y
+  `CompresorDeFotosAndroid` lo vuelve a comprobar: un `file://` (o una ruta) podría hacer que la app lea y suba sus propios
+  archivos privados (la base, el DataStore de la sesión). El selector de fotos y MediaStore entregan `content://`; la cámara
+  de la 13c tiene que guardar por MediaStore o por un `FileProvider`.
+- `preparar` captura `OutOfMemoryError` y devuelve `Ilegible`: una imagen que ni muestreada entra en memoria no cierra la
+  app. La compresión con archivos de prueba usa `prepararDesde` (interno).
+
+**D-138 — La descarga solo guarda un `image/jpeg` y cierra el cuerpo de un error (parte 13b, revisión)**
+- Estado: CERRADA (2026-10-31).
+- `descargarFoto` cierra `errorBody()` ante un código no exitoso (404 → `NoEncontrado`, otro → `Inesperado`) y, con un 2xx,
+  rechaza con `Inesperado` cualquier `Content-Type` que no sea `image/jpeg` (el backend siempre responde así, D-120) antes de
+  escribir nada. Junto con el tope de 5 MB, nada que no sea una foto termina en `filesDir/progreso/`.
+
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).
 - Decisión: `LimiteDeCuerpoFilter` corre antes que la cadena de seguridad y responde `413`

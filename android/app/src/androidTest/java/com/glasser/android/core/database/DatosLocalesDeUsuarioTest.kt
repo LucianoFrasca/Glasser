@@ -1,5 +1,6 @@
 package com.glasser.android.core.database
 
+import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -10,6 +11,9 @@ import com.glasser.android.feature.alumnos.data.AlumnoEntity
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalEntity
 import com.glasser.android.feature.entrenamiento.data.DescansoEntity
 import com.glasser.android.feature.entrenamiento.data.EstadoEntrenamiento
+import com.glasser.android.feature.progreso.data.AlmacenDeFotos
+import com.glasser.android.feature.progreso.data.FotoProgresoEntity
+import com.glasser.android.feature.progreso.data.RegistroPesoEntity
 import com.glasser.android.feature.rutinas.data.DiaRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.EjercicioEntity
 import com.glasser.android.feature.rutinas.data.EjercicioRutinaVigenteEntity
@@ -26,11 +30,14 @@ import com.glasser.android.testutil.planDePrueba
 import com.glasser.android.testutil.porcionDePrueba
 import com.glasser.android.testutil.registroComidaDePrueba
 import com.glasser.android.testutil.serieDePrueba
+import java.io.File
 import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -47,6 +54,8 @@ import org.junit.runner.RunWith
 class DatosLocalesDeUsuarioTest {
 
     private lateinit var db: GlasserDatabase
+    private lateinit var directorioDeFotos: File
+    private lateinit var almacen: AlmacenDeFotos
 
     @Before
     fun crear() {
@@ -54,11 +63,15 @@ class DatosLocalesDeUsuarioTest {
             ApplicationProvider.getApplicationContext(),
             GlasserDatabase::class.java,
         ).build()
+        directorioDeFotos = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "fotos-limpieza-test")
+        directorioDeFotos.deleteRecursively()
+        almacen = AlmacenDeFotos(directorioDeFotos)
     }
 
     @After
     fun cerrar() {
         db.close()
+        directorioDeFotos.deleteRecursively()
     }
 
     /**
@@ -110,7 +123,28 @@ class DatosLocalesDeUsuarioTest {
         guardarRegistroConAlimento("n", "n-enviado", alimentoId = "al-enviado")
         guardarRegistroConAlimento("n", "n-pendiente", alimentoId = "al-pendiente")
         db.outboxDao().insertar(filaDeLaCola("n", "n-pendiente", EstadoOutbox.PENDIENTE))
+        // Progreso de otra cuenta ("p"): un peso y una foto enviados se borran; uno de cada uno con fila en la
+        // cola se conserva (D-134).
+        guardarProgreso("p", "p-enviado", conFila = false)
+        guardarProgreso("p", "p-pendiente", conFila = true)
     }
+
+    /** Un peso y una foto de [alumnoId] con ids [prefijo] y el archivo de la foto; con [conFila], con su fila pendiente. */
+    private suspend fun guardarProgreso(alumnoId: String, prefijo: String, conFila: Boolean, estado: String = EstadoOutbox.PENDIENTE) {
+        val dia = if (conFila) "2026-10-29" else "2026-10-28"
+        val idPeso = uuidDe("$prefijo-peso")
+        val idFoto = uuidDe("$prefijo-foto")
+        db.registroPesoDao().insertar(listOf(RegistroPesoEntity(idPeso, alumnoId, dia, 725)))
+        db.fotoProgresoDao().insertar(listOf(FotoProgresoEntity(idFoto, alumnoId, dia, 1_000L, 3L)))
+        almacen.guardar(idFoto, byteArrayOf(1, 2, 3))
+        if (conFila) {
+            db.outboxDao().insertar(filaDeLaCola(alumnoId, idPeso, estado))
+            db.outboxDao().insertar(filaDeLaCola(alumnoId, idFoto, estado))
+        }
+    }
+
+    /** Un UUID fijo para cada texto: el id de una foto es el nombre de su archivo. */
+    private fun uuidDe(texto: String): String = UUID.nameUUIDFromBytes(texto.toByteArray()).toString()
 
     /** Un registro EDITADO de [alumnoId] con un alimento consumido guardado en el celular, con su porción. */
     private suspend fun guardarRegistroConAlimento(alumnoId: String, registroId: String, alimentoId: String) {
@@ -125,7 +159,8 @@ class DatosLocalesDeUsuarioTest {
     private suspend fun borrarDatosDeUsuario() {
         DatosLocalesDeUsuarioRoom(
             RoomTransactionRunner(db), db.alumnoDao(), db.rutinaDao(), db.entrenamientoDao(), db.descansoDao(),
-            db.planAlimentacionDao(), db.registroComidaDao(), db.alimentoDao(),
+            db.planAlimentacionDao(), db.registroComidaDao(), db.alimentoDao(), db.registroPesoDao(), db.fotoProgresoDao(),
+            almacen,
         ).borrar()
     }
 
@@ -268,6 +303,34 @@ class DatosLocalesDeUsuarioTest {
         assertEquals(4, contarFilas("outbox"))
     }
 
+    @Test
+    fun conservaLosPesosYLasFotosConFilaEnLaColaConSusArchivosYBorraLosEnviados() = runTest {
+        for (alumno in listOf("a", "b")) {
+            guardarProgreso(alumno, "$alumno-enviado", conFila = false)
+            guardarProgreso(alumno, "$alumno-pendiente", conFila = true)
+        }
+        guardarProgreso("c", "c-rechazado", conFila = true, estado = EstadoOutbox.ERROR)
+        // Un temporal que dejó una escritura cortada: no es de ninguna foto.
+        File(directorioDeFotos, "foto-123.tmp").writeBytes(byteArrayOf(9))
+
+        borrarDatosDeUsuario()
+
+        for (alumno in listOf("a", "b")) {
+            assertEquals(setOf(uuidDe("$alumno-pendiente-peso")), idsDe("registro_peso", alumno))
+            assertEquals(setOf(uuidDe("$alumno-pendiente-foto")), idsDe("foto_progreso", alumno))
+            assertTrue(almacen.archivo(uuidDe("$alumno-pendiente-foto")).isFile)
+            assertFalse(almacen.archivo(uuidDe("$alumno-enviado-foto")).exists())
+        }
+        assertEquals(setOf(uuidDe("c-rechazado-foto")), idsDe("foto_progreso", "c"))
+        assertTrue(almacen.archivo(uuidDe("c-rechazado-foto")).isFile)
+        assertEquals(
+            setOf(uuidDe("a-pendiente-foto"), uuidDe("b-pendiente-foto"), uuidDe("c-rechazado-foto")).map { "$it.jpg" }.toSet(),
+            directorioDeFotos.listFiles()!!.map { it.name }.toSet(),
+        )
+        // La cola no se toca.
+        assertEquals(6, contarFilas("outbox"))
+    }
+
     private fun filaDeLaCola(alumnoId: String, entidadId: String, estado: String) =
         OutboxEntity.nueva(alumnoId, "PRUEBA", "PRUEBA", entidadId, "{}", Instant.EPOCH).copy(estado = estado)
 
@@ -323,7 +386,8 @@ class DatosLocalesDeUsuarioTest {
          * Las que [DatosLocalesDeUsuarioRoom] limpia en parte. Entrenamiento (D-76): borra las sesiones
          * finalizadas y ya enviadas, y conserva la que está en curso y las que tienen filas en la cola, con sus
          * series y sus reemplazos y extras (D-96). Nutrición (D-104): conserva los registros de comida con filas
-         * en la cola, con sus alimentos consumidos, y los alimentos guardados que esos registros usan.
+         * en la cola, con sus alimentos consumidos, y los alimentos guardados que esos registros usan. Progreso
+         * (D-134): conserva los pesos y las fotos con filas en la cola.
          */
         val TABLAS_QUE_SE_LIMPIAN_EN_PARTE = setOf(
             "entrenamiento",
@@ -333,6 +397,8 @@ class DatosLocalesDeUsuarioTest {
             "alimento_consumido",
             "alimento",
             "porcion_alimento",
+            "registro_peso",
+            "foto_progreso",
         )
 
         /** Internas de SQLite (`sqlite_sequence`, `sqlite_stat1`, ...), de Android y de Room. */

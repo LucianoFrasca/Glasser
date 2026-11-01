@@ -86,6 +86,12 @@ class FakeOutboxDao : OutboxDao {
         return 1
     }
 
+    override suspend fun borrarDeEntidad(alumnoId: String, tipoOperacion: String, entidadId: String): Int {
+        val borradas = tabla.value.filter { it.alumnoId == alumnoId && it.tipoOperacion == tipoOperacion && it.entidadId == entidadId }
+        tabla.value = tabla.value - borradas.toSet()
+        return borradas.size
+    }
+
     private fun actualizar(seq: Long, cambio: (OutboxEntity) -> OutboxEntity) {
         tabla.value = tabla.value.map { if (it.seq == seq) cambio(it) else it }
     }
