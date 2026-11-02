@@ -1704,6 +1704,21 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - A verificar en dispositivo: el foco inicial de TalkBack en "Cancelar" de los diálogos de borrado.
 
 
+**D-151 — Constructor del plan de alimentación del coach: pantallas y flujo (parte 14)**
+- Estado: CERRADA (2026-11-02).
+- El coach arma el plan en línea, sin Room ni cola: Días del plan → Comidas del día → Alimentos de la comida (pantalla propia, se abre al tocar la tarjeta de la comida, que lleva un chevron) → selector de alimentos → hoja de parámetros (`GlassBottomSheet`, componente nuevo sobre `ModalBottomSheet`). "Armar plan" o "Editar plan" en el detalle del alumno según el `GET` del plan vigente (204 = sin plan). "Copiar día a…" reemplaza un día ocupado sin diálogo, con aviso y "Deshacer". El selector exige conexión. Spec en `docs/diseno/plan-alimentacion.md`, tomada del Figma (node `98:32938`).
+- Motivo: es el mismo patrón que el constructor de rutinas (parte 8) y evita una tabla nueva y una limpieza del logout para datos que el coach solo edita con conexión.
+
+**D-152 — Capa de datos del constructor del coach (parte 14a)**
+- Estado: CERRADA (2026-11-02).
+- Decimales en centésimas `Long` con `CalculoDeMacros` (redondea cada alimento a 2 decimales, como el backend, D-73), en lugar del `BigDecimal` que mencionaba la spec, para seguir el código de la 12a. `BorradorPlan` es inmutable; los días se identifican por `DiaDeLaSemana` y las comidas y alimentos por una clave `Long` que genera el borrador (las copias reciben claves nuevas). "Hay cambios" compara lo que se mandaría (nombre sin espacios en los extremos).
+- `PlanAlimentacionCoachRepository` suma `buscarAlimentos` porque el `AlimentoRepository` del alumno guarda su caché por alumno; reutiliza `AlimentoApi.buscar` y no guarda nada. De un alimento precargado solo se conoce la porción elegida (D-106): para ofrecer otra, la UI vuelve a elegirlo en el buscador.
+
+**D-153 — Reglas del backend que la UI del coach replica**
+- Estado: CERRADA (2026-11-02).
+- El backend rechaza con 400 un plan sin comidas en ningún día, dos comidas con el mismo nombre en un día (sin distinguir mayúsculas) y el mismo alimento repetido en una comida. El borrador del coach las valida antes de llamar a la red, y la spec y el Figma se ajustan (los ejemplos con 4 Desayunos y 20 yogures son solo datos de prueba). No se cambia el backend.
+- Motivo: el backend ya está cerrado y probado (parte 11b); relajar esas reglas sería otra parte, con migración y tests, y para el coach alcanza con avisarlas antes de guardar.
+
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).
 - Decisión: `LimiteDeCuerpoFilter` corre antes que la cadena de seguridad y responde `413`

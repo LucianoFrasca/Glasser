@@ -5,6 +5,7 @@ import com.glasser.android.core.network.ClienteAutenticado
 import com.glasser.android.core.sync.ManejadorDeOperacion
 import com.glasser.android.feature.nutricion.domain.AlimentoRepository
 import com.glasser.android.feature.nutricion.domain.PlanAlimentacionAlumnoRepository
+import com.glasser.android.feature.nutricion.domain.PlanAlimentacionCoachRepository
 import com.glasser.android.feature.nutricion.domain.RegistroComidaRepository
 import dagger.Binds
 import dagger.Module
@@ -37,6 +38,10 @@ abstract class NutricionDataModule {
     abstract fun registroComidaRepository(impl: RegistroComidaRepositoryImpl): RegistroComidaRepository
 
     @Binds
+    @Singleton
+    abstract fun planAlimentacionCoachRepository(impl: PlanAlimentacionCoachRepositoryImpl): PlanAlimentacionCoachRepository
+
+    @Binds
     @IntoSet
     abstract fun manejadorComidaRegistrada(impl: ManejadorComidaRegistrada): ManejadorDeOperacion
 
@@ -50,6 +55,11 @@ abstract class NutricionDataModule {
         @Provides
         @Singleton
         fun alimentoApi(@ClienteAutenticado cliente: OkHttpClient, json: Json): AlimentoApi = retrofit(cliente, json).create()
+
+        @Provides
+        @Singleton
+        fun planAlimentacionCoachApi(@ClienteAutenticado cliente: OkHttpClient, json: Json): PlanAlimentacionCoachApi =
+            retrofit(cliente, json).create()
 
         @Provides
         @Singleton

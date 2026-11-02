@@ -4,6 +4,8 @@ import com.glasser.android.feature.nutricion.data.AlimentoApi
 import com.glasser.android.feature.nutricion.data.AlimentoDto
 import com.glasser.android.feature.nutricion.data.AlimentosPaginaDto
 import com.glasser.android.feature.nutricion.data.CrearAlimentoRequestDto
+import com.glasser.android.feature.nutricion.data.GuardarPlanAlimentacionRequestDto
+import com.glasser.android.feature.nutricion.data.PlanAlimentacionCoachApi
 import com.glasser.android.feature.nutricion.data.PorcionDto
 import com.glasser.android.feature.nutricion.data.PlanAlimentacionAlumnoApi
 import com.glasser.android.feature.nutricion.data.PlanAlimentacionDto
@@ -75,6 +77,27 @@ class FakeRegistroComidaApi : RegistroComidaApi {
     override suspend fun registrar(cuerpo: RegistrarComidaRequestDto) {
         pedidos += cuerpo
         alPedir(cuerpo)
+    }
+}
+
+/** [PlanAlimentacionCoachApi] en memoria. Cada test define qué responde; si no lo define, falla. */
+class FakePlanAlimentacionCoachApi : PlanAlimentacionCoachApi {
+
+    var alPedirVigente: suspend (alumnoId: String) -> Response<PlanAlimentacionDto> = { error("vigente no configurado") }
+    var alGuardar: suspend (alumnoId: String, cuerpo: GuardarPlanAlimentacionRequestDto) -> PlanAlimentacionDto =
+        { _, _ -> error("guardar no configurado") }
+
+    val vigentesPedidas = CopyOnWriteArrayList<String>()
+    val guardados = CopyOnWriteArrayList<Pair<String, GuardarPlanAlimentacionRequestDto>>()
+
+    override suspend fun vigente(alumnoId: String): Response<PlanAlimentacionDto> {
+        vigentesPedidas += alumnoId
+        return alPedirVigente(alumnoId)
+    }
+
+    override suspend fun guardar(alumnoId: String, cuerpo: GuardarPlanAlimentacionRequestDto): PlanAlimentacionDto {
+        guardados += alumnoId to cuerpo
+        return alGuardar(alumnoId, cuerpo)
     }
 }
 
