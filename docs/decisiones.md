@@ -36,6 +36,79 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 
 ## Cerradas
 
+**D-125 — Escáner: CameraX y ML Kit incluido en la app, cámara opcional (parte 12b)**
+- Estado: CERRADA (2026-10-31).
+- Decisión: CameraX 1.6.2 (`camera-core`, `camera2`, `lifecycle`, `view`) para la vista previa y el análisis de cuadros, y ML Kit
+  `barcode-scanning` 17.3.0 **incluido en la app** (bundled) y no `play-services-mlkit-barcode-scanning`. Versiones estables con más de
+  dos semanas de publicadas. Formatos: EAN-13, EAN-8, UPC-A y UPC-E (spec 6.7).
+- Motivo: la versión bundled pesa unos 2,4 MB por arquitectura contra unos 200 KB de la de Play services, pero lee desde el primer uso
+  sin red y sin Google Play services. La app es offline first y el escáner resuelve sin red los códigos que el celular ya conoce
+  (spec 0.3): una descarga del modelo en el primer uso dejaría al alumno sin escáner justo cuando no tiene señal, y el emulador y los
+  equipos sin servicios de Google no lo tendrían. El costo de tamaño es aceptable para una app de este alcance.
+- Manifiesto: permiso `CAMERA` y `uses-feature` de cámara y autofoco con `required="false"`: el escáner tiene un camino completo sin
+  cámara (escribir el código o cargar el alimento a mano, spec 6.9), así que la app se instala igual en equipos sin ella.
+- La cámara vive en un único archivo (`CamaraDeEscaneo`) y `EscanerContent` la recibe como un parámetro composable: los tests de UI
+  ponen un reemplazo y no tocan hardware. Al salir de la pantalla se desenlaza la cámara (apaga la linterna), se cierra el lector y
+  el hilo de análisis. Sin sonido; la lectura se confirma con háptica. Los códigos leídos y el texto buscado no se loguean.
+
+**D-126 — Pantallas de Nutrición del alumno: decisiones de la spec (parte 12b)**
+- Estado: CERRADA (2026-10-31).
+- Nutrición es la tercera pestaña de la barra inferior (Hoy, Entrenar, Nutrición) y Hoy suma una tarjeta de acceso directo; la barra
+  se oculta en Registrar comida, Búsqueda, Escáner y Carga manual.
+- La modalidad se deduce y no se elige: sin cambios es el plan completo, otras cantidades o menos alimentos es EDITADO y cualquier
+  alimento que no es de la comida es REEMPLAZADO (misma regla que el backend, D-101); solo "Libre" es una elección.
+- "Comí lo asignado" no pide confirmación y ofrece "Deshacer" 10 s; la comparativa usa tres barras separadas (con `color` opcional en
+  `GlassProgressBar`) en lugar de la barra de tres segmentos.
+- "Libre" es un texto de hasta 200 caracteres dentro de una comida del plan; no suma macros (regla 5).
+- Búsqueda: lo local primero. Los resultados salen de Room al escribir y la red solo suma, tras 300 ms sin teclear y con un tope de
+  5 s; sin red lo dice al instante. "De tu plan" y "Usados antes" se ven sin escribir y sin red.
+- Escáner sin sonido y con salida manual completa. Alimento manual solo con red hasta resolver la pregunta 3 de la spec 11
+  (`POST /api/alimentos` no es idempotente).
+
+**D-127 — Elegir un alimento y volver a Registrar comida (parte 12b)**
+- Estado: CERRADA (2026-10-31).
+- Búsqueda, Escáner y Carga manual no devuelven un resultado por la pila: llaman a `RegistrarComidaViewModel.onAlimentoElegido` (que
+  sigue vivo debajo) y vuelven a Registrar comida, que es la dueña de la comida en edición y muestra el `Snackbar`. La ruta lleva solo
+  la clave del alimento que se cambia (`reemplazaClave`), no el alimento.
+- El alimento elegido arranca con la porción base: hereda la cantidad del que reemplaza si están en la misma unidad (gramos o
+  porciones); si no, 100 g o 1 porción. `AlimentoEnEdicion.deAlimento` lo arma sobre la misma estructura que un alimento del plan.
+- Un alimento no puede estar dos veces en una comida (el backend lo rechaza, D-101): elegir uno que ya está avisa "Ya tenés {A} en
+  esta comida." y no cambia nada.
+- Carga manual: el error de cada campo se ve al dejarlo o al intentar guardar, y el primer campo con error toma el foco. "Guardar
+  alimento" se habilita con nombre y los cuatro valores escritos; un campo vacío nunca vale 0. Con un código ya cargado se ofrece
+  "Usar el que ya cargaste", que elige el alimento existente.
+- Escáner: pedir el permiso va precedido de una explicación; si se niega, se ofrece escribir el código, cargar a mano y abrir los
+  ajustes. El estado "no volver a preguntar" no se recuerda entre aperturas: el sistema responde "denegado" al instante al pedirlo.
+- El campo de búsqueda usa la acción `Done` del teclado en lugar de `Search`: los resultados se actualizan al escribir y
+  `GlassTextField` solo conecta esa acción.
+
+**D-124 — Macros de la porción en el plan local (Room v9), sugeridos de la búsqueda, carga manual en línea y rechazadas por comida (parte 12b, datos)**
+- Estado: CERRADA (2026-10-31).
+- Macros de la porción (D-106): `AlimentoPlanificadoDto.macrosPorcion` se lee con `null` por defecto (un backend anterior no
+  lo manda) y se guarda en `alimento_planificado` (4 columnas nullable en centésimas, migración `DE_8_A_9` con `ALTER TABLE`,
+  sin recrear la tabla) y en la copia de la comida de cada registro (campos con `null` por defecto, así se leen las copias
+  viejas). No se llenan `alimento` ni `porcion_alimento` con lo del plan, como proponía D-102: el plan no trae la fuente, el
+  código ni la porción base, y un MANUAL del coach aparecería en la búsqueda del alumno y en otras comidas, donde el backend
+  lo rechaza (solo acepta un alimento que el alumno no ve dentro de su propia comida, D-101). La regla es
+  `macrosDeLaPorcion` (dominio): la porción guardada de ese alimento o, si no está, la del plan para ese mismo alimento y
+  porción **en esa comida**. La usan la validación de `registrar` y el cálculo del consumido al leer, que sale de la copia
+  aunque el plan cambie de versión.
+- "De tu plan" y "Usados antes" (spec 5.3): consultas locales de hasta 10, acotadas por `alumnoId` y solo sobre alimentos
+  guardados (con todas sus porciones). "De tu plan" son los guardados que están en el plan vigente, por nombre; "Usados antes",
+  los guardados que aparecen en un alimento consumido, por el último registro que los usó. Un alimento del plan que el celular
+  nunca buscó no aparece en "De tu plan": no se sabe si el alumno lo ve en su catálogo. Para listarlos todos hace falta que el
+  backend mande la fuente (o si es visible para el alumno) en `AlimentoPlanificadoResponse`.
+- Carga manual (`AlimentoRepository.crear`, spec 7): en línea, porque `POST /api/alimentos` no es idempotente (spec 11.3).
+  Sin red falla al instante. Valida antes con los límites de `CrearAlimentoRequest` (nombre de 1 a 150 y marca hasta 100 sin
+  los espacios de las puntas y sin caracteres de control ni de formato, código de 8 a 14 dígitos, valores de 0 a 10.000) y
+  manda una sola porción "100 g" de 100 g con los valores de la etiqueta. El `400` `VALIDACION` sin detalles por campo con un
+  código pedido es `CodigoYaCargado` (el resto de las validaciones del backend traen detalles). Lo creado se guarda con el
+  alumno en la clave (D-104), solo si la sesión no cambió y si la respuesta es MANUAL y con el código pedido.
+- Estado de envío por comida (spec 0.8): `RegistroDeComida.envio` y `creadoEn` ya alcanzan para " · Sin enviar" (el
+  antirrebote de 5 s después de la ventana de deshacer es de la pantalla) y " · No se pudo enviar". Se suma
+  `RegistroComidaRepository.observarRechazadas()`, que cuenta los registros de cualquier fecha con una fila en `ERROR`
+  (mismo criterio que el estado por registro), para el aviso de Nutrición sin depender del dominio del entrenamiento.
+
 **D-102 — Copia local del plan de alimentación y macros en centésimas (Room v8, parte 12a)**
 - Estado: CERRADA (2026-10-30).
 - Tablas (migración `DE_7_A_8`, que solo agrega tablas): `plan_alimentacion` (una por alumno: `versionId`, `numero`,
@@ -1428,7 +1501,238 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   `SERVIDOR_OCUPADO` con `Retry-After`; el cliente reintenta con el mismo `id` (idempotente). Un `OutOfMemoryError` no se
   captura: el presupuesto y el cupo son la defensa.
 
-**D-124 — Eventos de actividad de solo alta y zona horaria por alumno (parte 15a-1)**
+**D-106 — El plan de alimentación trae los macros de una porción entera (parte 12)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: cada alimento planificado de `GET /api/alumno/plan-alimentacion` (y del plan del coach) suma `macrosPorcion`
+  (kcal, proteínas, carbohidratos y grasas de la porción con cantidad 1, 2 decimales), además de `macros`
+  (`cantidad × porción`).
+- Motivo (regla 5): el celular guarda los macros solo en la porción. Sin este dato, un registro EDITADO que cambia la
+  cantidad o la porción de un alimento del plan que el celular nunca buscó (por ejemplo, un MANUAL del coach, que el
+  alumno no ve en su catálogo) no podía calcular sus macros y fallaba con `AlimentoNoDisponible` (D-102). Es un campo
+  nuevo y no cambia los existentes.
+
+**D-128 — Progreso en Room v10: `registro_peso` y `foto_progreso`, estado de envío derivado de la cola (parte 13b)**
+- Estado: CERRADA (2026-10-31).
+- Tablas (migración `DE_9_A_10`, que solo agrega tablas vacías): `registro_peso` (`id` UUID, `alumnoId`, `fecha` ISO,
+  `decimasKg` entero; único por `(alumnoId, fecha)` como el `UNIQUE` del backend, D-114) y `foto_progreso` (`id` UUID,
+  `alumnoId`, `fecha`, `creadoEnMillis`, `bytesLocal` nullable). El `alumnoId` sale siempre de la sesión.
+- Desvío del pedido: ninguna tabla tiene columna de estado. El estado (peso `ENVIADO`/`PENDIENTE`/`ERROR`; foto
+  `SUBIDA`/`PENDIENTE_DE_SUBIDA`/`ERROR`) sale de la fila de la cola con el mismo `entidadId`, como las series y las
+  comidas (D-76, D-105): quien pasa una fila a ERROR es `ProcesadorOutbox`, que no conoce las tablas de cada funcionalidad,
+  así que una columna propia se desincronizaría.
+- Desvío del pedido: no se guarda la ruta del archivo. El archivo se llama `<uuid>.jpg` y la ruta se arma con el id
+  (`AlmacenDeFotos`); `bytesLocal` en `null` significa "solo en el backend". Una ruta absoluta de `filesDir` puede cambiar
+  si la app se mueve de almacenamiento.
+- No se sumó una rama en `OperacionEnCola` (`EntrenamientoMappers`): las filas de peso y foto cuentan como `OTRA`, así Hoy
+  sigue diciendo "Hay datos sin enviar", y el estado por ítem que necesita Progreso sale de sus propios flujos.
+
+**D-129 — Cola `PESO_REGISTRADO`: el reemplazo del mismo día retira el envío anterior (parte 13b, verifica D-114)**
+- Estado: CERRADA (2026-10-31).
+- Payload cifrado (D-74): `{fecha, cuerpo: {id, kg}}` con kg exacto con 1 decimal (`DecimasKgSerializer`, sin `Double`).
+  Sin retención ni deshacer (spec de Progreso, "A confirmar" 6, queda para la 13c si se pide).
+- `registrarPeso(fecha, kg)` valida antes de escribir (20 a 500, máximo 1 decimal, fecha de hoy en el celular a 7 días
+  atrás medido también en UTC, D-115). En una transacción: si el día ya tenía peso, borra la fila y **retira de la cola
+  todas sus filas** (`ColaDeSalida.retirar`, `OutboxDao.borrarDeEntidad`), y escribe el peso nuevo con un UUID nuevo y su
+  fila. Verificación de D-114: como la cola es FIFO y un solo procesador (mutex), nunca sale un id viejo después del
+  nuevo; si el viejo estaba en vuelo, termina antes y el nuevo sale después y gana (tests de reemplazo en vuelo y después
+  de un envío fallido).
+
+**D-130 — Fotos: compresión en el celular, archivo privado y cola `FOTO_SUBIDA` (parte 13b)**
+- Estado: CERRADA (2026-10-31).
+- `CompresorDeFotosAndroid`: decodifica muestreada, aplica la orientación EXIF a los píxeles (el backend la pierde,
+  D-117), escala el lado mayor a 1600 px, pinta lo transparente sobre blanco y codifica JPEG 85 (baja a 75, 60, 45 si no
+  entra en 5 MB). `Bitmap.compress` no escribe EXIF: no sale ubicación. Sin dependencias nuevas (`android.media.ExifInterface`,
+  minSdk 26).
+- El JPEG se guarda atómico en `filesDir/progreso/<uuid>.jpg` antes de la transacción que encola; si algo falla se borra.
+  El payload lleva solo `{id, fecha}` y `ManejadorFotoSubida` lee el archivo al enviar: si no está, tira
+  `ArchivoDeFotoNoDisponible` y la fila queda en ERROR (`ERROR_LOCAL ArchivoDeFotoNoDisponible`, sin ruta). El multipart
+  (`archivo` image/jpeg con nombre fijo `foto.jpg` y `fecha` text/plain) sale con `Content-Length` (test con MockWebServer).
+- Tope local de 100 fotos y fecha de 2020 a hoy, para no encolar lo que el backend rechazaría.
+- Riesgo aceptado: los JPEG quedan sin cifrar en el almacenamiento privado de la app (como D-104 con los registros).
+
+**D-131 — Clasificación de las respuestas de peso y foto (parte 13b)**
+- Estado: CERRADA (2026-10-31). `clasificarHttp` no cambió.
+- 2xx (201 o 200 por id repetido): enviada. Definitivos (ERROR, la cola sigue): 400 `VALIDACION` (incluida la fecha
+  fuera de ventana tras más de 7 días sin red, D-115), 404, 409 `LIMITE_DE_FOTOS`, 411, 413. Reintentables: red, 401, 408,
+  429 sin sumar al tope; 5xx, incluido 503 `SERVIDOR_OCUPADO`, sumando al tope de D-75. `Retry-After` no se lee: espera el
+  backoff exponencial de WorkManager.
+- 409 `CONSENTIMIENTO_REQUERIDO` es **definitivo**: la fila `CONSENTIMIENTO_ACEPTADO` va antes en la cola FIFO, así que si
+  el backend igual lo pide, reintentar no lo arregla, y una fila reintentable trabaría series y comidas que vienen detrás.
+
+**D-132 — Borrar peso y foto: llamada directa con la cola quieta (parte 13b, D-121)**
+- Estado: CERRADA (2026-10-31).
+- Como no hay cola de borrado diferido, borrar es una llamada en línea sin outbox: sin red falla al instante con
+  `ErrorDeProgreso.SinConexion` y no toca nada. 204 y 404 son éxito (D-121); después, en una transacción, se borran la fila
+  local y sus filas de la cola, y el archivo de la foto. Otro código: `Inesperado` sin tocar nada.
+- Corre dentro de `ProcesadorOutbox.conLaColaQuieta` (el mutex del procesador): un PUT en vuelo del mismo registro nunca
+  llega al backend después del DELETE.
+- Peso y foto **siempre** van al backend, también una foto que todavía figura como pendiente: una subida cortada a mitad
+  (logout, red, proceso muerto) puede haber llegado aunque la fila no lo sepa, y borrarla solo en el celular la dejaría en
+  el servidor (revisión de seguridad, MEDIO; decisión del usuario). Sin red no se borra nada, ni local. El peso tampoco
+  puede saltear la red: el backend puede tener un valor anterior de ese día.
+- Desvío de la spec de Progreso ("una ya subida emite un borrado offline, outbox"): queda como llamada directa.
+
+**D-133 — Refresco del historial y descarga bajo demanda (parte 13b)**
+- Estado: CERRADA (2026-10-31).
+- `refrescar()` (lo dispara la 13c al abrir Progreso) trae los pesos de hoy − 90 a hoy + 1 (UTC puede ir adelantado) y los
+  metadatos de las fotos, con la cola quieta, y en una transacción que vuelve a leer la sesión: borra los pesos del rango sin
+  fila en la cola e inserta los del backend salvo en los días con un peso con fila; borra las fotos subidas que ya no están
+  y suma las nuevas sin archivo. Los archivos los barre después (D-135). Lo que tiene fila en la cola (pendiente o ERROR) no se pisa. Un id que no
+  es UUID o una fecha inválida descartan el refresco entero.
+- `descargarFoto(id)` baja el JPEG solo cuando la foto no tiene archivo en el celular, con tope de 5 MB y escritura atómica,
+  y anota `bytesLocal`; si la foto se borró mientras bajaba, borra el archivo.
+- Limitación: la "variación desde el inicio" es contra el primer peso guardado en el celular (los 90 días del refresco más
+  lo registrado acá), no contra el primero de la cuenta.
+
+**D-134 — Progreso en el logout (parte 13b, D-57)**
+- Estado: CERRADA (2026-10-31).
+- `DatosLocalesDeUsuarioRoom` borra los pesos y las fotos sin fila en la cola y conserva los que tienen fila en cualquier
+  estado, con su archivo, para enviarlos cuando esa cuenta vuelva. Después barre `filesDir/progreso/`: borra todo archivo
+  que no sea de una foto que quedó en Room (también temporales de una escritura cortada). Las dos tablas están clasificadas
+  en `DatosLocalesDeUsuarioTest` como "se limpian en parte".
+
+**D-135 — El refresco también barre los archivos huérfanos, sin cruzarse con una foto que se guarda (parte 13b, revisión)**
+- Estado: CERRADA (2026-10-31).
+- Al final de `refrescar`, `AlmacenDeFotos.conservarSolo` con los ids de **todas** las fotos de Room (el directorio es
+  compartido por las cuentas del celular): se van los archivos de las fotos que el backend ya no tiene y los huérfanos que
+  dejó un cierre a mitad de una escritura, sin esperar a un logout.
+- `guardarFoto` escribe el JPEG antes que su fila. Para que el barrido no lo borre en ese medio, la escritura del archivo
+  con su transacción y el barrido comparten un `Mutex` del repositorio (que es `@Singleton`). La compresión queda afuera.
+
+**D-136 — `borrarPeso` solo borra el peso que vio antes del DELETE (parte 13b, revisión)**
+- Estado: CERRADA (2026-10-31).
+- Con la cola quieta se toma el id del peso del día antes de llamar al DELETE. Al volver, la transacción borra la fila y
+  retira su envío solo si el día sigue teniendo ese id. Si mientras tanto el alumno registró otro peso (registrar no espera a
+  la cola), ese queda en Room con su fila pendiente: lo cargó después de pedir el borrado y se envía normalmente.
+
+**D-137 — Las fotos solo se leen de un `content://` y una imagen que no entra en memoria es ilegible (parte 13b, revisión)**
+- Estado: CERRADA (2026-10-31).
+- `guardarFoto` rechaza todo URI que no sea `content://` con `ErrorDeProgreso.OrigenNoPermitido`, sin comprimir nada, y
+  `CompresorDeFotosAndroid` lo vuelve a comprobar: un `file://` (o una ruta) podría hacer que la app lea y suba sus propios
+  archivos privados (la base, el DataStore de la sesión). El selector de fotos y MediaStore entregan `content://`; la cámara
+  de la 13c tiene que guardar por MediaStore o por un `FileProvider`.
+- `preparar` captura `OutOfMemoryError` y devuelve `Ilegible`: una imagen que ni muestreada entra en memoria no cierra la
+  app. La compresión con archivos de prueba usa `prepararDesde` (interno).
+
+**D-138 — La descarga solo guarda un `image/jpeg` y cierra el cuerpo de un error (parte 13b, revisión)**
+- Estado: CERRADA (2026-10-31).
+- `descargarFoto` cierra `errorBody()` ante un código no exitoso (404 → `NoEncontrado`, otro → `Inesperado`) y, con un 2xx,
+  rechaza con `Inesperado` cualquier `Content-Type` que no sea `image/jpeg` (el backend siempre responde así, D-120) antes de
+  escribir nada. Junto con el tope de 5 MB, nada que no sea una foto termina en `filesDir/progreso/`.
+
+**D-139 — Coil para mostrar las fotos de progreso (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- Se suma `io.coil-kt.coil3:coil-compose` 3.3.0 al catálogo. El encargo y la lista del stack daban a Coil por incluido, pero no estaba
+  en `libs.versions.toml` ni en el `build.gradle.kts`. Se justifica: carga archivos y `content://` con muestreo al tamaño de la celda y
+  respeta la rotación EXIF, que a mano habría que reescribir (bitmaps, caché, hilos) para una grilla de hasta 100 fotos. Solo
+  se usa para mostrar (`GlassPhotoThumb`, vista previa, foto ampliada); no baja nada de la red (la descarga es `descargarFoto`).
+
+**D-140 — La foto de la cámara va a un archivo temporal del caché con un `FileProvider` no exportado (parte 13c, D-137)**
+- Estado: CERRADA (2026-11-01).
+- Es un dato de salud: no se guarda en MediaStore ni en la galería. CameraX (`LifecycleCameraController`, solo `IMAGE_CAPTURE`) escribe en
+  `cache/progreso_camara/` y `guardarFoto` recibe la URI de un `FileProvider` con `exported=false`, `grantUriPermissions=true` (obligatorio, ver D-149) y
+  `cache-path` limitado a ese subdirectorio (`res/xml/progreso_file_paths.xml`). La pantalla borra el temporal al guardar, al
+  "Sacar otra", al salir (no al girar la pantalla, por eso el nombre del archivo va en `rememberSaveable`, D-149) y al abrir sin vista previa (barre lo que
+  dejó un cierre brusco). La galería usa el Photo Picker (`content://` propio, sin permiso); cancelarlo no muestra nada.
+- El permiso se pide en Nueva foto, con una pantalla previa; "Abrir ajustes" aparece solo si el sistema ya no deja preguntar
+  (`shouldShowRequestPermissionRationale` en falso tras negarlo) y siempre queda la galería. La pantalla sigue encendida solo con la
+  cámara abierta y el disparador suena con `MediaActionSound` (respeta el obturador obligado de cada país).
+
+**D-141 — Sin "Deshacer" al guardar el peso; el aviso vuelve a Progreso por el `SavedStateHandle` (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- La cola no retiene un peso para deshacerlo (la ventana de 5 s es de las series), así que se saca de la spec: el aviso es "Peso guardado"
+  o "Peso guardado. Se sube cuando vuelva la conexión" (según `Conectividad.hayConexion()` al guardar). Para corregir un peso se usa
+  "Cambiar peso" en la fila del historial, que reemplaza el del día. Lo mismo vale para las fotos, que se borran desde la ampliada.
+- Registrar peso y Nueva foto le dejan el aviso a Progreso con `previousBackStackEntry.savedStateHandle` (enum `AvisoDeProgreso`) y
+  Progreso lo muestra en su `Snackbar` y lo borra: así sobrevive a la navegación y no hay un singleton de avisos.
+
+**D-142 — Orden de la barra inferior del alumno: Hoy, Entrenar, Nutrición, Progreso (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- Con Nutrición ya en la barra (12b), Progreso queda 4.º, como en la preentrega; "Perfil" cerrará los 5. `DestinoAlumno.PROGRESO` y la
+  pestaña `ic_chart` ("Progreso, pestaña 4 de 4"). Progreso se apila sobre Hoy como Entrenar y Nutrición (las pestañas no se acumulan).
+
+**D-143 — Fila de sincronización de Progreso sin antirrebote y "sin conexión" tomado del refresco (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- Desvío de entrenamiento.md 0.5: no hay antirrebote de 5 s para "Sin enviar" ni la cuenta por registros de la cola; la fila cuenta los
+  pesos y fotos en estado pendiente que ya expone `ProgresoRepository`, y las marcas por fila salen del estado. Con señal, un peso
+  recién guardado puede mostrarse "Sin enviar" un instante. "Sin conexión" es que el último `refrescar()` falló con `SinConexion`:
+  no hay un flujo de conectividad en vivo. Un rechazo definitivo (4xx) reemplaza la fila por un banner por fotos y otro por pesos.
+- El aviso de datos de salud queda sin "se guardan cifrados": no está confirmado con backend (spec, "A confirmar" 5).
+
+**D-144 — "Ver todas" y foto ampliada con una lista compartida; fecha de la foto = hoy; selector de 7 días (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- Progreso muestra las 6 fotos más recientes y, si hay más, "Ver todas" abre una grilla perezosa con todas (hasta 100 sin armar 100 celdas
+  de golpe). La ampliada pagina la misma lista (deslizar o botones), sin zoom, y se cierra sola al borrar la última. Un borrado sin red
+  deja la foto donde estaba (D-132). Una foto sin archivo se baja al abrirla, sin repetir el pedido mientras se baja.
+- La foto se guarda con la fecha de hoy: la spec no pide elegirla. El selector de "Otro día" ofrece hoy y los 6 anteriores (7 filas):
+  el repositorio acepta hasta 7 días atrás, pero el backend mide la ventana en UTC y el octavo día puede rechazarse (D-115).
+
+**D-145 — Controles de la cámara: franja negra al 50 % y tokens propios (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- La spec pedía una franja negra al 40 % detrás de los controles "sin verificar". Con una vista previa blanca, el 40 % deja el ícono del botón
+  en 2,5:1 y no llega a 3:1; al 50 % da 3,3:1 (`ContrastTest`). Quedan los tokens `photoStrip` (negro 60 %, fecha de la miniatura sobre
+  cualquier foto, 5,7:1 sobre blanco) y `cameraScrim` (negro 50 %) en `GlassColors`.
+
+**D-146 — Sin consentimiento: error tipado, marca local y tarjeta en lugar de las fotos (parte 13c, revisión)**
+- Estado: CERRADA (2026-11-01).
+- `ErrorDeProgreso.SinConsentimiento`: `ProgresoRepositoryImpl` mapea el `409` `CONSENTIMIENTO_REQUERIDO` de las llamadas en línea (refrescar, borrar peso y foto, descargar). `registrarPeso` y `guardarFoto` no tocan la red: un `409` al enviar lo ve la cola como rechazo definitivo (D-131) y la fila queda en ERROR. Otro `409` sigue siendo `Inesperado`.
+- Para saberlo antes de intentar, `ProgresoRepository.observarConsentimiento()` lee la marca local `consentimiento_local` (D-63) del alumno de la sesión por el `ConsentimientoLocalDao`. La pantalla pide consentimiento si la marca falta o si el último intento devolvió `SinConsentimiento` (un refresco bueno lo limpia; uno sin red no lo toca).
+- Progreso reemplaza la sección Fotos (y "Sacá una foto") por la tarjeta "Necesitamos tu consentimiento" con "Revisar consentimiento" (va a `Consentimiento`); el peso sigue disponible. Nueva foto no abre cámara ni galería sin consentimiento: muestra la misma tarjeta. Tras aceptar, la pantalla de consentimiento lleva a Hoy.
+
+**D-147 — "Sin conexión" se vuelve a revisar al volver a la pantalla; borrar peso avisa y no responde (parte 13c, revisión)**
+- Estado: CERRADA (2026-11-01).
+- No existe un monitor de red en vivo: Hoy y Entrenar también toman "sin conexión" del resultado de su refresco. Progreso hace lo mismo y suma un refresco en cada `ON_RESUME` (la primera vez no repite el de la apertura). No hay refresco al volver la red sin salir de la pantalla: haría falta un `NetworkCallback` en la capa de datos (pendiente).
+- Mientras se borra un peso las filas no responden y una barra lo dice; con `sinConexion` el diálogo de borrar muestra "Para borrar necesitás conexión." antes de confirmar. El botón sigue habilitado: el aviso puede estar viejo y el repositorio falla al instante si todavía no hay red.
+
+**D-148 — Antirrebote de "Sin enviar", esqueleto de carga e historial de 30 filas (parte 13c, revisión)**
+- Estado: CERRADA (2026-11-01).
+- "Sin enviar" espera los 5 s de `ANTIRREBOTE_SIN_ENVIAR` (el de Hoy). Los pesos no traen fecha de guardado: cuentan desde que el ViewModel los ve pendientes; una foto cuenta desde su `creadaEn`. El ViewModel se vuelve a armar justo cuando alguno madura. La fila de sync y las marcas usan ese conjunto; lo rechazado (4xx) se ve al instante. Los banners de rechazo quedan arriba y la fila debajo (sin fila si no hay nada más que decir).
+- Esqueleto de tres bloques solo con Room vacío y la primera respuesta de la red pendiente, con tope de 10 s; nunca bloquea.
+- El historial muestra los últimos 30 pesos y "Ver todos (n)" los despliega en el lugar, "Ver menos" los vuelve a plegar. El gráfico usa todos.
+
+**D-149 — Seguridad de las fotos temporales y de la pantalla (parte 13c, revisión de seguridad)**
+- Estado: CERRADA (2026-11-01).
+- `grantUriPermissions` queda en `"true"`: el `FileProvider` de AndroidX lo exige y con `"false"` lanza `SecurityException: Provider must grant uri permissions` al instalarse el proveedor, lo que tira abajo toda la app al arrancar (lo detectó la corrida instrumentada en el emulador; la revisión de seguridad había sugerido `"false"`). La exposición sigue cerrada: el proveedor no está exportado y el código nunca concede el permiso a otra app (no hay `Intent` con `FLAG_GRANT_*`). Si alguien lo vuelve a poner en `"false"`, la app no arranca y toda la suite instrumentada falla de entrada. El nombre del temporal (no su ruta absoluta) es lo que guarda `rememberSaveable`, y se resuelve siempre contra `cache/progreso_camara/`.
+- Una captura que termina cuando la pantalla ya no está activa borra el archivo en vez de publicarlo; el obturador suena recién al guardarse.
+- El cierre de sesión (`DatosLocalesDeUsuario`, también el login) barre los temporales y vacía la caché de memoria de Coil (`LimpiadorDeFotosEnCache`). No se barre al iniciar la app: Nueva foto ya limpia al abrirse sin vista previa.
+- `FLAG_SECURE` mientras están visibles Nueva foto y la foto ampliada, y `setRecentsScreenshotEnabled(false)` desde Android 13 (`PantallaProtegida`, con cuenta de pantallas): bloquea las capturas de pantalla de esas dos pantallas, los diálogos son otra ventana y quedan afuera.
+
+**D-150 — Detalles de UX de la revisión de la parte 13c**
+- Estado: CERRADA (2026-11-01).
+- La háptica `Confirm` es solo la de Progreso al mostrar el aviso de guardado (Registrar peso y Nueva foto no la repiten; `Reject` sigue en Registrar peso). El obturador suena al guardarse la captura.
+- "Registrá tu peso" del estado vacío va en el pie fijo (en la tarjeta con la fuente grande). El selector de "Otro día" usa `selectable(RadioButton)` con una tilde. La foto ampliada sin red ni archivo dice "Para ver esta foto necesitás conexión." con "Reintentar". "Ver todas" sin fotos dice "Todavía no tenés fotos". Una miniatura sin imagen muestra el ícono de imagen.
+- A verificar en dispositivo: el foco inicial de TalkBack en "Cancelar" de los diálogos de borrado.
+
+
+**D-151 — Constructor del plan de alimentación del coach: pantallas y flujo (parte 14)**
+- Estado: CERRADA (2026-11-02).
+- El coach arma el plan en línea, sin Room ni cola: Días del plan → Comidas del día → Alimentos de la comida (pantalla propia, se abre al tocar la tarjeta de la comida, que lleva un chevron) → selector de alimentos → hoja de parámetros (`GlassBottomSheet`, componente nuevo sobre `ModalBottomSheet`). "Armar plan" o "Editar plan" en el detalle del alumno según el `GET` del plan vigente (204 = sin plan). "Copiar día a…" reemplaza un día ocupado sin diálogo, con aviso y "Deshacer". El selector exige conexión. Spec en `docs/diseno/plan-alimentacion.md`, tomada del Figma (node `98:32938`).
+- Motivo: es el mismo patrón que el constructor de rutinas (parte 8) y evita una tabla nueva y una limpieza del logout para datos que el coach solo edita con conexión.
+
+**D-152 — Capa de datos del constructor del coach (parte 14a)**
+- Estado: CERRADA (2026-11-02).
+- Decimales en centésimas `Long` con `CalculoDeMacros` (redondea cada alimento a 2 decimales, como el backend, D-73), en lugar del `BigDecimal` que mencionaba la spec, para seguir el código de la 12a. `BorradorPlan` es inmutable; los días se identifican por `DiaDeLaSemana` y las comidas y alimentos por una clave `Long` que genera el borrador (las copias reciben claves nuevas). "Hay cambios" compara lo que se mandaría (nombre sin espacios en los extremos).
+- `PlanAlimentacionCoachRepository` suma `buscarAlimentos` porque el `AlimentoRepository` del alumno guarda su caché por alumno; reutiliza `AlimentoApi.buscar` y no guarda nada. De un alimento precargado solo se conoce la porción elegida (D-106): para ofrecer otra, la UI vuelve a elegirlo en el buscador.
+
+**D-153 — Reglas del backend que la UI del coach replica**
+- Estado: CERRADA (2026-11-02).
+- El backend rechaza con 400 un plan sin comidas en ningún día, dos comidas con el mismo nombre en un día (sin distinguir mayúsculas) y el mismo alimento repetido en una comida. El borrador del coach las valida antes de llamar a la red, y la spec y el Figma se ajustan (los ejemplos con 4 Desayunos y 20 yogures son solo datos de prueba). No se cambia el backend.
+- Motivo: el backend ya está cerrado y probado (parte 11b); relajar esas reglas sería otra parte, con migración y tests, y para el coach alcanza con avisarlas antes de guardar.
+
+**D-154 — Pantallas del constructor del plan de alimentación del coach (parte 14b)**
+- Estado: CERRADA (2026-11-02).
+- Un ViewModel del constructor (`ConstructorPlanViewModel`) scopeado al grafo `PlanAlimentacionGraph` guarda el borrador; el selector de alimentos tiene el suyo en el mismo grafo, así que el texto y los resultados sobreviven mientras dure el borrador. Al guardar, `PlanGuardado` reemplaza a `PlanDias` en la pila y "Volver al perfil" saca todo el grafo. Un 404 en la precarga o al guardar va a "Alumno no disponible" y el borrador se pierde; si "Recargar" (409) falla, se conservan el borrador y el conflicto.
+- Al confirmar con Done el nombre de una comida recién creada se abren directo sus alimentos (un toque menos hasta el primer alimento).
+- Paso de los botones − y + de la cantidad: 0,5. La hoja de un alimento ya guardado muestra solo su porción (D-152): para otra, hay que quitarlo y volver a elegirlo, y queda al final de la comida. Cambiar la porción en el lugar necesita un `GET /api/alimentos/{id}` en el backend (otra parte).
+- Tests de ViewModel con fakes de `testutil`, sin MockK: no está en `libs.versions.toml` y todo el repo usa fakes (se mantiene Turbine). Los tests de Compose solo compilan; falta correrlos en emulador.
+
+**D-155 — Accesibilidad del constructor del coach (parte 14b)**
+- Estado: CERRADA (2026-11-02).
+- `GlassBottomSheet` es el componente de hoja inferior del sistema (sobre `ModalBottomSheet`): foco inicial en el título y devolución del foco al elemento que la abrió. `GlassErrorBanner`, `GlassTextField` y `GlassNumericField` suman un parámetro opcional (`assertive` / `assertiveError`, por defecto falso) para que el error de un campo se anuncie Assertive sin mover el foco; el resto de la app no cambia. `GlassTextField` suma `ImeAction.Search`.
+- "Deshacer" de copiar día dura 5 s, y 10 s con la exploración táctil activa. La cantidad de la hoja no limita la escala de la fuente y se apila en vertical. `colorScheme.error` como texto sobre la tarjeta da 3,70:1 y no cumple AA: los errores van en banners (`onErrorContainer` sobre `errorContainer`).
+- Sin verificar en dispositivo: el foco inicial y su retorno con TalkBack, el stepper a 200 % y 320 dp, y la lectura de "Guardar plan" bloqueado.
+
+**D-156 — Eventos de actividad de solo alta y zona horaria por alumno (parte 15a-1)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: `evento_actividad` (V11) registra `ENTRENAMIENTO_FINALIZADO`, `COMIDA_REGISTRADA` y `PESO_REGISTRADO`, con
   `referencia_id` (el registro de origen), `ocurrido_en` y `fecha_local`. `UNIQUE (tipo, referencia_id)` da la idempotencia
@@ -1444,7 +1748,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Reloj: `ClockConfig` sigue en UTC; el servicio de racha usa `clock.withZone(zona del alumno)` para "hoy" y para el lunes
   de la semana (la semana empieza el lunes).
 
-**D-125 — La racha se deriva de los eventos, sin tabla propia (parte 15a-1)**
+**D-157 — La racha se deriva de los eventos, sin tabla propia (parte 15a-1)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: la racha actual y la máxima se calculan al consultar (`GET /api/alumno/engagement/racha`) sobre los días
   distintos con entrenamiento o comida (el peso no cuenta). Son unos cientos de días por alumno y año, leídos con el índice
@@ -1455,14 +1759,14 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   racha vigente y todavía no hubo actividad hoy. La respuesta incluye `diasActivosEstaSemana` (del lunes a hoy).
 - Si el volumen lo pidiera, se puede cachear la máxima en una tabla sin cambiar el contrato.
 
-**D-126 — Alertas de inactividad: tabla, tipos y umbrales (parte 15a-2)**
+**D-158 — Alertas de inactividad: tabla, tipos y umbrales (parte 15a-2)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: `alerta_inactividad` (V12) guarda una alerta por `(alumno, tipo, semana_inicio)` (`UNIQUE`), con `estado`
   `ABIERTA|VISTA` (CHECK), `creada_en`, `vista_en` (obligatorio si y solo si está `VISTA`), `valor` y `notificada_en`
   (reservado para el push, D-05: hoy nadie lo escribe). `semana_inicio` es el lunes de la semana en la zona del alumno.
 - Tipos y umbrales: `INACTIVIDAD` (3 o más días sin entrenamiento ni comida; si nunca hubo actividad, se cuenta desde que
   aceptó el consentimiento), `SIN_ENTRENAR` (0 entrenamientos finalizados en la semana en curso, desde el jueves) y
-  `RACHA_PERDIDA` (D-128). El peso sin cargar no genera alerta. `valor` lleva los días sin actividad (`INACTIVIDAD`) o los
+  `RACHA_PERDIDA` (D-160). El peso sin cargar no genera alerta. `valor` lleva los días sin actividad (`INACTIVIDAD`) o los
   días de la racha perdida (`RACHA_PERDIDA`); es `null` en `SIN_ENTRENAR`.
 - Una alerta `VISTA` sigue ocupando su clave: no se regenera esa semana; la semana siguiente es otra clave y puede nacer una
   nueva. Las alertas ya creadas no se modifican salvo para pasarlas a `VISTA`.
@@ -1470,7 +1774,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   generan alertas ni aparecen en el tablero.
 - Los criterios viven en `ReglasDeAlertas`, una función pura como `CalculadoraDeRacha`.
 
-**D-127 — El tablero genera las alertas al leerse, con consultas agregadas (parte 15a-2)**
+**D-159 — El tablero genera las alertas al leerse, con consultas agregadas (parte 15a-2)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: sin job `@Scheduled`: `GET /api/coach/tablero` evalúa a los alumnos y crea las alertas que falten con un solo
   `INSERT ... ON CONFLICT (alumno_id, tipo, semana_inicio) DO NOTHING` (idempotente y seguro con lecturas concurrentes). Por eso
@@ -1482,15 +1786,15 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   `CalculadoraDeRacha` sobre los días ya agrupados.
 - Adherencia alimentaria: comidas registradas de lunes a hoy (cualquier modalidad; la `LIBRE` cuenta) sobre las comidas que el
   plan vigente asigna en esos mismos días, con tope 1 y dos decimales; `null` si no hay plan vigente o el plan no asigna
-  comidas en esos días. Se mide con los eventos `COMIDA_REGISTRADA` (D-124), así que no incluye lo registrado antes de V11.
+  comidas en esos días. Se mide con los eventos `COMIDA_REGISTRADA` (D-156), así que no incluye lo registrado antes de V11.
   Es un conteo de comidas, no de macros: el tablero no calcula macros.
 - El tablero no incluye peso ni otros datos de salud. Los alumnos se ordenan por nombre y las alertas abiertas de cada uno van
   de la más nueva a la más vieja. La semana y "hoy" se cortan con la zona de cada alumno.
 
-**D-128 — Criterio de `RACHA_PERDIDA` (parte 15a-2)**
+**D-160 — Criterio de `RACHA_PERDIDA` (parte 15a-2)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: se genera si la última racha del alumno (la corrida que termina en su última actividad) sumó al menos 3 días con
-  actividad, ya se cortó (3 o más días sin actividad, el mismo corte de D-125) y la última actividad fue hace 14 días o menos.
+  actividad, ya se cortó (3 o más días sin actividad, el mismo corte de D-157) y la última actividad fue hace 14 días o menos.
   Su clave `semana_inicio` es el lunes de la semana de la última actividad, no el de la semana en curso: una racha cortada es
   un solo hecho, aunque se vea en dos semanas, y una vez vista no vuelve a aparecer; si el alumno entrena de nuevo y pierde otra
   racha en otra semana, nace otra alerta.
@@ -1499,7 +1803,7 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   días, trae su largo en `valor`, es única por racha (no se repite cada semana) y deja de generarse a los 14 días. Si el
   equipo prefiere otro criterio, es un cambio en `ReglasDeAlertas` sin migración.
 
-**D-129 — Listado y marca de vista de las alertas del coach (parte 15a-2)**
+**D-161 — Listado y marca de vista de las alertas del coach (parte 15a-2)**
 - Estado: CERRADA (2026-10-30).
 - Decisión: `GET /api/alumnos/{alumnoId}/alertas` devuelve las últimas 100 del alumno (cualquier estado), y no genera alertas.
   `POST /api/alumnos/{alumnoId}/alertas/{alertaId}/vista` es idempotente: responde `200` con la alerta y no cambia `vista_en` si

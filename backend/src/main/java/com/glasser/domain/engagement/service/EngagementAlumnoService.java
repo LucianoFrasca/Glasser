@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Racha y zona horaria del propio alumno. El {@code alumnoId} sale siempre del token. La racha se deriva de los
- * eventos de actividad (D-125) y el día de hoy y el lunes de la semana se cortan con la zona del alumno, no con UTC.
+ * eventos de actividad (D-157) y el día de hoy y el lunes de la semana se cortan con la zona del alumno, no con UTC.
  */
 @Service
 public class EngagementAlumnoService {

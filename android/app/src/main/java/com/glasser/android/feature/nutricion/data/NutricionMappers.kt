@@ -3,6 +3,7 @@ package com.glasser.android.feature.nutricion.data
 import com.glasser.android.core.sync.EstadoOutbox
 import com.glasser.android.feature.nutricion.domain.Alimento
 import com.glasser.android.feature.nutricion.domain.AlimentoPlanificado
+import com.glasser.android.feature.nutricion.domain.AlimentoRegistrado
 import com.glasser.android.feature.nutricion.domain.CalculoDeMacros
 import com.glasser.android.feature.nutricion.domain.ComidaPlanificada
 import com.glasser.android.feature.nutricion.domain.ConsumoConPorcion
@@ -16,6 +17,8 @@ import com.glasser.android.feature.nutricion.domain.PlanDelDia
 import com.glasser.android.feature.nutricion.domain.Porcion
 import com.glasser.android.feature.nutricion.domain.RegistroDeComida
 import com.glasser.android.feature.nutricion.domain.consumidoDe
+import com.glasser.android.feature.nutricion.domain.macrosDelConsumo
+import com.glasser.android.feature.nutricion.domain.macrosDeLaPorcion
 import com.glasser.android.feature.rutinas.data.normalizarBusqueda
 import java.time.Instant
 import java.time.LocalDate
@@ -81,9 +84,21 @@ private fun AlimentoPlanificadoDto.toEntity(comidaId: String, alumnoId: String, 
     proteinasCentesimas = macros.proteinas,
     carbohidratosCentesimas = macros.carbohidratos,
     grasasCentesimas = macros.grasas,
+    porcionKcalCentesimas = macrosPorcion?.kcal,
+    porcionProteinasCentesimas = macrosPorcion?.proteinas,
+    porcionCarbohidratosCentesimas = macrosPorcion?.carbohidratos,
+    porcionGrasasCentesimas = macrosPorcion?.grasas,
 )
 
-private fun diaDeLaSemana(texto: String): DiaDeLaSemana =
+/** Los macros de una porción entera si están los cuatro (D-106); si falta alguno, ninguno. */
+private fun macrosDePorcion(kcal: Long?, proteinas: Long?, carbohidratos: Long?, grasas: Long?): Macros? =
+    if (kcal == null || proteinas == null || carbohidratos == null || grasas == null) {
+        null
+    } else {
+        Macros(kcal, proteinas, carbohidratos, grasas)
+    }
+
+internal fun diaDeLaSemana(texto: String): DiaDeLaSemana =
     DiaDeLaSemana.entries.firstOrNull { it.name == texto } ?: throw SerializationException("Día de la semana desconocido")
 
 // ---- Plan: Room → dominio ----
@@ -120,12 +135,18 @@ fun AlimentoPlanificadoEntity.toDomain(): AlimentoPlanificado = AlimentoPlanific
     porcionGramosCentesimas = porcionGramosCentesimas,
     cantidadCentesimas = cantidadCentesimas,
     macros = Macros(kcalCentesimas, proteinasCentesimas, carbohidratosCentesimas, grasasCentesimas),
+    macrosPorcion = macrosDePorcion(
+        porcionKcalCentesimas,
+        porcionProteinasCentesimas,
+        porcionCarbohidratosCentesimas,
+        porcionGrasasCentesimas,
+    ),
 )
 
 // ---- Alimentos ----
 
 /** La única fuente privada del backend; `CURADURIA` y `OPEN_FOOD_FACTS` son globales (D-52). */
-private const val FUENTE_MANUAL = "MANUAL"
+internal const val FUENTE_MANUAL = "MANUAL"
 
 /** El alimento como filas de [alumnoId], con el nombre y la marca normalizados para buscar como el backend. */
 fun AlimentoDto.toEntidades(alumnoId: String): AlimentoConPorciones = AlimentoConPorciones(
@@ -195,6 +216,10 @@ fun ComidaPlanificadaEntity.toCopia(alimentos: List<AlimentoPlanificadoEntity>):
             proteinasCentesimas = it.proteinasCentesimas,
             carbohidratosCentesimas = it.carbohidratosCentesimas,
             grasasCentesimas = it.grasasCentesimas,
+            porcionKcalCentesimas = it.porcionKcalCentesimas,
+            porcionProteinasCentesimas = it.porcionProteinasCentesimas,
+            porcionCarbohidratosCentesimas = it.porcionCarbohidratosCentesimas,
+            porcionGrasasCentesimas = it.porcionGrasasCentesimas,
         )
     },
 )
@@ -209,20 +234,34 @@ fun CopiaAlimentoPlanificado.toDomain(): AlimentoPlanificado = AlimentoPlanifica
     porcionGramosCentesimas = porcionGramosCentesimas,
     cantidadCentesimas = cantidadCentesimas,
     macros = Macros(kcalCentesimas, proteinasCentesimas, carbohidratosCentesimas, grasasCentesimas),
+    macrosPorcion = macrosDePorcion(
+        porcionKcalCentesimas,
+        porcionProteinasCentesimas,
+        porcionCarbohidratosCentesimas,
+        porcionGrasasCentesimas,
+    ),
 )
 
 /**
  * El registro con su asignado (la copia de la comida) y su consumido calculado ([consumidoDe]).
- * [consumidos] son sus alimentos consumidos y [porciones], las porciones guardadas por id.
+ * [consumidos] son sus alimentos consumidos y [porciones], las porciones guardadas por id. Los macros de
+ * cada porción salen de [macrosDeLaPorcion]: la guardada o, si no está, la de la copia de la comida.
  */
 fun RegistroConEnvioFila.toDomain(
     consumidos: List<AlimentoConsumidoEntity>,
     porciones: Map<String, PorcionAlimentoEntity>,
+    nombres: Map<String, String> = emptyMap(),
 ): RegistroDeComida {
     val modalidad = ModalidadDeComida.valueOf(registro.modalidad)
     val planificados = registro.copiaComida.alimentos.map { it.toDomain() }
-    val consumos = consumidos.sortedBy { it.orden }.map {
-        ConsumoConPorcion(it.alimentoId, it.porcionId, it.cantidadCentesimas, porciones[it.porcionId]?.macros())
+    val consumos = consumidos.sortedBy { it.orden }.map { consumido ->
+        val guardada = porciones[consumido.porcionId]?.takeIf { it.alimentoId == consumido.alimentoId }?.macros()
+        ConsumoConPorcion(
+            alimentoId = consumido.alimentoId,
+            porcionId = consumido.porcionId,
+            cantidadCentesimas = consumido.cantidadCentesimas,
+            macrosDeLaPorcion = macrosDeLaPorcion(consumido.alimentoId, consumido.porcionId, planificados, guardada),
+        )
     }
     return RegistroDeComida(
         id = registro.id,
@@ -240,5 +279,34 @@ fun RegistroConEnvioFila.toDomain(
             else -> EstadoDeEnvioDeRegistro.PENDIENTE
         },
         creadoEn = Instant.ofEpochMilli(registro.creadoEnMillis),
+        alimentos = if (modalidad == ModalidadDeComida.LIBRE || modalidad == ModalidadDeComida.PLAN_COMPLETO) {
+            emptyList()
+        } else {
+            alimentosRegistrados(consumidos.sortedBy { it.orden }, consumos, planificados, porciones, nombres)
+        },
+    )
+}
+
+/**
+ * Los alimentos de un EDITADO o REEMPLAZADO para el detalle. El nombre sale de los alimentos guardados [nombres] o,
+ * si no está, de la copia de la comida; sin ninguno de los dos el alimento no se lista (el total ya lo incluye).
+ */
+private fun alimentosRegistrados(
+    consumidos: List<AlimentoConsumidoEntity>,
+    consumos: List<ConsumoConPorcion>,
+    planificados: List<AlimentoPlanificado>,
+    porciones: Map<String, PorcionAlimentoEntity>,
+    nombres: Map<String, String>,
+): List<AlimentoRegistrado> = consumidos.zip(consumos).mapNotNull { (consumido, consumo) ->
+    val delPlan = planificados.firstOrNull { it.alimentoId == consumido.alimentoId }
+    val nombre = nombres[consumido.alimentoId] ?: delPlan?.nombre ?: return@mapNotNull null
+    val porcion = porciones[consumido.porcionId]?.takeIf { it.alimentoId == consumido.alimentoId }
+    val delPlanConLaPorcion = delPlan?.takeIf { it.porcionId == consumido.porcionId }
+    AlimentoRegistrado(
+        nombre = nombre,
+        porcionDescripcion = porcion?.descripcion ?: delPlanConLaPorcion?.porcionDescripcion,
+        porcionGramosCentesimas = porcion?.gramosCentesimas ?: delPlanConLaPorcion?.porcionGramosCentesimas,
+        cantidadCentesimas = consumido.cantidadCentesimas,
+        macros = macrosDelConsumo(planificados, consumo),
     )
 }

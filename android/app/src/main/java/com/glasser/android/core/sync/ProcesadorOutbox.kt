@@ -92,6 +92,14 @@ class ProcesadorOutbox @Inject constructor(
         mutex.withLock { procesarCola() }
     }
 
+    /**
+     * Corre [bloque] sin ninguna pasada de la cola en curso: espera a que termine la que esté corriendo y la
+     * siguiente espera a [bloque]. Lo usan las operaciones en línea que no pueden cruzarse con un envío en
+     * vuelo del mismo registro, como borrar un peso o una foto o refrescarlos (D-132, D-133). [bloque] no
+     * puede llamar a [procesar].
+     */
+    suspend fun <T> conLaColaQuieta(bloque: suspend () -> T): T = mutex.withLock { bloque() }
+
     private suspend fun procesarCola(): ResultadoProceso {
         val alumnoId = sesion.alumnoId() ?: return ResultadoProceso.Terminado
         while (true) {

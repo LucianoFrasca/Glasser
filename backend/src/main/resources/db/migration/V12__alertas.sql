@@ -7,7 +7,7 @@ CREATE TABLE alerta_inactividad (
     id             UUID         PRIMARY KEY,
     alumno_id      UUID         NOT NULL,
     tipo           VARCHAR(20)  NOT NULL,
-    -- lunes de la semana en la zona horaria del alumno (RACHA_PERDIDA: la semana de su ultima actividad, D-128)
+    -- lunes de la semana en la zona horaria del alumno (RACHA_PERDIDA: la semana de su ultima actividad, D-160)
     semana_inicio  DATE         NOT NULL,
     estado         VARCHAR(10)  NOT NULL,
     creada_en      TIMESTAMPTZ  NOT NULL,

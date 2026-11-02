@@ -58,7 +58,9 @@ data class ComidaPlanificadaEntity(
 /**
  * Un alimento planificado. Los macros son lo asignado para [cantidadCentesimas] porciones tal como lo
  * calculó el backend (D-73): una copia de un valor derivado, que nunca se usa como macros de la porción
- * (D-102).
+ * (D-102). Los `porcion*` son los macros de una porción entera (`macrosPorcion`, D-106, v9): con ellos se
+ * calcula otra cantidad de este alimento sin haberlo buscado (D-124). Son `null` los cuatro si el backend no
+ * los mandó.
  */
 @Entity(
     tableName = "alimento_planificado",
@@ -83,6 +85,10 @@ data class AlimentoPlanificadoEntity(
     val proteinasCentesimas: Long,
     val carbohidratosCentesimas: Long,
     val grasasCentesimas: Long,
+    val porcionKcalCentesimas: Long?,
+    val porcionProteinasCentesimas: Long?,
+    val porcionCarbohidratosCentesimas: Long?,
+    val porcionGrasasCentesimas: Long?,
 )
 
 /** Una comida con sus alimentos. No es una tabla. */

@@ -28,6 +28,10 @@ import com.glasser.android.feature.nutricion.data.PlanAlimentacionEntity
 import com.glasser.android.feature.nutricion.data.PorcionAlimentoEntity
 import com.glasser.android.feature.nutricion.data.RegistroComidaDao
 import com.glasser.android.feature.nutricion.data.RegistroComidaEntity
+import com.glasser.android.feature.progreso.data.FotoProgresoDao
+import com.glasser.android.feature.progreso.data.FotoProgresoEntity
+import com.glasser.android.feature.progreso.data.RegistroPesoDao
+import com.glasser.android.feature.progreso.data.RegistroPesoEntity
 import com.glasser.android.feature.rutinas.data.DiaRutinaVigenteEntity
 import com.glasser.android.feature.rutinas.data.EjercicioDao
 import com.glasser.android.feature.rutinas.data.EjercicioEntity
@@ -47,7 +51,8 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
  * del consentimiento aceptado (D-63); v5 sesiones y series del entrenamiento (D-76) y retención de
  * filas de la cola para deshacer, con `outbox.elegibleDesde` (D-77); v6 descanso en curso entre series
  * (D-83); v7 reemplazos y extras de cada sesión (D-96); v8 nutrición del alumno: plan de alimentación vigente
- * (D-102), alimentos y porciones guardados (D-104) y registro de comidas (D-103).
+ * (D-102), alimentos y porciones guardados (D-104) y registro de comidas (D-103); v9 macros de la porción en
+ * cada alimento planificado (D-106, D-124); v10 peso corporal y fotos de progreso (D-128).
  */
 @Database(
     entities = [
@@ -71,8 +76,10 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
         PorcionAlimentoEntity::class,
         RegistroComidaEntity::class,
         AlimentoConsumidoEntity::class,
+        RegistroPesoEntity::class,
+        FotoProgresoEntity::class,
     ],
-    version = 8,
+    version = 10,
     exportSchema = true,
 )
 @TypeConverters(CopiaDiaConverter::class, CopiaComidaConverter::class)
@@ -97,6 +104,10 @@ abstract class GlasserDatabase : RoomDatabase() {
     abstract fun alimentoDao(): AlimentoDao
 
     abstract fun registroComidaDao(): RegistroComidaDao
+
+    abstract fun registroPesoDao(): RegistroPesoDao
+
+    abstract fun fotoProgresoDao(): FotoProgresoDao
 
     companion object {
         const val NOMBRE = "glasser.db"

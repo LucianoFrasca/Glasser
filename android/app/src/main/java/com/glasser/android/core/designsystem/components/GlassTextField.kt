@@ -52,7 +52,7 @@ import com.glasser.android.core.designsystem.GlasserTheme
  * lima por fuera; el error, un anillo `errorContainer` más el [GlassErrorBanner] compacto.
  * Usá `ImeAction.Next` entre campos y `Done` en el último. [onDone] es opcional: se dispara al
  * tocar `Done` en el teclado (por ejemplo, para enviar un formulario); si se omite, `Done` solo
- * cierra el teclado, como antes.
+ * cierra el teclado, como antes. Con [assertiveError] el mensaje de error se anuncia de inmediato.
  */
 @Composable
 fun GlassTextField(
@@ -70,6 +70,7 @@ fun GlassTextField(
     isPassword: Boolean = false,
     singleLine: Boolean = true,
     onDone: (() -> Unit)? = null,
+    assertiveError: Boolean = false,
 ) {
     val colors = GlasserTheme.colors
     val scheme = MaterialTheme.colorScheme
@@ -131,6 +132,7 @@ fun GlassTextField(
                 ),
                 keyboardActions = KeyboardActions(
                     onDone = { onDone?.invoke() ?: defaultKeyboardAction(ImeAction.Done) },
+                    onSearch = { onDone?.invoke() ?: defaultKeyboardAction(ImeAction.Search) },
                 ),
                 singleLine = singleLine,
                 visualTransformation = if (isPassword && !passwordVisible) {
@@ -180,7 +182,12 @@ fun GlassTextField(
             }
         }
         if (errorMessage != null) {
-            GlassErrorBanner(message = errorMessage, compact = true, modifier = Modifier.padding(top = 8.dp))
+            GlassErrorBanner(
+                message = errorMessage,
+                compact = true,
+                assertive = assertiveError,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         } else if (helperText != null) {
             Text(
                 text = helperText,

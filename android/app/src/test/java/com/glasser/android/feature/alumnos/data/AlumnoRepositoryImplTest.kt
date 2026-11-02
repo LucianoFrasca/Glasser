@@ -18,6 +18,9 @@ import com.glasser.android.testutil.FakeConsentimientoLocalDao
 import com.glasser.android.testutil.FakeDescansoDao
 import com.glasser.android.testutil.FakeAlimentoDao
 import com.glasser.android.testutil.FakeRegistroComidaDao
+import com.glasser.android.testutil.FakeRegistroPesoDao
+import com.glasser.android.testutil.FakeFotoProgresoDao
+import com.glasser.android.testutil.almacenDeFotosDePrueba
 import com.glasser.android.testutil.FakePlanAlimentacionDao
 import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
@@ -496,6 +499,7 @@ class AlumnoRepositoryImplTest {
         DatosLocalesDeUsuarioRoom(
             TransaccionDirecta(), alumnoDao, rutinaDao, entrenamientoDao, FakeDescansoDao(entrenamientoDao),
             FakePlanAlimentacionDao(), FakeRegistroComidaDao(), FakeAlimentoDao(),
+            FakeRegistroPesoDao(), FakeFotoProgresoDao(), almacenDeFotosDePrueba(), com.glasser.android.testutil.FakeLimpiadorDeFotosEnCache(),
         ).borrar()
 
         assertEquals(1, consentimientoLocalDao.contenido().size)

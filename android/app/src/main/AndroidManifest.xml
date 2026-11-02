@@ -14,6 +14,15 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!--
+        Escaner de codigos de barras (D-125). La camara es opcional: el escaner tiene un camino completo sin ella
+        (escribir el codigo o cargar el alimento a mano), asi que la app tambien se instala en equipos sin camara.
+        El autofoco se declara igual porque el permiso CAMERA lo da por requerido.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+    <!--
         allowBackup en false: la app guarda la sesion y va a guardar datos de salud del
         alumno, y no queremos que salgan del dispositivo por el backup automatico de Android.
         dataExtractionRules cubre lo mismo en Android 12+, incluida la transferencia entre equipos.
@@ -45,6 +54,24 @@
         <receiver
             android:name=".feature.entrenamiento.data.DescansoTerminadoReceiver"
             android:exported="false" />
+
+        <!--
+            Foto de progreso sacada con la camara (D-140): CameraX la deja en un archivo temporal del cache y el
+            repositorio lo lee por esta URI. No exportado y sin acceso a nada mas que el subdirectorio
+            `progreso_camara` del cache: la foto es un dato de salud y nunca llega a la galeria. El FileProvider de
+            AndroidX exige grantUriPermissions="true" (con "false" la app se cae al arrancar con "Provider must grant
+            uri permissions"); aun asi ninguna otra app accede: no esta exportado y el codigo nunca concede el permiso
+            a otra app (D-149).
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.progreso.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/progreso_file_paths" />
+        </provider>
 
         <!--
             WorkManager se inicializa a demanda desde GlasserApplication (Configuration.Provider),

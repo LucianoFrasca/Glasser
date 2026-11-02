@@ -26,7 +26,8 @@ class NutricionMappersTest {
              {"id":"c-almuerzo","nombre":"Almuerzo","alimentos":[
                {"id":"ap-pollo","alimentoId":"a-pollo","nombre":"Pechuga de pollo","marca":"Granja","porcionId":"p-pollo",
                 "porcionDescripcion":"100 g","porcionGramos":100,"cantidad":2,
-                "macros":{"kcal":330.00,"proteinas":62.00,"carbohidratos":0.00,"grasas":7.20}},
+                "macros":{"kcal":330.00,"proteinas":62.00,"carbohidratos":0.00,"grasas":7.20},
+                "macrosPorcion":{"kcal":165.00,"proteinas":31.00,"carbohidratos":0.00,"grasas":3.60}},
                {"id":"ap-arroz","alimentoId":"a-arroz","nombre":"Arroz","marca":null,"porcionId":"p-arroz",
                 "porcionDescripcion":"100 g","porcionGramos":100.00,"cantidad":1.50,
                 "macros":{"kcal":195.00,"proteinas":4.05,"carbohidratos":42.00,"grasas":0.45}}]}]},
@@ -49,6 +50,32 @@ class NutricionMappersTest {
         assertEquals(10_000L, arroz.porcionGramosCentesimas)
         assertEquals(405L, arroz.proteinasCentesimas)
         assertEquals(setOf("alumno-sesion"), (entidades.dias.map { it.alumnoId } + entidades.alimentos.map { it.alumnoId }).toSet())
+    }
+
+    @Test
+    fun losMacrosDeLaPorcionDelPlanLleganAlDominioYSinElCampoQuedanEnNull() {
+        val entidades = json.decodeFromString<PlanAlimentacionDto>(planJson).toEntidades("a")
+
+        val pollo = entidades.alimentos.single { it.id == "ap-pollo" }
+        assertEquals(listOf(16_500L, 3_100L, 0L, 360L), listOf(pollo.porcionKcalCentesimas, pollo.porcionProteinasCentesimas, pollo.porcionCarbohidratosCentesimas, pollo.porcionGrasasCentesimas))
+        assertEquals(Macros(16_500, 3_100, 0, 360), pollo.toDomain().macrosPorcion)
+        // El arroz viene sin el campo, como de un backend anterior a D-106.
+        assertNull(entidades.alimentos.single { it.id == "ap-arroz" }.toDomain().macrosPorcion)
+        // La copia guardada con un registro conserva los macros de la porción.
+        val copia = entidades.comidas.single { it.id == "c-almuerzo" }.toCopia(entidades.alimentos.filter { it.comidaId == "c-almuerzo" })
+        assertEquals(Macros(16_500, 3_100, 0, 360), copia.alimentos.single { it.id == "ap-pollo" }.toDomain().macrosPorcion)
+    }
+
+    @Test
+    fun unaCopiaDeComidaEscritaAntesDeLaV9SeLeeSinLosMacrosDeLaPorcion() {
+        val vieja = """{"nombre":"Almuerzo","orden":0,"alimentos":[{"id":"ap","alimentoId":"a","nombre":"Pan","marca":null,""" +
+            """"porcionId":"p","porcionDescripcion":"1 rebanada","porcionGramosCentesimas":3000,"cantidadCentesimas":200,""" +
+            """"kcalCentesimas":10000,"proteinasCentesimas":0,"carbohidratosCentesimas":0,"grasasCentesimas":0}]}"""
+
+        val copia = CopiaComidaConverter().desdeTexto(vieja)
+
+        assertNull(copia.alimentos.single().toDomain().macrosPorcion)
+        assertEquals(Macros(10_000, 0, 0, 0), copia.alimentos.single().toDomain().macros)
     }
 
     @Test

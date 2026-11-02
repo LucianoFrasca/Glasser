@@ -92,12 +92,43 @@ interface AlimentoDao {
     )
     fun buscar(alumnoId: String, termino: String): Flow<List<AlimentoEntity>>
 
+    /**
+     * "De tu plan" (spec 5.3): hasta [limite] alimentos guardados de [alumnoId] que están en su plan vigente,
+     * por nombre. Solo los guardados (de una búsqueda o un escaneo): son los que el alumno ve en su catálogo,
+     * así que se pueden registrar en cualquier comida (D-124). Emite de nuevo cuando cambia el plan o se
+     * guardan alimentos.
+     */
+    @Query(
+        "SELECT * FROM alimento WHERE alumnoId = :alumnoId AND EXISTS (SELECT 1 FROM alimento_planificado ap " +
+            "WHERE ap.alumnoId = alimento.alumnoId AND ap.alimentoId = alimento.id) " +
+            "ORDER BY nombreBusqueda, nombre, id LIMIT :limite",
+    )
+    fun observarDelPlan(alumnoId: String, limite: Int): Flow<List<AlimentoEntity>>
+
+    /**
+     * "Usados antes" (spec 5.3): hasta [limite] alimentos guardados de [alumnoId] que consumió en un registro
+     * de comida, del usado más recientemente al más viejo (por el momento del registro). Emite de nuevo
+     * cuando se registra o se deshace una comida, o se guardan alimentos.
+     */
+    @Query(
+        "SELECT alimento.* FROM alimento INNER JOIN (SELECT ac.alimentoId AS alimentoId, " +
+            "MAX(r.creadoEnMillis) AS ultimoUso FROM alimento_consumido ac " +
+            "INNER JOIN registro_comida r ON r.id = ac.registroId AND r.alumnoId = ac.alumnoId " +
+            "WHERE ac.alumnoId = :alumnoId GROUP BY ac.alimentoId) usos ON usos.alimentoId = alimento.id " +
+            "WHERE alimento.alumnoId = :alumnoId ORDER BY usos.ultimoUso DESC, alimento.id LIMIT :limite",
+    )
+    fun observarUsadosAntes(alumnoId: String, limite: Int): Flow<List<AlimentoEntity>>
+
     /** El alimento de [alumnoId] con ese código; si hay un global y uno MANUAL, el global (D-52). */
     @Query(
         "SELECT * FROM alimento WHERE alumnoId = :alumnoId AND codigoBarras = :codigo " +
             "ORDER BY fuente = 'MANUAL', id LIMIT 1",
     )
     suspend fun porCodigoDeBarras(alumnoId: String, codigo: String): AlimentoEntity?
+
+    /** Los alimentos guardados [alimentoIds] de [alumnoId], para nombrar lo que se registró. */
+    @Query("SELECT * FROM alimento WHERE alumnoId = :alumnoId AND id IN (:alimentoIds)")
+    suspend fun alimentosPorId(alumnoId: String, alimentoIds: List<String>): List<AlimentoEntity>
 
     /** Las porciones de los alimentos [alimentoIds] de [alumnoId], en el orden del backend. */
     @Query("SELECT * FROM porcion_alimento WHERE alumnoId = :alumnoId AND alimentoId IN (:alimentoIds) ORDER BY alimentoId, orden")
@@ -168,6 +199,17 @@ interface RegistroComidaDao {
             "ORDER BY registro_comida.creadoEnMillis, registro_comida.id",
     )
     fun observarDeLaFecha(alumnoId: String, fecha: String): Flow<List<RegistroConEnvioFila>>
+
+    /**
+     * Cuántos registros de [alumnoId], de cualquier fecha, tienen su fila de la cola en `ERROR` (rechazo
+     * definitivo, spec 0.8). Es el mismo criterio que [observarDeLaFecha]: un registro con una fila en
+     * `ERROR` es rechazado aunque tenga otra. Emite de nuevo ante cambios del registro o de la cola.
+     */
+    @Query(
+        "SELECT COUNT(*) FROM registro_comida r WHERE r.alumnoId = :alumnoId AND EXISTS (SELECT 1 FROM outbox o " +
+            "WHERE o.alumnoId = r.alumnoId AND o.entidadId = r.id AND o.estado = 'ERROR')",
+    )
+    fun observarRechazados(alumnoId: String): Flow<Int>
 
     /** Los alimentos consumidos de los registros [registroIds] de [alumnoId], en orden. */
     @Query("SELECT * FROM alimento_consumido WHERE alumnoId = :alumnoId AND registroId IN (:registroIds) ORDER BY registroId, orden")

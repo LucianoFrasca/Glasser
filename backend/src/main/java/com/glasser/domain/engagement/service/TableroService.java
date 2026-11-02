@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Tablero del coach. El {@code coachId} sale siempre del token y las consultas filtran por él. Leerlo también
- * genera las alertas que correspondan (D-127), por eso la transacción es de escritura. Todo se resuelve con una
+ * genera las alertas que correspondan (D-159), por eso la transacción es de escritura. Todo se resuelve con una
  * cantidad fija de consultas agregadas para todos los alumnos (alumnos, actividad, comidas del plan, alta de
  * alertas y alertas abiertas), no una por alumno.
  */

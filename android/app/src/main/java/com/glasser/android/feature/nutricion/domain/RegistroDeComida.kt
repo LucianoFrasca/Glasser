@@ -54,6 +54,19 @@ data class RegistroDeComida(
     val consumido: Macros?,
     val envio: EstadoDeEnvioDeRegistro,
     val creadoEn: Instant,
+    val alimentos: List<AlimentoRegistrado> = emptyList(),
+)
+
+/**
+ * Un alimento de un EDITADO o un REEMPLAZADO tal como se registró, para el detalle (spec 3.6). [macros] son los de
+ * esa cantidad. [porcionDescripcion] y [porcionGramosCentesimas] son los de su porción, si el celular la conoce.
+ */
+data class AlimentoRegistrado(
+    val nombre: String,
+    val porcionDescripcion: String?,
+    val porcionGramosCentesimas: Long?,
+    val cantidadCentesimas: Long,
+    val macros: Macros?,
 )
 
 /**
@@ -69,8 +82,9 @@ data class ComparativoDelDia(
 )
 
 /**
- * Un alimento consumido de un registro, con los macros de su porción si el celular la tiene (`null`
- * si no: en ese caso tiene que coincidir con un alimento planificado de la comida, ver [consumidoDe]).
+ * Un alimento consumido de un registro, con los macros de su porción si el celular los conoce
+ * ([macrosDeLaPorcion]; `null` si no: en ese caso tiene que coincidir con un alimento planificado de la
+ * comida, ver [consumidoDe]).
  */
 data class ConsumoConPorcion(
     val alimentoId: String,
@@ -86,8 +100,8 @@ data class ConsumoConPorcion(
  * - EDITADO y REEMPLAZADO: la suma de cada alimento. Uno igual a un planificado (mismo alimento,
  *   porción y cantidad) vale lo mismo que ese planificado, que el backend calculó con la misma regla;
  *   el resto es `cantidad × macros de la porción` ([CalculoDeMacros]). El registro solo se guarda si
- *   el celular tiene esas porciones, y el logout las conserva mientras el registro siga, así que
- *   siempre están.
+ *   el celular conoce esas porciones (guardadas, que el logout conserva mientras el registro siga, o
+ *   de la copia de la comida, D-106), así que siempre están.
  */
 fun consumidoDe(
     modalidad: ModalidadDeComida,
@@ -98,11 +112,7 @@ fun consumidoDe(
     ModalidadDeComida.PLAN_COMPLETO -> CalculoDeMacros.sumar(planificados.map { it.macros })
     ModalidadDeComida.EDITADO, ModalidadDeComida.REEMPLAZADO -> CalculoDeMacros.sumar(
         consumos.map { consumo ->
-            planificados.firstOrNull { it.coincideCon(consumo) }?.macros
-                ?: CalculoDeMacros.macrosDe(
-                    checkNotNull(consumo.macrosDeLaPorcion) { "Falta en el celular la porción de un alimento registrado" },
-                    consumo.cantidadCentesimas,
-                )
+            checkNotNull(macrosDelConsumo(planificados, consumo)) { "Falta en el celular la porción de un alimento registrado" }
         },
     )
 }
@@ -118,3 +128,11 @@ fun comparativoDelDia(asignado: Macros?, registros: List<RegistroDeComida>): Com
     comidasRegistradas = registros.size,
     comidasLibres = registros.count { it.modalidad == ModalidadDeComida.LIBRE },
 )
+
+/**
+ * Lo que aporta [consumo]: lo mismo que el planificado igual (mismo alimento, porción y cantidad) o `cantidad × macros de
+ * la porción`. `null` si el celular no conoce la porción.
+ */
+fun macrosDelConsumo(planificados: List<AlimentoPlanificado>, consumo: ConsumoConPorcion): Macros? =
+    planificados.firstOrNull { it.coincideCon(consumo) }?.macros
+        ?: consumo.macrosDeLaPorcion?.let { CalculoDeMacros.macrosDe(it, consumo.cantidadCentesimas) }

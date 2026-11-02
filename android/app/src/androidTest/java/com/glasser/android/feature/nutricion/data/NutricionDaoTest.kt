@@ -30,8 +30,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Las consultas de la nutrición (Room v8) contra una base real en memoria, con las claves foráneas
- * activas: plan, alimentos guardados por alumno y registros con su estado de envío. Corre con emulador.
+ * Las consultas de la nutrición (Room v9) contra una base real en memoria, con las claves foráneas
+ * activas: plan, alimentos guardados por alumno, "De tu plan", "Usados antes" y registros con su estado de
+ * envío. Corre con emulador.
  */
 @RunWith(AndroidJUnit4::class)
 class NutricionDaoTest {
@@ -171,5 +172,92 @@ class NutricionDaoTest {
         registroDao.borrarRegistro("r-1", alumno)
 
         assertNull(registroDao.registro("r-1", alumno))
+    }
+
+    @Test
+    fun elAlimentoPlanificadoGuardaLosMacrosDeLaPorcionONull() = runTest {
+        guardarPlan(alumno, "")
+        planDao.insertarAlimentos(
+            listOf(
+                alimentoPlanificadoDePrueba("ap-viejo", "c-1", alumno, orden = 1).copy(
+                    porcionKcalCentesimas = null,
+                    porcionProteinasCentesimas = null,
+                    porcionCarbohidratosCentesimas = null,
+                    porcionGrasasCentesimas = null,
+                ),
+            ),
+        )
+
+        val alimentos = planDao.alimentosDeComida("c-1", alumno)
+
+        assertEquals(alimentoPlanificadoDePrueba("ap-1", "c-1", alumno), alimentos[0])
+        assertNull(alimentos[1].porcionKcalCentesimas)
+    }
+
+    @Test
+    fun deTuPlanSonLosGuardadosDelAlumnoQueEstanEnSuPlanPorNombreYConTope() = runTest {
+        // El plan del alumno tiene pollo y banana; el de la otra cuenta, pollo y arroz. El arroz guardado no es del plan del alumno.
+        guardarPlan(alumno, "")
+        planDao.insertarAlimentos(listOf(alimentoPlanificadoDePrueba("ap-2", "c-1", alumno, orden = 1, alimentoId = "a-banana")))
+        guardarPlan(otroAlumno, "otro-")
+        planDao.insertarAlimentos(listOf(alimentoPlanificadoDePrueba("otro-ap-2", "otro-c-1", otroAlumno, orden = 1, alimentoId = "a-arroz")))
+        alimentoDao.guardarAlimentos(
+            listOf(
+                alimentoGuardadoDePrueba("a-pollo", alumno, "Pollo"),
+                alimentoGuardadoDePrueba("a-banana", alumno, "Banana"),
+                alimentoGuardadoDePrueba("a-arroz", alumno, "Arroz"),
+                alimentoGuardadoDePrueba("a-pollo", otroAlumno, "Pollo"),
+            ),
+        )
+
+        assertEquals(listOf("a-banana", "a-pollo"), alimentoDao.observarDelPlan(alumno, 10).first().map { it.id })
+        assertEquals(listOf("a-banana"), alimentoDao.observarDelPlan(alumno, 1).first().map { it.id })
+        assertEquals(listOf("a-pollo"), alimentoDao.observarDelPlan(otroAlumno, 10).first().map { it.id })
+    }
+
+    @Test
+    fun usadosAntesVanDelUltimoUsoAlMasViejoSinRepetirYSoloDelAlumno() = runTest {
+        alimentoDao.guardarAlimentos(
+            listOf(
+                alimentoGuardadoDePrueba("a-1", alumno, "Banana"),
+                alimentoGuardadoDePrueba("a-2", alumno, "Arroz"),
+                alimentoGuardadoDePrueba("a-3", alumno, "Queso"),
+                alimentoGuardadoDePrueba("a-3", otroAlumno, "Queso"),
+            ),
+        )
+        registroDao.insertarRegistro(registroComidaDePrueba("r-1", alumno, modalidad = "EDITADO", creadoEnMillis = 1_000L))
+        registroDao.insertarRegistro(registroComidaDePrueba("r-2", alumno, modalidad = "EDITADO", creadoEnMillis = 3_000L))
+        registroDao.insertarRegistro(registroComidaDePrueba("r-3", otroAlumno, modalidad = "EDITADO", creadoEnMillis = 9_000L))
+        registroDao.insertarConsumidos(
+            listOf(
+                alimentoConsumidoDePrueba("r-1", alumno, "a-1", "p-1"),
+                alimentoConsumidoDePrueba("r-1", alumno, "a-2", "p-2", orden = 1),
+                // a-1 se usó de nuevo después; "a-sin-guardar" no está en el celular.
+                alimentoConsumidoDePrueba("r-2", alumno, "a-1", "p-1"),
+                alimentoConsumidoDePrueba("r-2", alumno, "a-sin-guardar", "p-x", orden = 1),
+                alimentoConsumidoDePrueba("r-3", otroAlumno, "a-3", "p-3"),
+            ),
+        )
+
+        assertEquals(listOf("a-1", "a-2"), alimentoDao.observarUsadosAntes(alumno, 10).first().map { it.id })
+        assertEquals(listOf("a-1"), alimentoDao.observarUsadosAntes(alumno, 1).first().map { it.id })
+        assertEquals(listOf("a-3"), alimentoDao.observarUsadosAntes(otroAlumno, 10).first().map { it.id })
+    }
+
+    @Test
+    fun lasRechazadasCuentanRegistrosConUnaFilaEnErrorDeCualquierFecha() = runTest {
+        registroDao.insertarRegistro(registroComidaDePrueba("r-1", alumno))
+        registroDao.insertarRegistro(registroComidaDePrueba("r-2", alumno, fecha = "2026-11-02"))
+        registroDao.insertarRegistro(registroComidaDePrueba("r-3", alumno))
+        registroDao.insertarRegistro(registroComidaDePrueba("r-4", otroAlumno))
+        fun fila(alumnoId: String, registroId: String, estado: String) =
+            OutboxEntity.nueva(alumnoId, "COMIDA_REGISTRADA", "COMIDA", registroId, "{}", Instant.EPOCH).copy(estado = estado)
+        db.outboxDao().insertar(fila(alumno, "r-1", EstadoOutbox.ERROR))
+        db.outboxDao().insertar(fila(alumno, "r-2", EstadoOutbox.ERROR))
+        db.outboxDao().insertar(fila(alumno, "r-3", EstadoOutbox.PENDIENTE))
+        db.outboxDao().insertar(fila(otroAlumno, "r-4", EstadoOutbox.ERROR))
+
+        assertEquals(2, registroDao.observarRechazados(alumno).first())
+        assertEquals(1, registroDao.observarRechazados(otroAlumno).first())
     }
 }

@@ -6,6 +6,10 @@ import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
 import com.glasser.android.feature.nutricion.data.AlimentoDao
 import com.glasser.android.feature.nutricion.data.PlanAlimentacionDao
 import com.glasser.android.feature.nutricion.data.RegistroComidaDao
+import com.glasser.android.feature.progreso.data.AlmacenDeFotos
+import com.glasser.android.feature.progreso.data.FotoProgresoDao
+import com.glasser.android.feature.progreso.data.LimpiadorDeFotosEnCache
+import com.glasser.android.feature.progreso.data.RegistroPesoDao
 import com.glasser.android.feature.rutinas.data.RutinaDao
 import javax.inject.Inject
 
@@ -24,6 +28,9 @@ import javax.inject.Inject
  *   retenida o en ERROR), con sus alimentos consumidos, y los alimentos guardados que esos registros usan,
  *   con todas sus porciones, para poder calcular sus macros cuando ese alumno vuelva. Se borran los
  *   registros ya enviados y el resto de los alimentos guardados (también los MANUAL, que son privados).
+ * - parte del progreso (D-134): los pesos y las fotos con alguna fila en la cola (pendiente o en ERROR), con
+ *   el archivo de cada foto. Se borran los ya enviados y los archivos de las fotos que ya no están en Room.
+ * - las fotos temporales de la cámara de Progreso y la caché de imágenes en memoria (D-149): se borran siempre.
  * El descanso en curso (D-83) y la copia del plan de alimentación (D-102) sí se borran enteros: el plan
  * se vuelve a descargar y cada registro guarda la copia de su comida.
  * Cada tabla nueva con datos de usuario se suma acá, siempre de hijos a padres por las claves foráneas sin
@@ -42,6 +49,10 @@ class DatosLocalesDeUsuarioRoom @Inject constructor(
     private val planAlimentacionDao: PlanAlimentacionDao,
     private val registroComidaDao: RegistroComidaDao,
     private val alimentoDao: AlimentoDao,
+    private val registroPesoDao: RegistroPesoDao,
+    private val fotoProgresoDao: FotoProgresoDao,
+    private val almacenDeFotos: AlmacenDeFotos,
+    private val limpiadorDeFotosEnCache: LimpiadorDeFotosEnCache,
 ) : DatosLocalesDeUsuario {
 
     override suspend fun borrar() {
@@ -64,6 +75,13 @@ class DatosLocalesDeUsuarioRoom @Inject constructor(
             registroComidaDao.borrarRegistrosEnviados()
             alimentoDao.borrarPorcionesSinRegistros()
             alimentoDao.borrarAlimentosSinRegistros()
+            registroPesoDao.borrarEnviados()
+            fotoProgresoDao.borrarSubidas()
         }
+        // Los archivos, después de Room: nunca queda un JPEG sin fila. Si la transacción de afuera se revirtiera,
+        // una foto subida que quedó sin archivo se vuelve a bajar con `descargarFoto`.
+        almacenDeFotos.conservarSolo(fotoProgresoDao.todosLosIds())
+        // Y lo que dejó la cámara: temporales sin guardar y las miniaturas en la memoria de Coil (D-149).
+        limpiadorDeFotosEnCache.limpiar()
     }
 }

@@ -10,7 +10,7 @@ import java.util.List;
 import com.glasser.domain.engagement.entity.TipoAlerta;
 
 /**
- * Criterios de las alertas de inactividad (D-126 y D-128). Es una función pura de la situación del alumno, con los
+ * Criterios de las alertas de inactividad (D-158 y D-160). Es una función pura de la situación del alumno, con los
  * días ya expresados en su zona horaria, igual que {@link CalculadoraDeRacha}. El peso sin cargar no genera alerta.
  */
 final class ReglasDeAlertas {

@@ -1,8 +1,8 @@
 package com.glasser.android.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -34,6 +34,27 @@ import com.glasser.android.feature.entrenamiento.ui.ResumenScreen
 import com.glasser.android.feature.entrenamiento.ui.SelectorDeEjercicioScreen
 import com.glasser.android.feature.entrenamiento.ui.SesionScreen
 import com.glasser.android.feature.entrenamiento.ui.SesionViewModel
+import com.glasser.android.feature.nutricion.domain.Alimento
+import com.glasser.android.feature.nutricion.ui.BuscarAlimentoScreen
+import com.glasser.android.feature.nutricion.ui.CargarAlimentoScreen
+import com.glasser.android.feature.nutricion.ui.EscanerScreen
+import com.glasser.android.feature.nutricion.ui.OrigenDelAlimento
+import com.glasser.android.feature.nutricion.ui.RegistrarComidaViewModel
+import com.glasser.android.feature.nutricion.ui.NutricionScreen
+import com.glasser.android.feature.nutricion.ui.NutricionViewModel
+import com.glasser.android.feature.nutricion.ui.RegistrarComidaScreen
+import com.glasser.android.feature.progreso.ui.AvisoDeProgreso
+import com.glasser.android.feature.progreso.ui.FotoAmpliadaScreen
+import com.glasser.android.feature.progreso.ui.FotosScreen
+import com.glasser.android.feature.progreso.ui.NuevaFotoScreen
+import com.glasser.android.feature.progreso.ui.ProgresoScreen
+import com.glasser.android.feature.progreso.ui.RegistrarPesoScreen
+import com.glasser.android.feature.nutricion.ui.ConstructorPlanViewModel
+import com.glasser.android.feature.nutricion.ui.PlanAlimentosComidaScreen
+import com.glasser.android.feature.nutricion.ui.PlanComidasScreen
+import com.glasser.android.feature.nutricion.ui.PlanDiasScreen
+import com.glasser.android.feature.nutricion.ui.PlanGuardadoScreen
+import com.glasser.android.feature.nutricion.ui.PlanSelectorAlimentosScreen
 import com.glasser.android.feature.rutinas.ui.ConstructorRutinaViewModel
 import com.glasser.android.feature.rutinas.ui.DiaRutinaScreen
 import com.glasser.android.feature.rutinas.ui.ParametrosEjercicioScreen
@@ -161,6 +182,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
             DetalleAlumnoScreen(
                 onVolver = { navController.popBackStack() },
                 onAbrirRutina = { navController.navigate(RutinaGraph) },
+                onAbrirPlanAlimentacion = { navController.navigate(PlanAlimentacionGraph) },
                 alumnoSeleccionadoViewModel = alumnoSeleccionadoViewModel,
             )
         }
@@ -208,6 +230,57 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
             }
         }
 
+        // Constructor del plan de alimentación del coach (parte 14b). El borrador vive en el ViewModel del grafo;
+        // al guardar bien se pasa a la confirmación y de ahí se vuelve al detalle del alumno.
+        navigation<PlanAlimentacionGraph>(startDestination = PlanDias) {
+            composable<PlanDias> { entry ->
+                val constructor: ConstructorPlanViewModel = hiltViewModel(navController.planGraphEntry(entry))
+                val alumnoId by alumnoSeleccionadoViewModel.alumnoId.collectAsStateWithLifecycle()
+                LaunchedEffect(alumnoId) { alumnoId?.let(constructor::iniciar) }
+                PlanDiasScreen(
+                    onSalir = { navController.popBackStack(PlanAlimentacionGraph, inclusive = true) },
+                    onAbrirDia = { navController.navigate(PlanComidas) },
+                    onGuardado = {
+                        navController.navigate(PlanGuardado) {
+                            popUpTo(PlanDias) { inclusive = true }
+                        }
+                    },
+                    onVolverAAlumnos = { navController.popBackStack(ListadoAlumnos, inclusive = false) },
+                    viewModel = constructor,
+                )
+            }
+            composable<PlanComidas> { entry ->
+                PlanComidasScreen(
+                    onVolver = { navController.popBackStack() },
+                    onAbrirComida = { navController.navigate(PlanAlimentos) },
+                    viewModel = hiltViewModel(navController.planGraphEntry(entry)),
+                )
+            }
+            composable<PlanAlimentos> { entry ->
+                PlanAlimentosComidaScreen(
+                    onVolver = { navController.popBackStack() },
+                    onAgregarAlimento = { navController.navigate(PlanSelector) },
+                    viewModel = hiltViewModel(navController.planGraphEntry(entry)),
+                )
+            }
+            composable<PlanSelector> { entry ->
+                val graphEntry = navController.planGraphEntry(entry)
+                PlanSelectorAlimentosScreen(
+                    onVolver = { navController.popBackStack() },
+                    // Vuelve a los alimentos de la comida (no al selector): la hoja ya agregó el alimento.
+                    onAgregado = { navController.popBackStack(PlanAlimentos, inclusive = false) },
+                    constructorViewModel = hiltViewModel(graphEntry),
+                    viewModel = hiltViewModel(graphEntry),
+                )
+            }
+            composable<PlanGuardado> { entry ->
+                PlanGuardadoScreen(
+                    onVolverAlPerfil = { navController.popBackStack(PlanAlimentacionGraph, inclusive = true) },
+                    viewModel = hiltViewModel(navController.planGraphEntry(entry)),
+                )
+            }
+        }
+
         composable<Consentimiento> {
             ConsentimientoScreen(
                 onAceptado = {
@@ -233,19 +306,138 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
         // sobre la sesión. Al finalizar, el resumen ocupa el lugar de la sesión y "Listo" vuelve a Hoy.
         navigation<AlumnoGraph>(startDestination = AlumnoHoy) {
             composable<AlumnoHoy> { entry ->
+                val graphEntry = navController.alumnoGraphEntry(entry)
                 HoyScreen(
                     onIrAEntrenar = { navController.navigate(AlumnoEntrenar) { launchSingleTop = true } },
+                    onIrANutricion = { navController.navigate(AlumnoNutricion) { launchSingleTop = true } },
+                    onIrAProgreso = { navController.navigate(AlumnoProgreso) { launchSingleTop = true } },
                     onSesionIniciada = navController::abrirSesionConRegistro,
                     onContinuar = navController::abrirSesion,
-                    viewModel = hiltViewModel(navController.alumnoGraphEntry(entry)),
+                    viewModel = hiltViewModel(graphEntry),
+                    // Se crea con Hoy: baja el plan de alimentación al entrar, igual que la rutina.
+                    nutricionViewModel = hiltViewModel(graphEntry),
                 )
             }
             composable<AlumnoEntrenar> { entry ->
                 EntrenarScreen(
                     onIrAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    onIrANutricion = { navController.cambiarAPestana(AlumnoNutricion) },
+                    onIrAProgreso = { navController.cambiarAPestana(AlumnoProgreso) },
                     onSesionIniciada = navController::abrirSesionConRegistro,
                     onContinuar = navController::abrirSesion,
                     viewModel = hiltViewModel(navController.alumnoGraphEntry(entry)),
+                )
+            }
+            // Nutrición se apila sobre Hoy como Entrenar: atrás vuelve a Hoy y las pestañas no se acumulan.
+            composable<AlumnoNutricion> { entry ->
+                NutricionScreen(
+                    onIrAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    onIrAEntrenar = { navController.cambiarAPestana(AlumnoEntrenar) },
+                    onIrAProgreso = { navController.cambiarAPestana(AlumnoProgreso) },
+                    onCambiar = { comidaId -> navController.navigate(AlumnoRegistrarComida(comidaId)) },
+                    viewModel = hiltViewModel(navController.alumnoGraphEntry(entry)),
+                )
+            }
+            // Progreso se apila sobre Hoy como Entrenar y Nutrición. Registrar peso, Nueva foto, la grilla completa y la
+            // foto ampliada van sobre Progreso y sin barra inferior. Registrar peso y Nueva foto le dejan a Progreso, por su
+            // SavedStateHandle, el aviso de lo que se guardó para que lo muestre en su Snackbar.
+            composable<AlumnoProgreso> { entry ->
+                val aviso by entry.savedStateHandle.getStateFlow<String?>(CLAVE_AVISO_DE_PROGRESO, null).collectAsStateWithLifecycle()
+                ProgresoScreen(
+                    onIrAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    onIrAEntrenar = { navController.cambiarAPestana(AlumnoEntrenar) },
+                    onIrANutricion = { navController.cambiarAPestana(AlumnoNutricion) },
+                    onRegistrarPeso = { dia -> navController.navigate(AlumnoRegistrarPeso(dia?.toString())) },
+                    onSacarFoto = { navController.navigate(AlumnoNuevaFoto) },
+                    onVerTodas = { navController.navigate(AlumnoFotosDeProgreso) },
+                    onAbrirFoto = { fotoId -> navController.navigate(AlumnoFotoAmpliada(fotoId)) },
+                    onRevisarConsentimiento = { navController.navigate(Consentimiento) },
+                    aviso = aviso?.let(AvisoDeProgreso::valueOf),
+                    onAvisoMostrado = { entry.savedStateHandle[CLAVE_AVISO_DE_PROGRESO] = null },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            composable<AlumnoRegistrarPeso> { entry ->
+                RegistrarPesoScreen(
+                    onCerrar = { navController.popBackStack() },
+                    onGuardado = { sinConexion ->
+                        val aviso = if (sinConexion) AvisoDeProgreso.PESO_GUARDADO_SIN_CONEXION else AvisoDeProgreso.PESO_GUARDADO
+                        navController.avisarAProgreso(aviso)
+                        navController.popBackStack()
+                    },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            composable<AlumnoNuevaFoto> { entry ->
+                NuevaFotoScreen(
+                    onCerrar = { navController.popBackStack() },
+                    onRevisarConsentimiento = { navController.navigate(Consentimiento) },
+                    onGuardada = { sinConexion ->
+                        val aviso = if (sinConexion) AvisoDeProgreso.FOTO_GUARDADA_SIN_CONEXION else AvisoDeProgreso.FOTO_GUARDADA
+                        navController.avisarAProgreso(aviso)
+                        navController.popBackStack()
+                    },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            composable<AlumnoFotosDeProgreso> { entry ->
+                FotosScreen(
+                    onAtras = { navController.popBackStack() },
+                    onAbrirFoto = { fotoId -> navController.navigate(AlumnoFotoAmpliada(fotoId)) },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            composable<AlumnoFotoAmpliada> { entry ->
+                FotoAmpliadaScreen(
+                    fotoId = entry.toRoute<AlumnoFotoAmpliada>().fotoId,
+                    onAtras = { navController.popBackStack() },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            // Registrar comida va sobre Nutrición, sin barra inferior. Al guardar vuelve a Nutrición, que es la dueña
+            // de "Deshacer" y se entera de lo que se guardó.
+            composable<AlumnoRegistrarComida> { entry ->
+                val nutricionViewModel: NutricionViewModel = hiltViewModel(navController.alumnoGraphEntry(entry))
+                RegistrarComidaScreen(
+                    onCerrar = { navController.popBackStack() },
+                    onGuardada = { registroId, nombre ->
+                        nutricionViewModel.onComidaGuardada(registroId, nombre)
+                        navController.popBackStack()
+                    },
+                    onCambiarAlimento = { clave -> navController.navigate(AlumnoBuscarAlimento(clave)) },
+                    onAgregarAlimento = { navController.navigate(AlumnoBuscarAlimento()) },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            // Búsqueda, Escáner y Carga manual (parte 12b) van sobre Registrar comida, sin barra inferior. Lo que se elige
+            // vuelve a Registrar comida, que es la dueña de la comida en edición.
+            composable<AlumnoBuscarAlimento> { entry ->
+                val ruta = entry.toRoute<AlumnoBuscarAlimento>()
+                val elegir = navController.elegirAlimento(entry, ruta.reemplazaClave)
+                BuscarAlimentoScreen(
+                    onAtras = { navController.popBackStack() },
+                    onElegido = { elegir(it, OrigenDelAlimento.ENCONTRADO) },
+                    onEscanear = { navController.navigate(AlumnoEscanearCodigo(ruta.reemplazaClave)) },
+                    onCargarAMano = { navController.navigate(AlumnoCargarAlimento(reemplazaClave = ruta.reemplazaClave)) },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            composable<AlumnoEscanearCodigo> { entry ->
+                val ruta = entry.toRoute<AlumnoEscanearCodigo>()
+                val elegir = navController.elegirAlimento(entry, ruta.reemplazaClave)
+                EscanerScreen(
+                    onAtras = { navController.popBackStack() },
+                    onEncontrado = { elegir(it, OrigenDelAlimento.ENCONTRADO) },
+                    onCargarAMano = { codigo -> navController.navigate(AlumnoCargarAlimento(codigo, ruta.reemplazaClave)) },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            composable<AlumnoCargarAlimento> { entry ->
+                val elegir = navController.elegirAlimento(entry, entry.toRoute<AlumnoCargarAlimento>().reemplazaClave)
+                CargarAlimentoScreen(
+                    onAtras = { navController.popBackStack() },
+                    onCargado = { alimento, origen -> elegir(alimento, origen) },
+                    viewModel = hiltViewModel(entry),
                 )
             }
             composable<AlumnoSesion> { entry ->
@@ -383,10 +575,28 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
 private fun NavHostController.rutinaGraphEntry(entry: NavBackStackEntry): NavBackStackEntry =
     remember(entry) { getBackStackEntry(RutinaGraph) }
 
+/** Entrada del grafo del constructor del plan: su ViewModelStoreOwner comparte el borrador entre pantallas. */
+@Composable
+private fun NavHostController.planGraphEntry(entry: NavBackStackEntry): NavBackStackEntry =
+    remember(entry) { getBackStackEntry(PlanAlimentacionGraph) }
+
 /** Entrada del grafo del alumno: su ViewModelStoreOwner comparte la rutina entre Hoy y Entrenar. */
 @Composable
 private fun NavHostController.alumnoGraphEntry(entry: NavBackStackEntry): NavBackStackEntry =
     remember(entry) { getBackStackEntry(AlumnoGraph) }
+
+/**
+ * Devuelve a Registrar comida el alimento elegido en la Búsqueda, el escáner o la Carga manual: se lo pasa a su
+ * ViewModel (que sigue vivo debajo en la pila) y limpia la pila hasta ahí.
+ */
+@Composable
+private fun NavHostController.elegirAlimento(entry: NavBackStackEntry, reemplazaClave: String?): (Alimento, OrigenDelAlimento) -> Unit {
+    val registrar: RegistrarComidaViewModel = hiltViewModel(remember(entry) { getBackStackEntry<AlumnoRegistrarComida>() })
+    return { alimento, origen ->
+        registrar.onAlimentoElegido(alimento, reemplazaClave, origen)
+        popBackStack<AlumnoRegistrarComida>(inclusive = false)
+    }
+}
 
 /** Abre la sesión [entrenamientoId] directamente sobre Hoy, sacando Entrenar de la pila si venía de ahí. */
 private fun NavHostController.abrirSesion(entrenamientoId: String) {
@@ -400,4 +610,17 @@ private fun NavHostController.abrirSesion(entrenamientoId: String) {
 private fun NavHostController.abrirSesionConRegistro(entrenamientoId: String, ejercicioRutinaId: String) {
     abrirSesion(entrenamientoId)
     navigate(AlumnoRegistrarSerie(entrenamientoId, ejercicioRutinaId))
+}
+
+/** Cambia entre las pestañas del alumno dejando Hoy debajo: las pestañas no se acumulan en la pila. */
+private fun NavHostController.cambiarAPestana(destino: Any) {
+    navigate(destino) {
+        popUpTo(AlumnoHoy) { inclusive = false }
+        launchSingleTop = true
+    }
+}
+
+/** Le deja a Progreso, que está debajo en la pila, el aviso de lo que se acaba de guardar. */
+private fun NavHostController.avisarAProgreso(aviso: AvisoDeProgreso) {
+    previousBackStackEntry?.savedStateHandle?.set(CLAVE_AVISO_DE_PROGRESO, aviso.name)
 }

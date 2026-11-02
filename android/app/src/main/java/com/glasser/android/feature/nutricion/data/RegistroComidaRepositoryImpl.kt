@@ -7,6 +7,7 @@ import com.glasser.android.core.sync.ColaDeSalida
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.core.sync.ProgramadorSync
 import com.glasser.android.core.sync.elegibleDesdeParaDeshacer
+import com.glasser.android.feature.nutricion.domain.AlimentoPlanificado
 import com.glasser.android.feature.nutricion.domain.ComparativoDelDia
 import com.glasser.android.feature.nutricion.domain.DiaDeLaSemana
 import com.glasser.android.feature.nutricion.domain.ErrorDeRegistroComida
@@ -17,6 +18,7 @@ import com.glasser.android.feature.nutricion.domain.NuevoAlimentoConsumido
 import com.glasser.android.feature.nutricion.domain.RegistroComidaRepository
 import com.glasser.android.feature.nutricion.domain.RegistroDeComida
 import com.glasser.android.feature.nutricion.domain.comparativoDelDia
+import com.glasser.android.feature.nutricion.domain.macrosDeLaPorcion
 import com.glasser.android.feature.nutricion.domain.validarContenido
 import com.glasser.android.feature.nutricion.domain.validarContraLaComida
 import com.glasser.android.feature.nutricion.domain.validarFecha
@@ -85,6 +87,11 @@ class RegistroComidaRepositoryImpl @Inject constructor(
             }
         }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observarRechazadas(): Flow<Int> = sesion.alumnoId.flatMapLatest { alumnoId ->
+        if (alumnoId == null) flowOf(0) else dao.observarRechazados(alumnoId)
+    }.flowOn(io)
+
     /** Los registros de [alumnoId] en [fecha], en el orden de la comida en su versión del plan. */
     private fun registrosDe(alumnoId: String, fecha: LocalDate): Flow<List<RegistroDeComida>> =
         dao.observarDeLaFecha(alumnoId, fecha.toString()).map { filas ->
@@ -92,8 +99,10 @@ class RegistroComidaRepositoryImpl @Inject constructor(
             val consumidos = dao.consumidosDe(alumnoId, filas.map { it.registro.id }).groupBy { it.registroId }
             val porcionIds = consumidos.values.flatten().map { it.porcionId }.distinct()
             val porciones = if (porcionIds.isEmpty()) emptyMap() else alimentoDao.porciones(alumnoId, porcionIds).associateBy { it.id }
+            val alimentoIds = consumidos.values.flatten().map { it.alimentoId }.distinct()
+            val nombres = if (alimentoIds.isEmpty()) emptyMap() else alimentoDao.alimentosPorId(alumnoId, alimentoIds).associate { it.id to it.nombre }
             filas.sortedBy { it.registro.copiaComida.orden }
-                .map { it.toDomain(consumidos[it.registro.id].orEmpty(), porciones) }
+                .map { it.toDomain(consumidos[it.registro.id].orEmpty(), porciones, nombres) }
         }.flowOn(io)
 
     override suspend fun registrar(
@@ -148,8 +157,9 @@ class RegistroComidaRepositoryImpl @Inject constructor(
             throw ErrorDeRegistroComida.LimiteDeRegistros()
         }
         val planificados = planDao.alimentosDeComida(comidaPlanificadaId, alumnoId)
-        validarContraLaComida(modalidad, consumidos, planificados.map { it.toDomain() })?.let { throw it }
-        exigirPorciones(alumnoId, consumidos, planificados)
+        val planificadosDelDominio = planificados.map { it.toDomain() }
+        validarContraLaComida(modalidad, consumidos, planificadosDelDominio)?.let { throw it }
+        exigirPorciones(alumnoId, consumidos, planificadosDelDominio)
 
         val id = UUID.randomUUID().toString()
         val cuerpo = RegistrarComidaRequestDto(
@@ -198,13 +208,14 @@ class RegistroComidaRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Cada alimento consumido que no es exactamente uno planificado necesita su porción guardada, de ese
-     * mismo alimento, para calcular sus macros (regla 5, D-102). Si falta, no se registra.
+     * Cada alimento consumido que no es exactamente uno planificado necesita los macros de su porción para
+     * calcular los suyos (regla 5): los de la porción guardada de ese mismo alimento o los que trajo el plan
+     * para esa porción en esta comida ([macrosDeLaPorcion], D-106). Si el celular no los conoce, no se registra.
      */
     private suspend fun exigirPorciones(
         alumnoId: String,
         consumidos: List<NuevoAlimentoConsumido>,
-        planificados: List<AlimentoPlanificadoEntity>,
+        planificados: List<AlimentoPlanificado>,
     ) {
         val aCalcular = consumidos.filterNot { consumido ->
             planificados.any {
@@ -214,7 +225,11 @@ class RegistroComidaRepositoryImpl @Inject constructor(
         }
         if (aCalcular.isEmpty()) return
         val guardadas = alimentoDao.porciones(alumnoId, aCalcular.map { it.porcionId }.distinct()).associateBy { it.id }
-        if (aCalcular.any { guardadas[it.porcionId]?.alimentoId != it.alimentoId }) throw ErrorDeRegistroComida.AlimentoNoDisponible()
+        val faltaAlguna = aCalcular.any { consumido ->
+            val guardada = guardadas[consumido.porcionId]?.takeIf { it.alimentoId == consumido.alimentoId }?.macros()
+            macrosDeLaPorcion(consumido.alimentoId, consumido.porcionId, planificados, guardada) == null
+        }
+        if (faltaAlguna) throw ErrorDeRegistroComida.AlimentoNoDisponible()
     }
 
     override suspend fun deshacer(id: String): Result<Unit> = withContext(io) {

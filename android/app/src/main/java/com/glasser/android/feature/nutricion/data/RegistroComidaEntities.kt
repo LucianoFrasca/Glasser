@@ -88,6 +88,12 @@ data class CopiaAlimentoPlanificado(
     val proteinasCentesimas: Long,
     val carbohidratosCentesimas: Long,
     val grasasCentesimas: Long,
+    // Macros de la porción entera, si el plan los trajo (D-106). `null` por defecto: así se leen las
+    // copias escritas antes de la v9, que no los tienen.
+    val porcionKcalCentesimas: Long? = null,
+    val porcionProteinasCentesimas: Long? = null,
+    val porcionCarbohidratosCentesimas: Long? = null,
+    val porcionGrasasCentesimas: Long? = null,
 )
 
 /** Convierte [CopiaComida] a texto JSON y de vuelta. Está registrado en `GlasserDatabase`. */

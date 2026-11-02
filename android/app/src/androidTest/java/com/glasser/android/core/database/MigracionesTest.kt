@@ -637,6 +637,167 @@ class MigracionesTest {
     }
 
     @Test
+    fun de8a9AgregaLosMacrosDeLaPorcionEnNullYConservaElPlanYLosRegistros() = runTest {
+        helper.createDatabase(nombreBase, 8).use { db ->
+            db.insert(
+                "plan_alimentacion",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("alumnoId", "a")
+                    put("versionId", "v-1")
+                    put("numero", 1)
+                    put("fechaInicioMillis", 1_000L)
+                },
+            )
+            db.insert(
+                "dia_plan",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("id", "d-1")
+                    put("alumnoId", "a")
+                    put("diaSemana", "LUNES")
+                    put("kcalCentesimas", 33_000)
+                    put("proteinasCentesimas", 6_200)
+                    put("carbohidratosCentesimas", 0)
+                    put("grasasCentesimas", 720)
+                },
+            )
+            db.insert(
+                "comida_planificada",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("id", "c-1")
+                    put("diaId", "d-1")
+                    put("alumnoId", "a")
+                    put("nombre", "Almuerzo")
+                    put("orden", 0)
+                },
+            )
+            db.insert("alimento_planificado", SQLiteDatabase.CONFLICT_ABORT, alimentoPlanificadoV8())
+            db.insert(
+                "registro_comida",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("id", "r-1")
+                    put("alumnoId", "a")
+                    put("comidaPlanificadaId", "c-1")
+                    put("versionId", "v-1")
+                    put("fecha", "2026-10-26")
+                    put("modalidad", "PLAN_COMPLETO")
+                    putNull("descripcion")
+                    put("copiaComida", """{"nombre":"Almuerzo","orden":0,"alimentos":[]}""")
+                    put("creadoEnMillis", 1_000L)
+                },
+            )
+            insertarEnLaColaV4(db, "o-1", payload = "v1:cifrado-1", intentos = 0, ultimoError = null, estado = "PENDIENTE")
+        }
+
+        helper.runMigrationsAndValidate(nombreBase, 9, true, Migraciones.DE_8_A_9).use { db ->
+            db.query(
+                "SELECT id, cantidadCentesimas, kcalCentesimas, porcionKcalCentesimas, porcionProteinasCentesimas, " +
+                    "porcionCarbohidratosCentesimas, porcionGrasasCentesimas FROM alimento_planificado",
+            ).use { cursor ->
+                assertEquals(1, cursor.count)
+                cursor.moveToFirst()
+                assertEquals("ap-1", cursor.getString(0))
+                assertEquals(200L, cursor.getLong(1))
+                assertEquals(33_000L, cursor.getLong(2))
+                for (columna in 3..6) assertTrue("La columna $columna tiene que quedar en NULL", cursor.isNull(columna))
+            }
+            db.query("SELECT id FROM registro_comida").use { cursor -> assertEquals(1, cursor.count) }
+            db.query("SELECT id, payload FROM outbox").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("o-1", cursor.getString(0))
+                assertEquals("v1:cifrado-1", cursor.getString(1))
+            }
+        }
+    }
+
+    /** Un alimento planificado de la v8, sin los macros de la porción. */
+    private fun alimentoPlanificadoV8() = ContentValues().apply {
+        put("id", "ap-1")
+        put("comidaId", "c-1")
+        put("alumnoId", "a")
+        put("orden", 0)
+        put("alimentoId", "a-pollo")
+        put("nombre", "Pollo")
+        putNull("marca")
+        put("porcionId", "p-pollo")
+        put("porcionDescripcion", "100 g")
+        put("porcionGramosCentesimas", 10_000)
+        put("cantidadCentesimas", 200)
+        put("kcalCentesimas", 33_000)
+        put("proteinasCentesimas", 6_200)
+        put("carbohidratosCentesimas", 0)
+        put("grasasCentesimas", 720)
+    }
+
+    @Test
+    fun de9a10CreaLasTablasDelProgresoVaciasYConservaLosRegistrosDeComidaYLaCola() = runTest {
+        helper.createDatabase(nombreBase, 9).use { db ->
+            db.insert(
+                "registro_comida",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("id", "r-1")
+                    put("alumnoId", "a")
+                    put("comidaPlanificadaId", "c-1")
+                    put("versionId", "v-1")
+                    put("fecha", "2026-10-26")
+                    put("modalidad", "PLAN_COMPLETO")
+                    putNull("descripcion")
+                    put("copiaComida", """{"nombre":"Almuerzo","orden":0,"alimentos":[]}""")
+                    put("creadoEnMillis", 1_000L)
+                },
+            )
+            insertarEnLaColaV4(db, "o-1", payload = "v1:cifrado-1", intentos = 0, ultimoError = null, estado = "PENDIENTE")
+        }
+
+        helper.runMigrationsAndValidate(nombreBase, 10, true, Migraciones.DE_9_A_10).use { db ->
+            db.query("SELECT id FROM registro_comida").use { cursor -> assertEquals(1, cursor.count) }
+            db.query("SELECT id, payload FROM outbox").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("o-1", cursor.getString(0))
+                assertEquals("v1:cifrado-1", cursor.getString(1))
+            }
+            for (tabla in listOf("registro_peso", "foto_progreso")) {
+                db.query("SELECT COUNT(*) FROM `$tabla`").use { cursor ->
+                    cursor.moveToFirst()
+                    assertEquals("La tabla $tabla tiene que quedar vacía", 0, cursor.getInt(0))
+                }
+            }
+            fun peso(id: String, fecha: String) = ContentValues().apply {
+                put("id", id)
+                put("alumnoId", "a")
+                put("fecha", fecha)
+                put("decimasKg", 725)
+            }
+            // Un peso por alumno y fecha (D-114).
+            db.insert("registro_peso", SQLiteDatabase.CONFLICT_ABORT, peso("p-1", "2026-10-26"))
+            db.insert("registro_peso", SQLiteDatabase.CONFLICT_ABORT, peso("p-2", "2026-10-27"))
+            assertThrows(SQLiteConstraintException::class.java) {
+                db.insert("registro_peso", SQLiteDatabase.CONFLICT_ABORT, peso("p-3", "2026-10-26"))
+            }
+            // Una foto sin archivo en el celular tiene el tamaño en NULL.
+            db.insert(
+                "foto_progreso",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("id", "f-1")
+                    put("alumnoId", "a")
+                    put("fecha", "2026-10-26")
+                    put("creadoEnMillis", 1_000L)
+                    putNull("bytesLocal")
+                },
+            )
+            db.query("SELECT bytesLocal FROM foto_progreso").use { cursor ->
+                cursor.moveToFirst()
+                assertTrue(cursor.isNull(0))
+            }
+        }
+    }
+
+    @Test
     fun laBaseAbreConTodasLasMigracionesRegistradas() = runTest {
         helper.createDatabase(nombreBase, 1).close()
 
@@ -659,6 +820,10 @@ class MigracionesTest {
             assertNull(db.planAlimentacionDao().observar("inexistente").first())
             assertEquals(emptyList<Any>(), db.alimentoDao().buscar("inexistente", "").first())
             assertEquals(emptyList<Any>(), db.registroComidaDao().observarDeLaFecha("inexistente", "2026-10-26").first())
+            assertEquals(emptyList<Any>(), db.alimentoDao().observarDelPlan("inexistente", 10).first())
+            assertEquals(emptyList<Any>(), db.alimentoDao().observarUsadosAntes("inexistente", 10).first())
+            assertEquals(emptyList<Any>(), db.registroPesoDao().observar("inexistente").first())
+            assertEquals(emptyList<Any>(), db.fotoProgresoDao().observar("inexistente").first())
         } finally {
             db.close()
         }

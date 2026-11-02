@@ -111,6 +111,12 @@ data class EstadoDeEnvio(
     val comidasRechazadas: Int = 0,
 ) {
 
+    /** Series y comidas sin enviar: lo que cuentan Hoy y el cierre de sesión, cuya unidad es el registro (D-105). */
+    val registrosSinEnviar: Int get() = seriesSinEnviar + comidasSinEnviar
+
+    /** Series y comidas que el backend rechazó de forma definitiva, para el aviso de Hoy. */
+    val registrosRechazados: Int get() = seriesRechazadas + comidasRechazadas
+
     /** Hay algo que todavía no salió del celular y se va a enviar solo (las rechazadas no se reenvían). */
     val hayPendientes: Boolean get() = seriesSinEnviar > 0 || hayOtrasOperacionesSinEnviar
 

@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * argumento: una ruta se puede abrir con un Intent armado desde afuera, así que las pantallas leen la
  * sesión de la fuente local y nunca autorizan ni filtran con argumentos. Las del entrenamiento
  * ([AlumnoSesion], [AlumnoRegistrarSerie], [AlumnoRegistrarExtra], [AlumnoSelectorEjercicio],
- * [AlumnoCronometro] y [AlumnoResumen]) llevan ids de la sesión como argumento y son la excepción: el
+ * [AlumnoCronometro] y [AlumnoResumen]) y [AlumnoRegistrarComida] llevan ids como argumento y son la excepción: el
  * repositorio los resuelve siempre contra el alumno de la sesión actual y, si no son suyos, responde como si no
  * existieran.
  */
@@ -61,7 +61,32 @@ internal object RutinaSelector
 @Serializable
 internal object RutinaParametros
 
-// Rutas del alumno (parte 10a). AlumnoGraph agrupa Hoy y Entrenar, los dos destinos de la barra
+// Rutas del plan de alimentación del coach (parte 14b): constructor. PlanAlimentacionGraph agrupa las pantallas
+// para que compartan el borrador (un ViewModel por grafo) y se descarte al salir del grafo.
+@Serializable
+internal object PlanAlimentacionGraph
+
+/** Pantalla A: los días del plan. */
+@Serializable
+internal object PlanDias
+
+/** Pantalla B: las comidas de un día. */
+@Serializable
+internal object PlanComidas
+
+/** Alimentos de una comida (frame 19). */
+@Serializable
+internal object PlanAlimentos
+
+/** Pantalla D: selector de alimentos del catálogo; la hoja de parámetros se abre sobre ella. */
+@Serializable
+internal object PlanSelector
+
+/** Confirmación "Plan guardado · Versión N" (estado 31). Reemplaza a los días en la pila. */
+@Serializable
+internal object PlanGuardado
+
+// Rutas del alumno (parte 10a). AlumnoGraph agrupa Hoy, Entrenar y Nutrición, los destinos de la barra
 // inferior, para que compartan el ViewModel de la rutina.
 @Serializable
 internal object AlumnoGraph
@@ -116,3 +141,64 @@ internal data class AlumnoSelectorEjercicio(val entrenamientoId: String, val eje
  */
 @Serializable
 internal data class AlumnoRegistrarExtra(val entrenamientoId: String, val ejercicioId: String)
+
+/** Nutrición: el plan de hoy y su comparativa. Tercer destino de la barra inferior del alumno (parte 12b). */
+@Serializable
+internal object AlumnoNutricion
+
+/** Nombre del argumento de [AlumnoRegistrarComida]: es el de su propiedad. */
+internal const val ARGUMENTO_COMIDA_PLANIFICADA_ID = "comidaPlanificadaId"
+
+/**
+ * Registrar la comida [comidaPlanificadaId] del plan de hoy con cambios o como comida libre. Va fuera de la barra
+ * inferior, sobre Nutrición. El repositorio resuelve el id contra el plan del alumno de la sesión.
+ */
+@Serializable
+internal data class AlumnoRegistrarComida(val comidaPlanificadaId: String)
+
+/** Nombre del argumento de [AlumnoBuscarAlimento], [AlumnoEscanearCodigo] y [AlumnoCargarAlimento]. */
+internal const val ARGUMENTO_REEMPLAZA_CLAVE = "reemplazaClave"
+
+/** Nombre del argumento de [AlumnoCargarAlimento]: el código de barras que no se conocía. */
+internal const val ARGUMENTO_CODIGO_DE_BARRAS = "codigo"
+
+/**
+ * Buscar un alimento para Registrar comida (parte 12b). Con [reemplazaClave] cambia ese alimento de la comida; sin
+ * ella suma uno. Va fuera de la barra inferior, sobre Registrar comida.
+ */
+@Serializable
+internal data class AlumnoBuscarAlimento(val reemplazaClave: String? = null)
+
+/** El escáner de códigos de barras, abierto desde la Búsqueda. [reemplazaClave] viaja hasta Registrar comida. */
+@Serializable
+internal data class AlumnoEscanearCodigo(val reemplazaClave: String? = null)
+
+/** La Carga manual de un alimento, con el [codigo] ya completado si vino del escáner. */
+@Serializable
+internal data class AlumnoCargarAlimento(val codigo: String? = null, val reemplazaClave: String? = null)
+
+/** Progreso: peso, historial y fotos. Cuarto destino de la barra inferior del alumno (parte 13c). */
+@Serializable
+internal object AlumnoProgreso
+
+/**
+ * Registrar peso, fuera de la barra inferior y sobre Progreso. Con [fecha] (ISO) cambia el peso de ese día; sin ella registra uno
+ * nuevo. El ViewModel valida que sea uno de los 7 días permitidos: una fecha armada desde afuera no abre otra cosa.
+ */
+@Serializable
+internal data class AlumnoRegistrarPeso(val fecha: String? = null)
+
+/** Cámara, galería y vista previa de una foto nueva. Va fuera de la barra inferior, sobre Progreso. */
+@Serializable
+internal object AlumnoNuevaFoto
+
+/** La grilla completa de las fotos de progreso ("Ver todas"). Va fuera de la barra inferior, sobre Progreso. */
+@Serializable
+internal object AlumnoFotosDeProgreso
+
+/** La foto [fotoId] en grande. El repositorio la resuelve contra el alumno de la sesión: una foto ajena no existe. */
+@Serializable
+internal data class AlumnoFotoAmpliada(val fotoId: String)
+
+/** Clave con la que Registrar peso y Nueva foto le dejan a Progreso el aviso de lo que se guardó. */
+internal const val CLAVE_AVISO_DE_PROGRESO = "avisoDeProgreso"

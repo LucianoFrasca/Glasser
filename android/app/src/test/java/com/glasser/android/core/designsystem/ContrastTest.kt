@@ -125,9 +125,64 @@ class ContrastTest {
         Triple("formFieldFill / degradé tope", colors.formFieldFill, top),
         Triple("primary (botón) / degradé tope", scheme.primary, top),
         Triple("focusRing / degradé tope", colors.focusRing, top),
+        Triple("macroProtein / tarjeta normal", colors.macroProtein.compositeOver(normalCard), normalCard),
         Triple("macroCarbs / tarjeta normal", colors.macroCarbs, normalCard),
+        Triple("macroFat / tarjeta normal", colors.macroFat.compositeOver(normalCard), normalCard),
         Triple("error (borde) / tarjeta normal", scheme.error, normalCard),
         Triple("error (borde) / surface", scheme.error, scheme.surface),
         Triple("errorContainer (anillo) / formFieldFill", scheme.errorContainer, colors.formFieldFill),
+    )
+
+    // Progreso (parte 13c, progreso.md 9): la peor foto o vista previa posible es blanca pura.
+    private val fotoBlanca = Color.White
+    private val franjaDeFecha = colors.photoStrip.compositeOver(fotoBlanca)
+    private val franjaDeCamara = colors.cameraScrim.compositeOver(fotoBlanca)
+    private val botonDeCamara = colors.iconButtonFill.compositeOver(franjaDeCamara)
+
+    @Test
+    fun franjaDeFechaDeLaMiniaturaCumpleAASobreUnaFotoBlanca() = assertAll(
+        4.5,
+        Triple("textPrimary / franja de fecha sobre foto blanca", colors.textPrimary, franjaDeFecha),
+        Triple("textPrimary / franja de fecha sobre foto negra", colors.textPrimary, colors.photoStrip.compositeOver(Color.Black)),
+    )
+
+    @Test
+    fun controlesDeLaCamaraCumplen3a1SobreUnaVistaPreviaBlanca() = assertAll(
+        3.0,
+        Triple("ícono de control / botón sobre franja y vista previa blanca", colors.textPrimary, botonDeCamara),
+        Triple("disparador / franja sobre vista previa blanca", colors.textPrimary, franjaDeCamara),
+    )
+
+    @Test
+    fun textosDeProgresoCumplenAASobreLaTarjetaYElDegrade() = assertAll(
+        4.5,
+        Triple("textPrimary / tarjeta normal (peso actual)", colors.textPrimary, normalCard),
+        Triple("textSecondary / tarjeta normal (fecha, marcas)", colors.textSecondary, normalCard),
+        Triple("textSecondary / degradé tope (aviso, fila de sincronización)", colors.textSecondary, top),
+        Triple("onSurface / surface (diálogos de borrado)", scheme.onSurface, scheme.surface),
+        Triple("primary (línea del gráfico) / tarjeta normal", scheme.primary, normalCard),
+    )
+
+    // Plan de alimentación del coach (parte 14b, plan-alimentacion.md 0.8): la hoja inferior es `surfaceVariant`.
+    private val hojaInferior = scheme.surfaceVariant
+
+    @Test
+    fun textosDeLaHojaInferiorCumplenAA() = assertAll(
+        4.5,
+        Triple("textPrimary / hoja inferior (título, porción, cálculo)", colors.textPrimary, hojaInferior),
+        Triple("textSecondary / hoja inferior (detalle de la porción)", colors.textSecondary, hojaInferior),
+        Triple("primary / hoja inferior (tilde de la opción elegida)", scheme.primary, hojaInferior),
+        Triple("textPrimary / fila seleccionable sobre la hoja", colors.textPrimary, colors.glassSmall.compositeOver(hojaInferior)),
+        Triple("textSecondary / fila seleccionable sobre la hoja", colors.textSecondary, colors.glassSmall.compositeOver(hojaInferior)),
+        Triple("textPrimary / campo numérico sobre la hoja", colors.textPrimary, colors.fieldFill.compositeOver(hojaInferior)),
+        Triple("textSecondary / campo numérico sobre la hoja", colors.textSecondary, colors.fieldFill.compositeOver(hojaInferior)),
+    )
+
+    @Test
+    fun erroresDeLaHojaYDeLasTarjetasDelPlanCumplen3a1() = assertAll(
+        3.0,
+        Triple("error (borde del campo) / hoja inferior", scheme.error, hojaInferior),
+        Triple("outline (borde de campo) / hoja inferior", scheme.outline.compositeOver(hojaInferior), hojaInferior),
+        Triple("error (ícono del chip y del banner) / tarjeta normal", scheme.error, normalCard),
     )
 }

@@ -13,8 +13,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.glasser.android.R
 import com.glasser.android.core.designsystem.GlassSpacing
@@ -42,8 +43,10 @@ import com.glasser.android.core.designsystem.components.GlassTextField
 import com.glasser.android.core.designsystem.components.GlassTextButton
 import com.glasser.android.core.designsystem.components.GlassTopBar
 import com.glasser.android.feature.alumnos.domain.Alumno
-import com.glasser.android.feature.alumnos.domain.ErrorDeAlumno
 import com.glasser.android.feature.alumnos.domain.EstadoAlumno
+import com.glasser.android.feature.nutricion.ui.EntradaAlimentacion
+import com.glasser.android.feature.nutricion.ui.EntradaPlanAlimentacionViewModel
+import com.glasser.android.feature.nutricion.ui.TarjetaDeAlimentacion
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -55,8 +58,10 @@ private val FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.for
 fun DetalleAlumnoScreen(
     onVolver: () -> Unit,
     onAbrirRutina: () -> Unit,
+    onAbrirPlanAlimentacion: () -> Unit,
     alumnoSeleccionadoViewModel: AlumnoSeleccionadoViewModel,
     viewModel: DetalleAlumnoViewModel = hiltViewModel(),
+    entradaPlanViewModel: EntradaPlanAlimentacionViewModel = hiltViewModel(),
 ) {
     // Conecta el ViewModel con el que guarda el alumnoId seleccionado en el NavHost
     LaunchedEffect(alumnoSeleccionadoViewModel) {
@@ -64,6 +69,13 @@ fun DetalleAlumnoScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val entradaAlimentacion by entradaPlanViewModel.estado.collectAsStateWithLifecycle()
+    val alumnoId = uiState.alumno?.id
+    // Al abrir el detalle y al volver del constructor, el botón se ajusta a si hay plan o no.
+    LifecycleResumeEffect(alumnoId) {
+        alumnoId?.let(entradaPlanViewModel::actualizar)
+        onPauseOrDispose {}
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val mensajePausado = stringResource(R.string.alumnos_detalle_snackbar_pausado)
     val mensajeReactivado = stringResource(R.string.alumnos_detalle_snackbar_reactivado)
@@ -82,6 +94,8 @@ fun DetalleAlumnoScreen(
         snackbarHostState = snackbarHostState,
         onVolver = onVolver,
         onAbrirRutina = onAbrirRutina,
+        alimentacion = entradaAlimentacion,
+        onAbrirPlanAlimentacion = onAbrirPlanAlimentacion,
         onRestriccionesChange = viewModel::onRestriccionesChange,
         onGuardar = viewModel::onGuardar,
         onPausar = { viewModel.onPausar(mensajePausado) },
@@ -107,6 +121,8 @@ fun DetalleAlumnoContent(
     onCerrarDialogoBaja: () -> Unit,
     onConfirmaBajaChange: (Boolean) -> Unit,
     onConfirmarBaja: () -> Unit,
+    alimentacion: EntradaAlimentacion = EntradaAlimentacion.Desconocida,
+    onAbrirPlanAlimentacion: () -> Unit = {},
 ) {
     val colors = GlasserTheme.colors
     val titulo = state.alumno?.nombre ?: stringResource(R.string.alumnos_detalle_campo_nombre_label)
@@ -303,6 +319,14 @@ fun DetalleAlumnoContent(
                             GlassIcon(icon = R.drawable.ic_chevron_right, tint = colors.textSecondary, size = 24.dp)
                         }
                     }
+
+                    // Entrada al constructor del plan de alimentación (docs/diseno/plan-alimentacion.md 3); no aparece para BAJA.
+                    Spacer(Modifier.height(GlassSpacing.l))
+                    TarjetaDeAlimentacion(
+                        nombreAlumno = alumno.nombre,
+                        entrada = alimentacion,
+                        onAbrirPlan = onAbrirPlanAlimentacion,
+                    )
 
                     Spacer(Modifier.height(GlassSpacing.xxl))
                     Text(

@@ -10,9 +10,13 @@ import com.glasser.android.testutil.FakeAlarmaDeDescanso
 import com.glasser.android.testutil.FakeAlumnoDao
 import com.glasser.android.testutil.FakeAuthApi
 import com.glasser.android.testutil.FakeConsentimientoLocalDao
+import com.glasser.android.testutil.FakeLimpiadorDeFotosEnCache
 import com.glasser.android.testutil.FakeDescansoDao
 import com.glasser.android.testutil.FakeAlimentoDao
 import com.glasser.android.testutil.FakeRegistroComidaDao
+import com.glasser.android.testutil.FakeRegistroPesoDao
+import com.glasser.android.testutil.FakeFotoProgresoDao
+import com.glasser.android.testutil.almacenDeFotosDePrueba
 import com.glasser.android.testutil.FakePlanAlimentacionDao
 import com.glasser.android.testutil.FakeEntrenamientoDao
 import com.glasser.android.testutil.FakeOutboxDao
@@ -62,6 +66,7 @@ class LimpiezaAlCerrarSesionTest {
     private val outboxDao = FakeOutboxDao()
     private val consentimientoLocalDao = FakeConsentimientoLocalDao()
     private val programador = FakeProgramadorSync()
+    private val limpiadorDeCamara = FakeLimpiadorDeFotosEnCache()
     private val alarma = FakeAlarmaDeDescanso()
     private val entrenamientoDao = FakeEntrenamientoDao(outboxDao)
     private val limpieza by lazy {
@@ -71,6 +76,7 @@ class LimpiezaAlCerrarSesionTest {
             datosLocales = DatosLocalesDeUsuarioRoom(
                 TransaccionDirecta(), alumnoDao, rutinaDao, entrenamientoDao, FakeDescansoDao(entrenamientoDao),
             FakePlanAlimentacionDao(), FakeRegistroComidaDao(), FakeAlimentoDao(),
+            FakeRegistroPesoDao(), FakeFotoProgresoDao(), almacenDeFotosDePrueba(), limpiadorDeCamara,
             ),
             programador = programador,
             alarmaDeDescanso = alarma,
@@ -161,5 +167,22 @@ class LimpiezaAlCerrarSesionTest {
         assertTrue(hayDatosDeUsuario())
         // Tampoco le cancela el descanso.
         assertTrue(alarma.llamadas.isEmpty())
+    }
+
+    @Test
+    fun `al cerrar la sesion tambien barre las fotos temporales de la camara y la cache de imagenes`() = runTest(dispatcher) {
+        cargarDatos()
+
+        limpieza.observar()
+
+        assertEquals(1, limpiadorDeCamara.limpiezas)
+    }
+
+    @Test
+    fun `con sesion no barre las fotos temporales`() = runTest(dispatcher) {
+        sesionLocal.guardar(sesionGuardada(access = "a1", refresh = "r1", usuario = usuarioAlumno))
+        limpieza.observar()
+
+        assertEquals(0, limpiadorDeCamara.limpiezas)
     }
 }

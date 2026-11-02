@@ -84,7 +84,7 @@ public class RegistroPesoService {
 			throw new RecursoNoEncontradoException();
 		}
 		if (creado) {
-			// Reemplazar el peso del mismo día no suma otro evento (D-124).
+			// Reemplazar el peso del mismo día no suma otro evento (D-156).
 			eventoService.registrarEnFecha(alumnoId, TipoEvento.PESO_REGISTRADO, request.id(), fecha);
 		}
 		return new ResultadoDeAlta<>(new RegistroPesoResponse(request.id(), fecha, kg), creado);

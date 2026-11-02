@@ -41,4 +41,14 @@ class ColaDeSalida @Inject constructor(
             margenMillis = MARGEN_DESHACER.toMillis(),
             retencionMaximaMillis = RETENCION_MAXIMA.toMillis(),
         ) > 0
+
+    /**
+     * Saca de la cola las filas de tipo [tipoOperacion] del registro [entidadId] del alumno [alumnoId], en
+     * cualquier estado: el registro se reemplazó o se borró y su envío ya no corresponde (D-129, D-132). Si la
+     * fila estaba en vuelo, el procesador la termina y después no encuentra nada que borrar ni que marcar. Se
+     * llama dentro de la transacción que reemplaza o borra el registro.
+     */
+    suspend fun retirar(alumnoId: String, tipoOperacion: String, entidadId: String) {
+        dao.borrarDeEntidad(alumnoId, tipoOperacion, entidadId)
+    }
 }

@@ -123,13 +123,17 @@ class RegistroComidaRepositoryImplTest {
         )
     }
 
+    /** Sin [macrosPorcion], como lo manda un backend anterior a D-106. */
     private fun planificado(
         id: String, comidaId: String, alumnoId: String, orden: Int, alimentoId: String, porcionId: String, cantidad: Long, macros: Macros,
+        macrosPorcion: Macros? = null,
     ) = AlimentoPlanificadoEntity(
         id = id, comidaId = comidaId, alumnoId = alumnoId, orden = orden, alimentoId = alimentoId, nombre = alimentoId,
         marca = null, porcionId = porcionId, porcionDescripcion = "100 g", porcionGramosCentesimas = 10_000,
         cantidadCentesimas = cantidad, kcalCentesimas = macros.kcalCentesimas, proteinasCentesimas = macros.proteinasCentesimas,
         carbohidratosCentesimas = macros.carbohidratosCentesimas, grasasCentesimas = macros.grasasCentesimas,
+        porcionKcalCentesimas = macrosPorcion?.kcalCentesimas, porcionProteinasCentesimas = macrosPorcion?.proteinasCentesimas,
+        porcionCarbohidratosCentesimas = macrosPorcion?.carbohidratosCentesimas, porcionGrasasCentesimas = macrosPorcion?.grasasCentesimas,
     )
 
     private fun porcion(id: String, alimentoId: String, macros: Macros, alumnoId: String = ID_ALUMNO) = PorcionAlimentoEntity(
@@ -303,7 +307,7 @@ class RegistroComidaRepositoryImplTest {
 
     @Test
     fun unAlimentoQueNoEsComoElPlanNecesitaSuPorcionGuardadaDeEseAlimento() = runTest(dispatcher) {
-        // Más pollo: la porción del pollo no está guardada (vino solo con el plan).
+        // Más pollo: la porción del pollo no está guardada y el plan no trajo sus macros (backend anterior a D-106).
         val masPollo = listOf(NuevoAlimentoConsumido("a-pollo", "p-pollo", 300), NuevoAlimentoConsumido("a-arroz", "p-arroz", 150))
         // Una porción que es de otro alimento.
         val porcionAjena = listOf(NuevoAlimentoConsumido("a-banana", "p-arroz", 100))
@@ -313,6 +317,48 @@ class RegistroComidaRepositoryImplTest {
             registrar(modalidad = ModalidadDeComida.REEMPLAZADO, alimentos = porcionAjena).exceptionOrNull() is
                 ErrorDeRegistroComida.AlimentoNoDisponible,
         )
+        assertEquals(emptyList<Any>(), outboxDao.filas())
+    }
+
+    /** Merienda de hoy con un yogur MANUAL del coach: el celular nunca lo buscó, pero el plan trae su porción (D-106). */
+    private suspend fun guardarMeriendaConPorcionDelPlan() {
+        planDao.insertarComidas(listOf(ComidaPlanificadaEntity("c-merienda", "d-hoy", ID_ALUMNO, "Merienda", orden = 2)))
+        val porcion = Macros(12_050, 1_000, 1_500, 333)
+        planDao.insertarAlimentos(
+            listOf(planificado("ap-yogur", "c-merienda", ID_ALUMNO, 0, "a-yogur", "p-yogur", 100, porcion, macrosPorcion = porcion)),
+        )
+    }
+
+    @Test
+    fun unEditadoCambiaLaCantidadDeUnAlimentoDelPlanNuncaBuscadoConLosMacrosDeLaPorcionDelPlan() = runTest(dispatcher) {
+        guardarMeriendaConPorcionDelPlan()
+
+        val id = registrar("c-merienda", ModalidadDeComida.EDITADO, listOf(NuevoAlimentoConsumido("a-yogur", "p-yogur", 150))).getOrThrow()
+
+        assertTrue(alimentoDao.porciones().none { it.id == "p-yogur" })
+        // 1,5 × porción, con HALF_UP en cada valor: 180,75 kcal / 15 / 22,50 / 4,995 → 5,00.
+        val esperado = Macros(18_075, 1_500, 2_250, 500)
+        assertEquals(esperado, repositorio.observarRegistros(hoy).first().single { it.id == id }.consumido)
+        // Otra versión del plan reemplaza la copia: el consumido sale de la copia de la comida guardada con el registro.
+        planDao.borrarAlimentos(ID_ALUMNO)
+        planDao.borrarComidas(ID_ALUMNO)
+        planDao.borrarDias(ID_ALUMNO)
+        planDao.borrarPlan(ID_ALUMNO)
+        assertEquals(esperado, repositorio.observarRegistros(hoy).first().single().consumido)
+    }
+
+    @Test
+    fun laPorcionDelPlanSoloSirveEnSuComidaComoEnElBackend() = runTest(dispatcher) {
+        guardarMeriendaConPorcionDelPlan()
+
+        // El backend acepta un alimento que el alumno no ve en su catálogo solo en su comida (D-101).
+        val enOtraComida = registrar(
+            "c-desayuno",
+            ModalidadDeComida.REEMPLAZADO,
+            listOf(NuevoAlimentoConsumido("a-yogur", "p-yogur", 100)),
+        )
+
+        assertTrue(enOtraComida.exceptionOrNull() is ErrorDeRegistroComida.AlimentoNoDisponible)
         assertEquals(emptyList<Any>(), outboxDao.filas())
     }
 
@@ -390,6 +436,30 @@ class RegistroComidaRepositoryImplTest {
     // ---- Lo que observa la UI ----
 
     @Test
+    fun elRegistroTraeLosAlimentosDeUnReemplazadoConSuNombreSuPorcionYSusMacros() = runTest(dispatcher) {
+        registrar(
+            modalidad = ModalidadDeComida.REEMPLAZADO,
+            alimentos = listOf(NuevoAlimentoConsumido("a-pollo", "p-pollo", 200), NuevoAlimentoConsumido("a-banana", "p-banana", 150)),
+        ).getOrThrow()
+
+        val registro = repositorio.observarRegistros(hoy).first().single()
+
+        assertEquals(listOf("a-pollo", "Banana"), registro.alimentos.map { it.nombre })
+        assertEquals(listOf(200L, 150L), registro.alimentos.map { it.cantidadCentesimas })
+        val banana = registro.alimentos.last()
+        // 1,5 × porción de la banana, con HALF_UP en cada valor.
+        assertEquals(Macros(13_350, 165, 3_420, 45), banana.macros)
+    }
+
+    @Test
+    fun unPlanCompletoYUnaLibreNoTraenAlimentos() = runTest(dispatcher) {
+        registrar().getOrThrow()
+        registrar("c-desayuno", ModalidadDeComida.LIBRE, descripcion = "Medialunas").getOrThrow()
+
+        assertTrue(repositorio.observarRegistros(hoy).first().all { it.alimentos.isEmpty() })
+    }
+
+    @Test
     fun losRegistrosDelDiaTraenAsignadoConsumidoYEstadoDeEnvio() = runTest(dispatcher) {
         val almuerzo = registrar(
             modalidad = ModalidadDeComida.EDITADO,
@@ -418,6 +488,24 @@ class RegistroComidaRepositoryImplTest {
             // Lo rechazó: la fila pasa a ERROR.
             outboxDao.marcarError(outboxDao.filas().single { it.entidadId == desayuno }.seq, "HTTP 409 COMIDA_YA_REGISTRADA")
             assertEquals(EstadoDeEnvioDeRegistro.RECHAZADO, awaitItem().single { it.id == desayuno }.envio)
+        }
+    }
+
+    @Test
+    fun lasRechazadasSeCuentanParaElAvisoDeTodasLasFechasYSoloDeLaSesion() = runTest(dispatcher) {
+        repositorio.observarRechazadas().test {
+            assertEquals(0, awaitItem())
+            val almuerzo = registrar().getOrThrow()
+            val semanaPasada = registrar("c-desayuno", fecha = hoy.minusDays(7)).getOrThrow()
+            expectNoEvents()
+
+            outboxDao.marcarError(outboxDao.filas().single { it.entidadId == almuerzo }.seq, "HTTP 409 COMIDA_YA_REGISTRADA")
+            assertEquals(1, awaitItem())
+            outboxDao.marcarError(outboxDao.filas().single { it.entidadId == semanaPasada }.seq, "HTTP 409 LIMITE_DE_REGISTROS_DE_COMIDA")
+            assertEquals(2, awaitItem())
+
+            sesion.establecer(alumnoId = ID_OTRO_ALUMNO)
+            assertEquals(0, awaitItem())
         }
     }
 

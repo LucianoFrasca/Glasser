@@ -1,0 +1,1652 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 10,
+    "identityHash": "0cf7186222cfcf4362f5dd894ce9ea87",
+    "entities": [
+      {
+        "tableName": "alumno",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `coachId` TEXT NOT NULL, `nombre` TEXT NOT NULL, `email` TEXT NOT NULL, `estado` TEXT NOT NULL, `restriccionesSalud` TEXT, `consentimientoEn` INTEGER, `creadoEn` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "coachId",
+            "columnName": "coachId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombre",
+            "columnName": "nombre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "email",
+            "columnName": "email",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "estado",
+            "columnName": "estado",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "restriccionesSalud",
+            "columnName": "restriccionesSalud",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "consentimientoEnMillis",
+            "columnName": "consentimientoEn",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "creadoEnMillis",
+            "columnName": "creadoEn",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_alumno_coachId",
+            "unique": false,
+            "columnNames": [
+              "coachId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_alumno_coachId` ON `${TABLE_NAME}` (`coachId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "outbox",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`seq` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `tipoOperacion` TEXT NOT NULL, `entidad` TEXT NOT NULL, `entidadId` TEXT NOT NULL, `payload` TEXT NOT NULL, `creadoEn` INTEGER NOT NULL, `intentos` INTEGER NOT NULL, `ultimoError` TEXT, `estado` TEXT NOT NULL, `elegibleDesde` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "seq",
+            "columnName": "seq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tipoOperacion",
+            "columnName": "tipoOperacion",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entidad",
+            "columnName": "entidad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entidadId",
+            "columnName": "entidadId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payload",
+            "columnName": "payload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creadoEnMillis",
+            "columnName": "creadoEn",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "intentos",
+            "columnName": "intentos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ultimoError",
+            "columnName": "ultimoError",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "estado",
+            "columnName": "estado",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "elegibleDesdeMillis",
+            "columnName": "elegibleDesde",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "seq"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_outbox_id",
+            "unique": true,
+            "columnNames": [
+              "id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_outbox_id` ON `${TABLE_NAME}` (`id`)"
+          },
+          {
+            "name": "index_outbox_alumnoId_estado",
+            "unique": false,
+            "columnNames": [
+              "alumnoId",
+              "estado"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_outbox_alumnoId_estado` ON `${TABLE_NAME}` (`alumnoId`, `estado`)"
+          },
+          {
+            "name": "index_outbox_entidadId",
+            "unique": false,
+            "columnNames": [
+              "entidadId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_outbox_entidadId` ON `${TABLE_NAME}` (`entidadId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "consentimiento_local",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`alumnoId` TEXT NOT NULL, `aceptadoEn` INTEGER NOT NULL, PRIMARY KEY(`alumnoId`))",
+        "fields": [
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aceptadoEnMillis",
+            "columnName": "aceptadoEn",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "alumnoId"
+          ]
+        }
+      },
+      {
+        "tableName": "grupo_muscular",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `nombre` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombre",
+            "columnName": "nombre",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "ejercicio",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `nombre` TEXT NOT NULL, `nombreBusqueda` TEXT NOT NULL, `grupoMuscularId` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`grupoMuscularId`) REFERENCES `grupo_muscular`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombre",
+            "columnName": "nombre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombreBusqueda",
+            "columnName": "nombreBusqueda",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grupoMuscularId",
+            "columnName": "grupoMuscularId",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_ejercicio_grupoMuscularId",
+            "unique": false,
+            "columnNames": [
+              "grupoMuscularId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_ejercicio_grupoMuscularId` ON `${TABLE_NAME}` (`grupoMuscularId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "grupo_muscular",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "grupoMuscularId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "rutina_vigente",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`alumnoId` TEXT NOT NULL, `coachId` TEXT, `version` INTEGER NOT NULL, `fechaInicioMillis` INTEGER NOT NULL, PRIMARY KEY(`alumnoId`))",
+        "fields": [
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "coachId",
+            "columnName": "coachId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fechaInicioMillis",
+            "columnName": "fechaInicioMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "alumnoId"
+          ]
+        }
+      },
+      {
+        "tableName": "dia_rutina_vigente",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `orden` INTEGER NOT NULL, `nombre` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`alumnoId`) REFERENCES `rutina_vigente`(`alumnoId`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orden",
+            "columnName": "orden",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombre",
+            "columnName": "nombre",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_dia_rutina_vigente_alumnoId",
+            "unique": false,
+            "columnNames": [
+              "alumnoId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_dia_rutina_vigente_alumnoId` ON `${TABLE_NAME}` (`alumnoId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "rutina_vigente",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "alumnoId"
+            ],
+            "referencedColumns": [
+              "alumnoId"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "ejercicio_rutina_vigente",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `diaId` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `orden` INTEGER NOT NULL, `ejercicioId` TEXT NOT NULL, `nombre` TEXT NOT NULL, `grupoMuscular` TEXT NOT NULL, `series` INTEGER NOT NULL, `repeticionesMin` INTEGER NOT NULL, `repeticionesMax` INTEGER NOT NULL, `descansoSegundos` INTEGER NOT NULL, `cargaSugeridaKg` REAL, `pideRir` INTEGER NOT NULL, `nota` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`diaId`) REFERENCES `dia_rutina_vigente`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diaId",
+            "columnName": "diaId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orden",
+            "columnName": "orden",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ejercicioId",
+            "columnName": "ejercicioId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombre",
+            "columnName": "nombre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grupoMuscular",
+            "columnName": "grupoMuscular",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "series",
+            "columnName": "series",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "repeticionesMin",
+            "columnName": "repeticionesMin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "repeticionesMax",
+            "columnName": "repeticionesMax",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "descansoSegundos",
+            "columnName": "descansoSegundos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cargaSugeridaKg",
+            "columnName": "cargaSugeridaKg",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "pideRir",
+            "columnName": "pideRir",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nota",
+            "columnName": "nota",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_ejercicio_rutina_vigente_diaId",
+            "unique": false,
+            "columnNames": [
+              "diaId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_ejercicio_rutina_vigente_diaId` ON `${TABLE_NAME}` (`diaId`)"
+          },
+          {
+            "name": "index_ejercicio_rutina_vigente_alumnoId",
+            "unique": false,
+            "columnNames": [
+              "alumnoId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_ejercicio_rutina_vigente_alumnoId` ON `${TABLE_NAME}` (`alumnoId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "dia_rutina_vigente",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "diaId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "entrenamiento",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `diaRutinaId` TEXT NOT NULL, `versionRutina` INTEGER NOT NULL, `diaOrden` INTEGER NOT NULL, `diaNombre` TEXT NOT NULL, `copiaDia` TEXT NOT NULL, `estado` TEXT NOT NULL, `iniciadoEn` INTEGER NOT NULL, `finalizadoEn` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diaRutinaId",
+            "columnName": "diaRutinaId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "versionRutina",
+            "columnName": "versionRutina",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diaOrden",
+            "columnName": "diaOrden",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diaNombre",
+            "columnName": "diaNombre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "copiaDia",
+            "columnName": "copiaDia",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "estado",
+            "columnName": "estado",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "iniciadoEnMillis",
+            "columnName": "iniciadoEn",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "finalizadoEnMillis",
+            "columnName": "finalizadoEn",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_entrenamiento_alumnoId_estado",
+            "unique": false,
+            "columnNames": [
+              "alumnoId",
+              "estado"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_entrenamiento_alumnoId_estado` ON `${TABLE_NAME}` (`alumnoId`, `estado`)"
+          }
+        ]
+      },
+      {
+        "tableName": "serie",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `entrenamientoId` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `ejercicioId` TEXT NOT NULL, `ejercicioRutinaId` TEXT, `orden` INTEGER NOT NULL, `pesoCentesimasKg` INTEGER NOT NULL, `repeticiones` INTEGER NOT NULL, `rir` INTEGER, `realizadaEn` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`entrenamientoId`) REFERENCES `entrenamiento`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entrenamientoId",
+            "columnName": "entrenamientoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ejercicioId",
+            "columnName": "ejercicioId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ejercicioRutinaId",
+            "columnName": "ejercicioRutinaId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "orden",
+            "columnName": "orden",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pesoCentesimasKg",
+            "columnName": "pesoCentesimasKg",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "repeticiones",
+            "columnName": "repeticiones",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rir",
+            "columnName": "rir",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "realizadaEnMillis",
+            "columnName": "realizadaEn",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_serie_entrenamientoId_orden",
+            "unique": true,
+            "columnNames": [
+              "entrenamientoId",
+              "orden"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_serie_entrenamientoId_orden` ON `${TABLE_NAME}` (`entrenamientoId`, `orden`)"
+          },
+          {
+            "name": "index_serie_alumnoId",
+            "unique": false,
+            "columnNames": [
+              "alumnoId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_serie_alumnoId` ON `${TABLE_NAME}` (`alumnoId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "entrenamiento",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "entrenamientoId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "descanso",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`entrenamientoId` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `serieId` TEXT NOT NULL, `finEn` INTEGER NOT NULL, `totalSegundos` INTEGER NOT NULL, `avisado` INTEGER NOT NULL, PRIMARY KEY(`entrenamientoId`), FOREIGN KEY(`entrenamientoId`) REFERENCES `entrenamiento`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "entrenamientoId",
+            "columnName": "entrenamientoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serieId",
+            "columnName": "serieId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "finEnMillis",
+            "columnName": "finEn",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totalSegundos",
+            "columnName": "totalSegundos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "avisado",
+            "columnName": "avisado",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "entrenamientoId"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "entrenamiento",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "entrenamientoId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "ejercicio_de_sesion",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `entrenamientoId` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `ejercicioId` TEXT NOT NULL, `nombre` TEXT NOT NULL, `grupoMuscular` TEXT NOT NULL, `ejercicioRutinaId` TEXT, `orden` INTEGER NOT NULL, `seriesObjetivo` INTEGER, `descansoSegundos` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`entrenamientoId`) REFERENCES `entrenamiento`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entrenamientoId",
+            "columnName": "entrenamientoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ejercicioId",
+            "columnName": "ejercicioId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombre",
+            "columnName": "nombre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grupoMuscular",
+            "columnName": "grupoMuscular",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ejercicioRutinaId",
+            "columnName": "ejercicioRutinaId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "orden",
+            "columnName": "orden",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seriesObjetivo",
+            "columnName": "seriesObjetivo",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "descansoSegundos",
+            "columnName": "descansoSegundos",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_ejercicio_de_sesion_entrenamientoId_ejercicioRutinaId",
+            "unique": true,
+            "columnNames": [
+              "entrenamientoId",
+              "ejercicioRutinaId"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_ejercicio_de_sesion_entrenamientoId_ejercicioRutinaId` ON `${TABLE_NAME}` (`entrenamientoId`, `ejercicioRutinaId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "entrenamiento",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "entrenamientoId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "plan_alimentacion",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`alumnoId` TEXT NOT NULL, `versionId` TEXT NOT NULL, `numero` INTEGER NOT NULL, `fechaInicioMillis` INTEGER NOT NULL, PRIMARY KEY(`alumnoId`))",
+        "fields": [
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "versionId",
+            "columnName": "versionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "numero",
+            "columnName": "numero",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fechaInicioMillis",
+            "columnName": "fechaInicioMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "alumnoId"
+          ]
+        }
+      },
+      {
+        "tableName": "dia_plan",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `diaSemana` TEXT NOT NULL, `kcalCentesimas` INTEGER NOT NULL, `proteinasCentesimas` INTEGER NOT NULL, `carbohidratosCentesimas` INTEGER NOT NULL, `grasasCentesimas` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`alumnoId`) REFERENCES `plan_alimentacion`(`alumnoId`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diaSemana",
+            "columnName": "diaSemana",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kcalCentesimas",
+            "columnName": "kcalCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "proteinasCentesimas",
+            "columnName": "proteinasCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carbohidratosCentesimas",
+            "columnName": "carbohidratosCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grasasCentesimas",
+            "columnName": "grasasCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_dia_plan_alumnoId",
+            "unique": false,
+            "columnNames": [
+              "alumnoId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_dia_plan_alumnoId` ON `${TABLE_NAME}` (`alumnoId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "plan_alimentacion",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "alumnoId"
+            ],
+            "referencedColumns": [
+              "alumnoId"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "comida_planificada",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `diaId` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `nombre` TEXT NOT NULL, `orden` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`diaId`) REFERENCES `dia_plan`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diaId",
+            "columnName": "diaId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombre",
+            "columnName": "nombre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orden",
+            "columnName": "orden",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_comida_planificada_diaId",
+            "unique": false,
+            "columnNames": [
+              "diaId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_comida_planificada_diaId` ON `${TABLE_NAME}` (`diaId`)"
+          },
+          {
+            "name": "index_comida_planificada_alumnoId",
+            "unique": false,
+            "columnNames": [
+              "alumnoId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_comida_planificada_alumnoId` ON `${TABLE_NAME}` (`alumnoId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "dia_plan",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "diaId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "alimento_planificado",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `comidaId` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `orden` INTEGER NOT NULL, `alimentoId` TEXT NOT NULL, `nombre` TEXT NOT NULL, `marca` TEXT, `porcionId` TEXT NOT NULL, `porcionDescripcion` TEXT NOT NULL, `porcionGramosCentesimas` INTEGER NOT NULL, `cantidadCentesimas` INTEGER NOT NULL, `kcalCentesimas` INTEGER NOT NULL, `proteinasCentesimas` INTEGER NOT NULL, `carbohidratosCentesimas` INTEGER NOT NULL, `grasasCentesimas` INTEGER NOT NULL, `porcionKcalCentesimas` INTEGER, `porcionProteinasCentesimas` INTEGER, `porcionCarbohidratosCentesimas` INTEGER, `porcionGrasasCentesimas` INTEGER, PRIMARY KEY(`id`), FOREIGN KEY(`comidaId`) REFERENCES `comida_planificada`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "comidaId",
+            "columnName": "comidaId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orden",
+            "columnName": "orden",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alimentoId",
+            "columnName": "alimentoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombre",
+            "columnName": "nombre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "marca",
+            "columnName": "marca",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "porcionId",
+            "columnName": "porcionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "porcionDescripcion",
+            "columnName": "porcionDescripcion",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "porcionGramosCentesimas",
+            "columnName": "porcionGramosCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cantidadCentesimas",
+            "columnName": "cantidadCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kcalCentesimas",
+            "columnName": "kcalCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "proteinasCentesimas",
+            "columnName": "proteinasCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carbohidratosCentesimas",
+            "columnName": "carbohidratosCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grasasCentesimas",
+            "columnName": "grasasCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "porcionKcalCentesimas",
+            "columnName": "porcionKcalCentesimas",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "porcionProteinasCentesimas",
+            "columnName": "porcionProteinasCentesimas",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "porcionCarbohidratosCentesimas",
+            "columnName": "porcionCarbohidratosCentesimas",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "porcionGrasasCentesimas",
+            "columnName": "porcionGrasasCentesimas",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_alimento_planificado_comidaId",
+            "unique": false,
+            "columnNames": [
+              "comidaId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_alimento_planificado_comidaId` ON `${TABLE_NAME}` (`comidaId`)"
+          },
+          {
+            "name": "index_alimento_planificado_alumnoId",
+            "unique": false,
+            "columnNames": [
+              "alumnoId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_alimento_planificado_alumnoId` ON `${TABLE_NAME}` (`alumnoId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "comida_planificada",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "comidaId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "alimento",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`alumnoId` TEXT NOT NULL, `id` TEXT NOT NULL, `nombre` TEXT NOT NULL, `marca` TEXT, `nombreBusqueda` TEXT NOT NULL, `codigoBarras` TEXT, `fuente` TEXT NOT NULL, PRIMARY KEY(`alumnoId`, `id`))",
+        "fields": [
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombre",
+            "columnName": "nombre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "marca",
+            "columnName": "marca",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nombreBusqueda",
+            "columnName": "nombreBusqueda",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codigoBarras",
+            "columnName": "codigoBarras",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fuente",
+            "columnName": "fuente",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "alumnoId",
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_alimento_alumnoId_codigoBarras",
+            "unique": false,
+            "columnNames": [
+              "alumnoId",
+              "codigoBarras"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_alimento_alumnoId_codigoBarras` ON `${TABLE_NAME}` (`alumnoId`, `codigoBarras`)"
+          }
+        ]
+      },
+      {
+        "tableName": "porcion_alimento",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`alumnoId` TEXT NOT NULL, `id` TEXT NOT NULL, `alimentoId` TEXT NOT NULL, `orden` INTEGER NOT NULL, `descripcion` TEXT NOT NULL, `gramosCentesimas` INTEGER NOT NULL, `kcalCentesimas` INTEGER NOT NULL, `proteinasCentesimas` INTEGER NOT NULL, `carbohidratosCentesimas` INTEGER NOT NULL, `grasasCentesimas` INTEGER NOT NULL, `base` INTEGER NOT NULL, PRIMARY KEY(`alumnoId`, `id`), FOREIGN KEY(`alumnoId`, `alimentoId`) REFERENCES `alimento`(`alumnoId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alimentoId",
+            "columnName": "alimentoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orden",
+            "columnName": "orden",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "descripcion",
+            "columnName": "descripcion",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "gramosCentesimas",
+            "columnName": "gramosCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kcalCentesimas",
+            "columnName": "kcalCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "proteinasCentesimas",
+            "columnName": "proteinasCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carbohidratosCentesimas",
+            "columnName": "carbohidratosCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grasasCentesimas",
+            "columnName": "grasasCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "base",
+            "columnName": "base",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "alumnoId",
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_porcion_alimento_alumnoId_alimentoId",
+            "unique": false,
+            "columnNames": [
+              "alumnoId",
+              "alimentoId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_porcion_alimento_alumnoId_alimentoId` ON `${TABLE_NAME}` (`alumnoId`, `alimentoId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "alimento",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "alumnoId",
+              "alimentoId"
+            ],
+            "referencedColumns": [
+              "alumnoId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "registro_comida",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `comidaPlanificadaId` TEXT NOT NULL, `versionId` TEXT NOT NULL, `fecha` TEXT NOT NULL, `modalidad` TEXT NOT NULL, `descripcion` TEXT, `copiaComida` TEXT NOT NULL, `creadoEnMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "comidaPlanificadaId",
+            "columnName": "comidaPlanificadaId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "versionId",
+            "columnName": "versionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fecha",
+            "columnName": "fecha",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "modalidad",
+            "columnName": "modalidad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "descripcion",
+            "columnName": "descripcion",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "copiaComida",
+            "columnName": "copiaComida",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creadoEnMillis",
+            "columnName": "creadoEnMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_registro_comida_alumnoId_comidaPlanificadaId_fecha",
+            "unique": true,
+            "columnNames": [
+              "alumnoId",
+              "comidaPlanificadaId",
+              "fecha"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_registro_comida_alumnoId_comidaPlanificadaId_fecha` ON `${TABLE_NAME}` (`alumnoId`, `comidaPlanificadaId`, `fecha`)"
+          },
+          {
+            "name": "index_registro_comida_alumnoId_fecha",
+            "unique": false,
+            "columnNames": [
+              "alumnoId",
+              "fecha"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_registro_comida_alumnoId_fecha` ON `${TABLE_NAME}` (`alumnoId`, `fecha`)"
+          }
+        ]
+      },
+      {
+        "tableName": "alimento_consumido",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`registroId` TEXT NOT NULL, `orden` INTEGER NOT NULL, `alumnoId` TEXT NOT NULL, `alimentoId` TEXT NOT NULL, `porcionId` TEXT NOT NULL, `cantidadCentesimas` INTEGER NOT NULL, PRIMARY KEY(`registroId`, `orden`), FOREIGN KEY(`registroId`) REFERENCES `registro_comida`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "registroId",
+            "columnName": "registroId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orden",
+            "columnName": "orden",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alimentoId",
+            "columnName": "alimentoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "porcionId",
+            "columnName": "porcionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cantidadCentesimas",
+            "columnName": "cantidadCentesimas",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "registroId",
+            "orden"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_alimento_consumido_registroId",
+            "unique": false,
+            "columnNames": [
+              "registroId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_alimento_consumido_registroId` ON `${TABLE_NAME}` (`registroId`)"
+          },
+          {
+            "name": "index_alimento_consumido_alumnoId",
+            "unique": false,
+            "columnNames": [
+              "alumnoId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_alimento_consumido_alumnoId` ON `${TABLE_NAME}` (`alumnoId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "registro_comida",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "registroId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "registro_peso",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `fecha` TEXT NOT NULL, `decimasKg` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fecha",
+            "columnName": "fecha",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "decimasKg",
+            "columnName": "decimasKg",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_registro_peso_alumnoId_fecha",
+            "unique": true,
+            "columnNames": [
+              "alumnoId",
+              "fecha"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_registro_peso_alumnoId_fecha` ON `${TABLE_NAME}` (`alumnoId`, `fecha`)"
+          }
+        ]
+      },
+      {
+        "tableName": "foto_progreso",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, `fecha` TEXT NOT NULL, `creadoEnMillis` INTEGER NOT NULL, `bytesLocal` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alumnoId",
+            "columnName": "alumnoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fecha",
+            "columnName": "fecha",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creadoEnMillis",
+            "columnName": "creadoEnMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bytesLocal",
+            "columnName": "bytesLocal",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_foto_progreso_alumnoId_fecha",
+            "unique": false,
+            "columnNames": [
+              "alumnoId",
+              "fecha"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_foto_progreso_alumnoId_fecha` ON `${TABLE_NAME}` (`alumnoId`, `fecha`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0cf7186222cfcf4362f5dd894ce9ea87')"
+    ]
+  }
+}
