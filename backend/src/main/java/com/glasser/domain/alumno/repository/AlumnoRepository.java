@@ -36,6 +36,18 @@ public interface AlumnoRepository extends JpaRepository<Alumno, UUID> {
 	List<Alumno> findAllByCoachId(UUID coachId);
 
 	/**
+	 * Alumnos del coach que entran al tablero y a las alertas: ACTIVOS y con el consentimiento aceptado. Los
+	 * pausados, dados de baja e invitados quedan afuera. Trae el usuario (nombre) en la misma consulta.
+	 */
+	@Query("""
+			select a from Alumno a
+			join fetch a.usuario
+			where a.coach.id = :coachId and a.estado = com.glasser.domain.alumno.entity.EstadoAlumno.ACTIVO
+			and a.consentimientoEn is not null
+			""")
+	List<Alumno> findActivosConConsentimientoDelCoach(@Param("coachId") UUID coachId);
+
+	/**
 	 * UPDATE condicional (RNF-27): la inmutabilidad del consentimiento no depende de un {@code if} en
 	 * el service, la garantiza la base. Devuelve la cantidad de filas afectadas: 0 si ya había
 	 * consentimiento, incluso si dos requests concurrentes (ej. reintentos del outbox) llegan a la

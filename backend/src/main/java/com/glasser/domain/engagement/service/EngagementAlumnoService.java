@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EngagementAlumnoService {
 
-	private static final List<TipoEvento> TIPOS_QUE_CUENTAN = Arrays.stream(TipoEvento.values())
+	static final List<TipoEvento> TIPOS_QUE_CUENTAN = Arrays.stream(TipoEvento.values())
 			.filter(TipoEvento::cuentaParaRacha).toList();
 
 	private final AlumnoRepository alumnoRepository;

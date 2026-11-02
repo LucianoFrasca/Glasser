@@ -8,9 +8,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Date;
+import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.UUID;
 
 import com.glasser.TestcontainersConfiguration;
@@ -48,10 +53,19 @@ class EngagementIntegrationTests {
 	@Autowired
 	private JdbcTemplate jdbc;
 
+	/** Prefijo único por test: el alimento que crea se identifica por él y se borra al final. */
+	private final String prefijo = "Zr" + UUID.randomUUID().toString().substring(0, 8);
+
 	@BeforeEach
 	@AfterEach
 	void limpiar() {
-		jdbc.execute("TRUNCATE evento_actividad, registro_peso");
+		// TRUNCATE y no DELETE: los triggers de inmutabilidad rechazan el DELETE de filas del histórico.
+		jdbc.execute("TRUNCATE evento_actividad, registro_peso, serie_realizada, entrenamiento_realizado, ejercicio_rutina, "
+				+ "dia_rutina, version_rutina, rutina, alimento_consumido, registro_libre_comida, registro_comida, "
+				+ "alimento_planificado_comida, comida_planificada, dia_plan, version_plan, plan_alimentacion");
+		jdbc.update("DELETE FROM porcion_alimento WHERE alimento_id IN (SELECT id FROM alimento WHERE nombre LIKE ?)",
+				prefijo + "%");
+		jdbc.update("DELETE FROM alimento WHERE nombre LIKE ?", prefijo + "%");
 		jdbc.update("DELETE FROM restriccion_alumno");
 		jdbc.update("DELETE FROM alumno");
 		jdbc.update("DELETE FROM refresh_token");
@@ -113,6 +127,49 @@ class EngagementIntegrationTests {
 		return id;
 	}
 
+	/** Rutina de un día con un ejercicio del catálogo; devuelve el id del día. */
+	private String rutinaDeUnDia(String tokenCoach, AlumnoCreado alumno) throws Exception {
+		UUID ejercicio = jdbc.queryForObject("SELECT id FROM ejercicio ORDER BY nombre LIMIT 1", UUID.class);
+		mockMvc.perform(put("/api/alumnos/" + alumno.id() + "/rutina").contentType(MediaType.APPLICATION_JSON)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenCoach)
+				.content("{\"dias\":[{\"nombre\":\"Día 1\",\"ejercicios\":[{\"ejercicioId\":\"" + ejercicio
+						+ "\",\"series\":4,\"repeticionesMin\":8,\"repeticionesMax\":12,\"descansoSegundos\":90,"
+						+ "\"pideRir\":false}]}]}"))
+				.andExpect(status().isOk());
+		MvcResult rutina = mockMvc.perform(get("/api/alumno/rutina")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + alumno.token())).andReturn();
+		return json(rutina, "$.dias[0].id");
+	}
+
+	private ResultActions finalizar(String token, UUID sesion) throws Exception {
+		return mockMvc.perform(post("/api/alumno/entrenamientos/" + sesion + "/finalizar")
+				.contentType(MediaType.APPLICATION_JSON).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+				.content("{\"finalizadoEn\":\"" + Instant.now() + "\"}"));
+	}
+
+	/** Plan con Desayuno el lunes (1 porción de un alimento propio de la prueba); devuelve el id de la comida. */
+	private String planConUnaComidaElLunes(String tokenCoach, AlumnoCreado alumno) throws Exception {
+		UUID alimento = UUID.randomUUID();
+		UUID porcion = UUID.randomUUID();
+		jdbc.update("INSERT INTO alimento (id, nombre, fuente, creado_en) VALUES (?, ?, 'CURADURIA', now())", alimento,
+				prefijo + " Avena");
+		jdbc.update("INSERT INTO porcion_alimento (id, alimento_id, descripcion, gramos, kcal, proteinas, carbohidratos, grasas, es_base) "
+				+ "VALUES (?, ?, '1 porción (100 g)', 100, 100, 10, 20, 5, true)", porcion, alimento);
+		mockMvc.perform(put("/api/alumnos/" + alumno.id() + "/plan-alimentacion").contentType(MediaType.APPLICATION_JSON)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenCoach)
+				.content("{\"dias\":[{\"diaSemana\":\"LUNES\",\"comidas\":[{\"nombre\":\"Desayuno\",\"alimentos\":[{\"alimentoId\":\""
+						+ alimento + "\",\"porcionId\":\"" + porcion + "\",\"cantidad\":1}]}]}]}"))
+				.andExpect(status().isOk());
+		MvcResult plan = mockMvc.perform(get("/api/alumno/plan-alimentacion")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + alumno.token())).andReturn();
+		return json(plan, "$.dias[0].comidas[0].id");
+	}
+
+	private ResultActions registrarComida(String token, String cuerpo) throws Exception {
+		return mockMvc.perform(post("/api/alumno/registros-comida").contentType(MediaType.APPLICATION_JSON)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + token).content(cuerpo));
+	}
+
 	private int eventos(String tipo) {
 		return jdbc.queryForObject("SELECT count(*) FROM evento_actividad WHERE tipo = ?", Integer.class, tipo);
 	}
@@ -165,6 +222,51 @@ class EngagementIntegrationTests {
 
 		assertThatThrownBy(() -> jdbc.update(sql, UUID.randomUUID(), UUID.fromString(alumno.id()), origen))
 				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	// ---- un evento por entrenamiento finalizado y por comida registrada ----
+
+	@Test
+	void finalizarUnEntrenamientoCreaExactamenteUnEventoYElReintentoIdempotenteNoCreaOtro() throws Exception {
+		String coach = tokenDeCoachNuevo("coach@ejemplo.com");
+		AlumnoCreado alumno = alumnoDe(coach, "juan@ejemplo.com");
+		String dia = rutinaDeUnDia(coach, alumno);
+		UUID sesion = UUID.randomUUID();
+		Instant inicio = Instant.now().minus(1, ChronoUnit.HOURS);
+		mockMvc.perform(post("/api/alumno/entrenamientos").contentType(MediaType.APPLICATION_JSON)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + alumno.token())
+				.content("{\"id\":\"" + sesion + "\",\"diaRutinaId\":\"" + dia + "\",\"iniciadoEn\":\"" + inicio + "\"}"))
+				.andExpect(status().isCreated());
+		assertThat(eventos("ENTRENAMIENTO_FINALIZADO")).isZero();
+
+		finalizar(alumno.token(), sesion).andExpect(status().isOk());
+		assertThat(eventos("ENTRENAMIENTO_FINALIZADO")).isEqualTo(1);
+
+		finalizar(alumno.token(), sesion).andExpect(status().isOk());
+		assertThat(eventos("ENTRENAMIENTO_FINALIZADO")).isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT referencia_id FROM evento_actividad WHERE tipo = 'ENTRENAMIENTO_FINALIZADO'",
+				UUID.class)).isEqualTo(sesion);
+	}
+
+	@Test
+	void registrarUnaComidaCreaExactamenteUnEventoYElReintentoIdempotenteNoCreaOtro() throws Exception {
+		String coach = tokenDeCoachNuevo("coach@ejemplo.com");
+		AlumnoCreado alumno = alumnoDe(coach, "juan@ejemplo.com");
+		String comida = planConUnaComidaElLunes(coach, alumno);
+		LocalDate lunes = LocalDate.now(ZoneOffset.UTC).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+		UUID registro = UUID.randomUUID();
+		String pedido = "{\"id\":\"" + registro + "\",\"comidaPlanificadaId\":\"" + comida + "\",\"fecha\":\"" + lunes
+				+ "\",\"modalidad\":\"PLAN_COMPLETO\"}";
+
+		registrarComida(alumno.token(), pedido).andExpect(status().isCreated());
+		assertThat(eventos("COMIDA_REGISTRADA")).isEqualTo(1);
+
+		registrarComida(alumno.token(), pedido).andExpect(status().isOk());
+		assertThat(eventos("COMIDA_REGISTRADA")).isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT referencia_id FROM evento_actividad WHERE tipo = 'COMIDA_REGISTRADA'",
+				UUID.class)).isEqualTo(registro);
+		assertThat(jdbc.queryForObject("SELECT fecha_local FROM evento_actividad WHERE tipo = 'COMIDA_REGISTRADA'",
+				Date.class).toLocalDate()).isEqualTo(lunes);
 	}
 
 	// ---- racha ----

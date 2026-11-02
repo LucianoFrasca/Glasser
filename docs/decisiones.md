@@ -1455,6 +1455,59 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   racha vigente y todavía no hubo actividad hoy. La respuesta incluye `diasActivosEstaSemana` (del lunes a hoy).
 - Si el volumen lo pidiera, se puede cachear la máxima en una tabla sin cambiar el contrato.
 
+**D-126 — Alertas de inactividad: tabla, tipos y umbrales (parte 15a-2)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: `alerta_inactividad` (V12) guarda una alerta por `(alumno, tipo, semana_inicio)` (`UNIQUE`), con `estado`
+  `ABIERTA|VISTA` (CHECK), `creada_en`, `vista_en` (obligatorio si y solo si está `VISTA`), `valor` y `notificada_en`
+  (reservado para el push, D-05: hoy nadie lo escribe). `semana_inicio` es el lunes de la semana en la zona del alumno.
+- Tipos y umbrales: `INACTIVIDAD` (3 o más días sin entrenamiento ni comida; si nunca hubo actividad, se cuenta desde que
+  aceptó el consentimiento), `SIN_ENTRENAR` (0 entrenamientos finalizados en la semana en curso, desde el jueves) y
+  `RACHA_PERDIDA` (D-128). El peso sin cargar no genera alerta. `valor` lleva los días sin actividad (`INACTIVIDAD`) o los
+  días de la racha perdida (`RACHA_PERDIDA`); es `null` en `SIN_ENTRENAR`.
+- Una alerta `VISTA` sigue ocupando su clave: no se regenera esa semana; la semana siguiente es otra clave y puede nacer una
+  nueva. Las alertas ya creadas no se modifican salvo para pasarlas a `VISTA`.
+- Solo cuentan los alumnos `ACTIVO` con consentimiento aceptado: pausados, dados de baja, invitados y sin consentimiento no
+  generan alertas ni aparecen en el tablero.
+- Los criterios viven en `ReglasDeAlertas`, una función pura como `CalculadoraDeRacha`.
+
+**D-127 — El tablero genera las alertas al leerse, con consultas agregadas (parte 15a-2)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: sin job `@Scheduled`: `GET /api/coach/tablero` evalúa a los alumnos y crea las alertas que falten con un solo
+  `INSERT ... ON CONFLICT (alumno_id, tipo, semana_inicio) DO NOTHING` (idempotente y seguro con lecturas concurrentes). Por eso
+  el método es `@Transactional` de escritura. Las alertas se materializan recién cuando el coach abre el tablero: sin push
+  (D-05) no hay nadie a quien avisar antes, y la parte de push podrá generarlas también desde un job sin cambiar la tabla.
+- Rendimiento: 5 consultas para todos los alumnos, no una por alumno (alumnos con su usuario, actividad agrupada por alumno,
+  tipo y día, comidas del plan vigente por día de la semana, alta de alertas, alertas abiertas). Hay un test con 30 alumnos
+  que verifica la cantidad de consultas y no el tiempo. El tablero reutiliza
+  `CalculadoraDeRacha` sobre los días ya agrupados.
+- Adherencia alimentaria: comidas registradas de lunes a hoy (cualquier modalidad; la `LIBRE` cuenta) sobre las comidas que el
+  plan vigente asigna en esos mismos días, con tope 1 y dos decimales; `null` si no hay plan vigente o el plan no asigna
+  comidas en esos días. Se mide con los eventos `COMIDA_REGISTRADA` (D-124), así que no incluye lo registrado antes de V11.
+  Es un conteo de comidas, no de macros: el tablero no calcula macros.
+- El tablero no incluye peso ni otros datos de salud. Los alumnos se ordenan por nombre y las alertas abiertas de cada uno van
+  de la más nueva a la más vieja. La semana y "hoy" se cortan con la zona de cada alumno.
+
+**D-128 — Criterio de `RACHA_PERDIDA` (parte 15a-2)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: se genera si la última racha del alumno (la corrida que termina en su última actividad) sumó al menos 3 días con
+  actividad, ya se cortó (3 o más días sin actividad, el mismo corte de D-125) y la última actividad fue hace 14 días o menos.
+  Su clave `semana_inicio` es el lunes de la semana de la última actividad, no el de la semana en curso: una racha cortada es
+  un solo hecho, aunque se vea en dos semanas, y una vez vista no vuelve a aparecer; si el alumno entrena de nuevo y pierde otra
+  racha en otra semana, nace otra alerta.
+- Límite conocido: el corte de la racha y el umbral de `INACTIVIDAD` son el mismo (3 días), así que `RACHA_PERDIDA` siempre
+  llega acompañada de `INACTIVIDAD`. Lo que las distingue es que `RACHA_PERDIDA` solo existe si hubo una racha de al menos 3
+  días, trae su largo en `valor`, es única por racha (no se repite cada semana) y deja de generarse a los 14 días. Si el
+  equipo prefiere otro criterio, es un cambio en `ReglasDeAlertas` sin migración.
+
+**D-129 — Listado y marca de vista de las alertas del coach (parte 15a-2)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: `GET /api/alumnos/{alumnoId}/alertas` devuelve las últimas 100 del alumno (cualquier estado), y no genera alertas.
+  `POST /api/alumnos/{alumnoId}/alertas/{alertaId}/vista` es idempotente: responde `200` con la alerta y no cambia `vista_en` si
+  ya estaba vista; `vista_en` se guarda a microsegundos, igual que la base. Un alumno o una alerta de otro coach, o una alerta
+  que no es de ese alumno, responden `404 NO_ENCONTRADO`, resuelto en la consulta por `alumno.coach_id` del token.
+- Fuera de esta parte: el push (D-05) y el rate limiting de los endpoints nuevos (`/api/coach/tablero` y las alertas), que
+  queda en D-20 junto con el resto de las lecturas autenticadas.
+
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).
 - Decisión: `LimiteDeCuerpoFilter` corre antes que la cadena de seguridad y responde `413`
