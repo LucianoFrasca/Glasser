@@ -50,6 +50,7 @@ import com.glasser.android.feature.rutinas.ui.rememberResources
 fun EntrenarScreen(
     onIrAHoy: () -> Unit,
     onIrANutricion: () -> Unit,
+    onIrAProgreso: () -> Unit,
     onSesionIniciada: (entrenamientoId: String, ejercicioRutinaId: String) -> Unit,
     onContinuar: (entrenamientoId: String) -> Unit,
     viewModel: InicioAlumnoViewModel,
@@ -74,6 +75,7 @@ fun EntrenarScreen(
         snackbarHostState = snackbarHostState,
         onIrAHoy = onIrAHoy,
         onIrANutricion = onIrANutricion,
+        onIrAProgreso = onIrAProgreso,
         onEmpezar = viewModel::onEmpezar,
         onContinuar = onContinuar,
         onReintentar = viewModel::onReintentar,
@@ -86,6 +88,7 @@ fun EntrenarContent(
     snackbarHostState: SnackbarHostState,
     onIrAHoy: () -> Unit,
     onIrANutricion: () -> Unit,
+    onIrAProgreso: () -> Unit,
     onEmpezar: (diaRutinaId: String) -> Unit,
     onContinuar: (entrenamientoId: String) -> Unit,
     onReintentar: () -> Unit,
@@ -100,6 +103,7 @@ fun EntrenarContent(
                     onIrAHoy = onIrAHoy,
                     onIrAEntrenar = {},
                     onIrANutricion = onIrANutricion,
+                    onIrAProgreso = onIrAProgreso,
                 )
             }
         },
@@ -334,6 +338,7 @@ private fun EntrenarConRutinaPreview() {
             snackbarHostState = remember { SnackbarHostState() },
             onIrAHoy = {},
             onIrANutricion = {},
+            onIrAProgreso = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},
@@ -350,6 +355,7 @@ private fun EntrenarErrorPreview() {
             snackbarHostState = remember { SnackbarHostState() },
             onIrAHoy = {},
             onIrANutricion = {},
+            onIrAProgreso = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},

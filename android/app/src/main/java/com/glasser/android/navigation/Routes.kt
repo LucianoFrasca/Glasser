@@ -151,3 +151,29 @@ internal data class AlumnoEscanearCodigo(val reemplazaClave: String? = null)
 /** La Carga manual de un alimento, con el [codigo] ya completado si vino del escáner. */
 @Serializable
 internal data class AlumnoCargarAlimento(val codigo: String? = null, val reemplazaClave: String? = null)
+
+/** Progreso: peso, historial y fotos. Cuarto destino de la barra inferior del alumno (parte 13c). */
+@Serializable
+internal object AlumnoProgreso
+
+/**
+ * Registrar peso, fuera de la barra inferior y sobre Progreso. Con [fecha] (ISO) cambia el peso de ese día; sin ella registra uno
+ * nuevo. El ViewModel valida que sea uno de los 7 días permitidos: una fecha armada desde afuera no abre otra cosa.
+ */
+@Serializable
+internal data class AlumnoRegistrarPeso(val fecha: String? = null)
+
+/** Cámara, galería y vista previa de una foto nueva. Va fuera de la barra inferior, sobre Progreso. */
+@Serializable
+internal object AlumnoNuevaFoto
+
+/** La grilla completa de las fotos de progreso ("Ver todas"). Va fuera de la barra inferior, sobre Progreso. */
+@Serializable
+internal object AlumnoFotosDeProgreso
+
+/** La foto [fotoId] en grande. El repositorio la resuelve contra el alumno de la sesión: una foto ajena no existe. */
+@Serializable
+internal data class AlumnoFotoAmpliada(val fotoId: String)
+
+/** Clave con la que Registrar peso y Nueva foto le dejan a Progreso el aviso de lo que se guardó. */
+internal const val CLAVE_AVISO_DE_PROGRESO = "avisoDeProgreso"

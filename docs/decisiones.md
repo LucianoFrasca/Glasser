@@ -1620,6 +1620,90 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   rechaza con `Inesperado` cualquier `Content-Type` que no sea `image/jpeg` (el backend siempre responde así, D-120) antes de
   escribir nada. Junto con el tope de 5 MB, nada que no sea una foto termina en `filesDir/progreso/`.
 
+**D-139 — Coil para mostrar las fotos de progreso (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- Se suma `io.coil-kt.coil3:coil-compose` 3.3.0 al catálogo. El encargo y la lista del stack daban a Coil por incluido, pero no estaba
+  en `libs.versions.toml` ni en el `build.gradle.kts`. Se justifica: carga archivos y `content://` con muestreo al tamaño de la celda y
+  respeta la rotación EXIF, que a mano habría que reescribir (bitmaps, caché, hilos) para una grilla de hasta 100 fotos. Solo
+  se usa para mostrar (`GlassPhotoThumb`, vista previa, foto ampliada); no baja nada de la red (la descarga es `descargarFoto`).
+
+**D-140 — La foto de la cámara va a un archivo temporal del caché con un `FileProvider` no exportado (parte 13c, D-137)**
+- Estado: CERRADA (2026-11-01).
+- Es un dato de salud: no se guarda en MediaStore ni en la galería. CameraX (`LifecycleCameraController`, solo `IMAGE_CAPTURE`) escribe en
+  `cache/progreso_camara/` y `guardarFoto` recibe la URI de un `FileProvider` con `exported=false`, `grantUriPermissions=true` (obligatorio, ver D-149) y
+  `cache-path` limitado a ese subdirectorio (`res/xml/progreso_file_paths.xml`). La pantalla borra el temporal al guardar, al
+  "Sacar otra", al salir (no al girar la pantalla, por eso el nombre del archivo va en `rememberSaveable`, D-149) y al abrir sin vista previa (barre lo que
+  dejó un cierre brusco). La galería usa el Photo Picker (`content://` propio, sin permiso); cancelarlo no muestra nada.
+- El permiso se pide en Nueva foto, con una pantalla previa; "Abrir ajustes" aparece solo si el sistema ya no deja preguntar
+  (`shouldShowRequestPermissionRationale` en falso tras negarlo) y siempre queda la galería. La pantalla sigue encendida solo con la
+  cámara abierta y el disparador suena con `MediaActionSound` (respeta el obturador obligado de cada país).
+
+**D-141 — Sin "Deshacer" al guardar el peso; el aviso vuelve a Progreso por el `SavedStateHandle` (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- La cola no retiene un peso para deshacerlo (la ventana de 5 s es de las series), así que se saca de la spec: el aviso es "Peso guardado"
+  o "Peso guardado. Se sube cuando vuelva la conexión" (según `Conectividad.hayConexion()` al guardar). Para corregir un peso se usa
+  "Cambiar peso" en la fila del historial, que reemplaza el del día. Lo mismo vale para las fotos, que se borran desde la ampliada.
+- Registrar peso y Nueva foto le dejan el aviso a Progreso con `previousBackStackEntry.savedStateHandle` (enum `AvisoDeProgreso`) y
+  Progreso lo muestra en su `Snackbar` y lo borra: así sobrevive a la navegación y no hay un singleton de avisos.
+
+**D-142 — Orden de la barra inferior del alumno: Hoy, Entrenar, Nutrición, Progreso (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- Con Nutrición ya en la barra (12b), Progreso queda 4.º, como en la preentrega; "Perfil" cerrará los 5. `DestinoAlumno.PROGRESO` y la
+  pestaña `ic_chart` ("Progreso, pestaña 4 de 4"). Progreso se apila sobre Hoy como Entrenar y Nutrición (las pestañas no se acumulan).
+
+**D-143 — Fila de sincronización de Progreso sin antirrebote y "sin conexión" tomado del refresco (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- Desvío de entrenamiento.md 0.5: no hay antirrebote de 5 s para "Sin enviar" ni la cuenta por registros de la cola; la fila cuenta los
+  pesos y fotos en estado pendiente que ya expone `ProgresoRepository`, y las marcas por fila salen del estado. Con señal, un peso
+  recién guardado puede mostrarse "Sin enviar" un instante. "Sin conexión" es que el último `refrescar()` falló con `SinConexion`:
+  no hay un flujo de conectividad en vivo. Un rechazo definitivo (4xx) reemplaza la fila por un banner por fotos y otro por pesos.
+- El aviso de datos de salud queda sin "se guardan cifrados": no está confirmado con backend (spec, "A confirmar" 5).
+
+**D-144 — "Ver todas" y foto ampliada con una lista compartida; fecha de la foto = hoy; selector de 7 días (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- Progreso muestra las 6 fotos más recientes y, si hay más, "Ver todas" abre una grilla perezosa con todas (hasta 100 sin armar 100 celdas
+  de golpe). La ampliada pagina la misma lista (deslizar o botones), sin zoom, y se cierra sola al borrar la última. Un borrado sin red
+  deja la foto donde estaba (D-132). Una foto sin archivo se baja al abrirla, sin repetir el pedido mientras se baja.
+- La foto se guarda con la fecha de hoy: la spec no pide elegirla. El selector de "Otro día" ofrece hoy y los 6 anteriores (7 filas):
+  el repositorio acepta hasta 7 días atrás, pero el backend mide la ventana en UTC y el octavo día puede rechazarse (D-115).
+
+**D-145 — Controles de la cámara: franja negra al 50 % y tokens propios (parte 13c)**
+- Estado: CERRADA (2026-11-01).
+- La spec pedía una franja negra al 40 % detrás de los controles "sin verificar". Con una vista previa blanca, el 40 % deja el ícono del botón
+  en 2,5:1 y no llega a 3:1; al 50 % da 3,3:1 (`ContrastTest`). Quedan los tokens `photoStrip` (negro 60 %, fecha de la miniatura sobre
+  cualquier foto, 5,7:1 sobre blanco) y `cameraScrim` (negro 50 %) en `GlassColors`.
+
+**D-146 — Sin consentimiento: error tipado, marca local y tarjeta en lugar de las fotos (parte 13c, revisión)**
+- Estado: CERRADA (2026-11-01).
+- `ErrorDeProgreso.SinConsentimiento`: `ProgresoRepositoryImpl` mapea el `409` `CONSENTIMIENTO_REQUERIDO` de las llamadas en línea (refrescar, borrar peso y foto, descargar). `registrarPeso` y `guardarFoto` no tocan la red: un `409` al enviar lo ve la cola como rechazo definitivo (D-131) y la fila queda en ERROR. Otro `409` sigue siendo `Inesperado`.
+- Para saberlo antes de intentar, `ProgresoRepository.observarConsentimiento()` lee la marca local `consentimiento_local` (D-63) del alumno de la sesión por el `ConsentimientoLocalDao`. La pantalla pide consentimiento si la marca falta o si el último intento devolvió `SinConsentimiento` (un refresco bueno lo limpia; uno sin red no lo toca).
+- Progreso reemplaza la sección Fotos (y "Sacá una foto") por la tarjeta "Necesitamos tu consentimiento" con "Revisar consentimiento" (va a `Consentimiento`); el peso sigue disponible. Nueva foto no abre cámara ni galería sin consentimiento: muestra la misma tarjeta. Tras aceptar, la pantalla de consentimiento lleva a Hoy.
+
+**D-147 — "Sin conexión" se vuelve a revisar al volver a la pantalla; borrar peso avisa y no responde (parte 13c, revisión)**
+- Estado: CERRADA (2026-11-01).
+- No existe un monitor de red en vivo: Hoy y Entrenar también toman "sin conexión" del resultado de su refresco. Progreso hace lo mismo y suma un refresco en cada `ON_RESUME` (la primera vez no repite el de la apertura). No hay refresco al volver la red sin salir de la pantalla: haría falta un `NetworkCallback` en la capa de datos (pendiente).
+- Mientras se borra un peso las filas no responden y una barra lo dice; con `sinConexion` el diálogo de borrar muestra "Para borrar necesitás conexión." antes de confirmar. El botón sigue habilitado: el aviso puede estar viejo y el repositorio falla al instante si todavía no hay red.
+
+**D-148 — Antirrebote de "Sin enviar", esqueleto de carga e historial de 30 filas (parte 13c, revisión)**
+- Estado: CERRADA (2026-11-01).
+- "Sin enviar" espera los 5 s de `ANTIRREBOTE_SIN_ENVIAR` (el de Hoy). Los pesos no traen fecha de guardado: cuentan desde que el ViewModel los ve pendientes; una foto cuenta desde su `creadaEn`. El ViewModel se vuelve a armar justo cuando alguno madura. La fila de sync y las marcas usan ese conjunto; lo rechazado (4xx) se ve al instante. Los banners de rechazo quedan arriba y la fila debajo (sin fila si no hay nada más que decir).
+- Esqueleto de tres bloques solo con Room vacío y la primera respuesta de la red pendiente, con tope de 10 s; nunca bloquea.
+- El historial muestra los últimos 30 pesos y "Ver todos (n)" los despliega en el lugar, "Ver menos" los vuelve a plegar. El gráfico usa todos.
+
+**D-149 — Seguridad de las fotos temporales y de la pantalla (parte 13c, revisión de seguridad)**
+- Estado: CERRADA (2026-11-01).
+- `grantUriPermissions` queda en `"true"`: el `FileProvider` de AndroidX lo exige y con `"false"` lanza `SecurityException: Provider must grant uri permissions` al instalarse el proveedor, lo que tira abajo toda la app al arrancar (lo detectó la corrida instrumentada en el emulador; la revisión de seguridad había sugerido `"false"`). La exposición sigue cerrada: el proveedor no está exportado y el código nunca concede el permiso a otra app (no hay `Intent` con `FLAG_GRANT_*`). Si alguien lo vuelve a poner en `"false"`, la app no arranca y toda la suite instrumentada falla de entrada. El nombre del temporal (no su ruta absoluta) es lo que guarda `rememberSaveable`, y se resuelve siempre contra `cache/progreso_camara/`.
+- Una captura que termina cuando la pantalla ya no está activa borra el archivo en vez de publicarlo; el obturador suena recién al guardarse.
+- El cierre de sesión (`DatosLocalesDeUsuario`, también el login) barre los temporales y vacía la caché de memoria de Coil (`LimpiadorDeFotosEnCache`). No se barre al iniciar la app: Nueva foto ya limpia al abrirse sin vista previa.
+- `FLAG_SECURE` mientras están visibles Nueva foto y la foto ampliada, y `setRecentsScreenshotEnabled(false)` desde Android 13 (`PantallaProtegida`, con cuenta de pantallas): bloquea las capturas de pantalla de esas dos pantallas, los diálogos son otra ventana y quedan afuera.
+
+**D-150 — Detalles de UX de la revisión de la parte 13c**
+- Estado: CERRADA (2026-11-01).
+- La háptica `Confirm` es solo la de Progreso al mostrar el aviso de guardado (Registrar peso y Nueva foto no la repiten; `Reject` sigue en Registrar peso). El obturador suena al guardarse la captura.
+- "Registrá tu peso" del estado vacío va en el pie fijo (en la tarjeta con la fuente grande). El selector de "Otro día" usa `selectable(RadioButton)` con una tilde. La foto ampliada sin red ni archivo dice "Para ver esta foto necesitás conexión." con "Reintentar". "Ver todas" sin fotos dice "Todavía no tenés fotos". Una miniatura sin imagen muestra el ícono de imagen.
+- A verificar en dispositivo: el foco inicial de TalkBack en "Cancelar" de los diálogos de borrado.
+
+
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).
 - Decisión: `LimiteDeCuerpoFilter` corre antes que la cadena de seguridad y responde `413`

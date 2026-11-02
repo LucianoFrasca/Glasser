@@ -144,6 +144,8 @@ data class GlassColors(
     val limeGlow: Color,
     val focusRing: Color,
     val cardShadow: Color,
+    val photoStrip: Color,
+    val cameraScrim: Color,
 ) {
     companion object {
         val Default = GlassColors(
@@ -190,6 +192,8 @@ data class GlassColors(
             limeGlow = GlassPalette.Lime.copy(alpha = 0.24f),
             focusRing = GlassPalette.White,
             cardShadow = GlassPalette.Black.copy(alpha = 0.20f),
+            photoStrip = GlassPalette.Black.copy(alpha = 0.60f),
+            cameraScrim = GlassPalette.Black.copy(alpha = 0.50f),
         )
     }
 }

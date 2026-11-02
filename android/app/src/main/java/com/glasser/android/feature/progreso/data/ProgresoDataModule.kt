@@ -33,6 +33,9 @@ abstract class ProgresoDataModule {
     abstract fun compresorDeFotos(impl: CompresorDeFotosAndroid): CompresorDeFotos
 
     @Binds
+    abstract fun limpiadorDeFotosEnCache(impl: LimpiadorDeFotosEnCacheAndroid): LimpiadorDeFotosEnCache
+
+    @Binds
     @IntoSet
     abstract fun manejadorPesoRegistrado(impl: ManejadorPesoRegistrado): ManejadorDeOperacion
 

@@ -12,6 +12,7 @@ import com.glasser.android.feature.alumnos.data.ConsentimientoLocalEntity
 import com.glasser.android.feature.entrenamiento.data.DescansoEntity
 import com.glasser.android.feature.entrenamiento.data.EstadoEntrenamiento
 import com.glasser.android.feature.progreso.data.AlmacenDeFotos
+import com.glasser.android.feature.progreso.data.LimpiadorDeFotosEnCache
 import com.glasser.android.feature.progreso.data.FotoProgresoEntity
 import com.glasser.android.feature.progreso.data.RegistroPesoEntity
 import com.glasser.android.feature.rutinas.data.DiaRutinaVigenteEntity
@@ -160,7 +161,7 @@ class DatosLocalesDeUsuarioTest {
         DatosLocalesDeUsuarioRoom(
             RoomTransactionRunner(db), db.alumnoDao(), db.rutinaDao(), db.entrenamientoDao(), db.descansoDao(),
             db.planAlimentacionDao(), db.registroComidaDao(), db.alimentoDao(), db.registroPesoDao(), db.fotoProgresoDao(),
-            almacen,
+            almacen, LimpiadorDeFotosEnCache { },
         ).borrar()
     }
 

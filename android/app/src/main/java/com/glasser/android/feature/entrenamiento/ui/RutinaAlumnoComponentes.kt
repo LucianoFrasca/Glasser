@@ -45,20 +45,22 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /** Destinos de la barra inferior del alumno, en el orden en que se muestran. */
-internal enum class DestinoAlumno { HOY, ENTRENAR, NUTRICION }
+internal enum class DestinoAlumno { HOY, ENTRENAR, NUTRICION, PROGRESO }
 
-/** La barra inferior del alumno. Hoy, Entrenar y Nutrición la comparten. */
+/** La barra inferior del alumno. Hoy, Entrenar, Nutrición y Progreso la comparten. */
 @Composable
 internal fun BarraDeNavegacionAlumno(
     seleccionado: DestinoAlumno,
     onIrAHoy: () -> Unit,
     onIrAEntrenar: () -> Unit,
     onIrANutricion: () -> Unit,
+    onIrAProgreso: () -> Unit,
 ) {
     val destinos = listOf(
         GlassNavDestination(stringResource(R.string.alumno_nav_hoy), R.drawable.ic_house),
         GlassNavDestination(stringResource(R.string.alumno_nav_entrenar), R.drawable.ic_dumbbell),
         GlassNavDestination(stringResource(R.string.alumno_nav_nutricion), R.drawable.ic_utensils),
+        GlassNavDestination(stringResource(R.string.alumno_nav_progreso), R.drawable.ic_chart),
     )
     GlassBottomNav(
         destinations = destinos,
@@ -68,6 +70,7 @@ internal fun BarraDeNavegacionAlumno(
                 DestinoAlumno.HOY -> onIrAHoy()
                 DestinoAlumno.ENTRENAR -> onIrAEntrenar()
                 DestinoAlumno.NUTRICION -> onIrANutricion()
+                DestinoAlumno.PROGRESO -> onIrAProgreso()
             }
         },
     )

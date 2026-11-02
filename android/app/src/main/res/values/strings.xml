@@ -896,4 +896,154 @@
     <string name="nutricion_cargar_error_guardar">No pudimos guardar el alimento. Probá de nuevo.</string>
     <string name="nutricion_cargar_descartar_titulo">¿Descartar el alimento?</string>
     <string name="nutricion_cargar_descartar_cuerpo">Todavía no lo guardaste.</string>
+
+    <!-- Progreso del alumno (parte 13c, docs/diseno/progreso.md) -->
+    <string name="alumno_nav_progreso">Progreso</string>
+    <string name="progreso_titulo">Progreso</string>
+    <string name="progreso_cerrar_cd">Cerrar</string>
+    <string name="progreso_volver_cd">Volver</string>
+
+    <string name="progreso_peso_actual">Tu peso actual</string>
+    <string name="progreso_kg_valor">%1$s kg</string>
+    <string name="progreso_kg_cd">%1$s kilos</string>
+    <string name="progreso_peso_actual_cd">Tu peso actual, %1$s kilos, %2$s</string>
+    <string name="progreso_registrado_hoy">Registrado hoy</string>
+    <string name="progreso_registrado_ayer">Registrado ayer</string>
+    <string name="progreso_registrado_el">Registrado el %1$s</string>
+    <string name="progreso_primer_registro">Es tu primer registro</string>
+    <string name="progreso_inicio_bajo">Bajaste %1$s kg desde el inicio</string>
+    <string name="progreso_inicio_subio">Subiste %1$s kg desde el inicio</string>
+    <string name="progreso_inicio_igual">Igual que al inicio</string>
+    <string name="progreso_anterior_menos">%1$s kg menos que la última vez</string>
+    <string name="progreso_anterior_mas">%1$s kg más que la última vez</string>
+    <string name="progreso_anterior_igual">Igual que la última vez</string>
+
+    <string name="progreso_historial_titulo">Historial de peso</string>
+    <string name="progreso_fotos_titulo">Fotos (%1$d)</string>
+    <string name="progreso_ver_todas">Ver todas</string>
+    <string name="progreso_registrar_peso">Registrá tu peso</string>
+    <string name="progreso_sacar_foto">Sacá una foto</string>
+    <string name="progreso_vacio_titulo">Empezá a seguir tu progreso</string>
+    <string name="progreso_vacio_cuerpo">Registrá tu peso y sumá fotos para ver cómo avanzás. Tu coach también puede ver tu peso.</string>
+    <string name="progreso_cargando">Cargando tu progreso…</string>
+    <string name="progreso_borrando">Borrando…</string>
+    <string name="progreso_historial_ver_todos">Ver todos (%1$d)</string>
+    <string name="progreso_historial_ver_menos">Ver menos</string>
+    <string name="progreso_consentimiento_titulo">Necesitamos tu consentimiento</string>
+    <string name="progreso_consentimiento_cuerpo">Para guardar tus fotos y tu peso necesitamos tu consentimiento para tratar tus datos de salud. Podés revisarlo y aceptarlo cuando quieras.</string>
+    <string name="progreso_consentimiento_boton">Revisar consentimiento</string>
+    <string name="progreso_ampliada_sin_conexion">Para ver esta foto necesitás conexión.</string>
+    <string name="progreso_sin_fotos">Todavía no tenés fotos</string>
+    <string name="progreso_sin_peso">Todavía no registraste tu peso</string>
+    <string name="progreso_error_lectura">No pudimos mostrar tu progreso. Probá de nuevo.</string>
+    <string name="progreso_reintentar">Reintentar</string>
+    <string name="progreso_aviso_salud">Tus fotos y tu peso son datos de salud. Solo los ven vos y tu coach.</string>
+    <string name="progreso_grafico_cd">Gráfico de tu peso, de %1$s a %2$s kilos entre el %3$s y el %4$s</string>
+
+    <string name="progreso_sync_ok">Todo sincronizado</string>
+    <string name="progreso_sync_sin_conexion">Sin conexión. Todo se guarda en tu celular.</string>
+    <plurals name="progreso_sync_pendientes">
+        <item quantity="one">%d registro sin enviar</item>
+        <item quantity="other">%d registros sin enviar</item>
+    </plurals>
+    <plurals name="progreso_sync_sin_conexion_pendientes">
+        <item quantity="one">Sin conexión. %d registro sin enviar.</item>
+        <item quantity="other">Sin conexión. %d registros sin enviar.</item>
+    </plurals>
+    <plurals name="progreso_fotos_rechazadas">
+        <item quantity="one">%d foto no se pudo subir. Quedó guardada en tu celular, pero tu coach no la va a ver.</item>
+        <item quantity="other">%d fotos no se pudieron subir. Quedaron guardadas en tu celular, pero tu coach no las va a ver.</item>
+    </plurals>
+    <plurals name="progreso_pesos_rechazados">
+        <item quantity="one">%d peso no se pudo enviar. Quedó guardado en tu celular, pero tu coach no lo va a ver.</item>
+        <item quantity="other">%d pesos no se pudieron enviar. Quedaron guardados en tu celular, pero tu coach no los va a ver.</item>
+    </plurals>
+    <string name="progreso_marca_sin_enviar">Sin enviar</string>
+    <string name="progreso_marca_no_enviado">No se pudo enviar</string>
+    <string name="progreso_marca_subida">Subida</string>
+
+    <string name="progreso_fila_cd">%1$s, %2$s kilos</string>
+    <string name="progreso_fila_cd_estado">%1$s, %2$s kilos, %3$s</string>
+    <string name="progreso_fila_abrir">Ver opciones del peso</string>
+    <string name="progreso_detalle_titulo">Peso del %1$s</string>
+    <string name="progreso_detalle_cambiar">Cambiar peso</string>
+    <string name="progreso_detalle_borrar">Borrar peso</string>
+    <string name="progreso_detalle_cerrar">Cerrar</string>
+    <string name="progreso_borrar_peso_titulo">¿Borrar este peso?</string>
+    <string name="progreso_borrar_peso_cuerpo">Se borra el registro del %1$s (%2$s kg). Esta acción no se puede deshacer.</string>
+    <string name="progreso_borrar_cancelar">Cancelar</string>
+    <string name="progreso_borrar_confirmar">Borrar</string>
+    <string name="progreso_borrar_sin_conexion">Para borrar necesitás conexión.</string>
+    <string name="progreso_borrar_error">No pudimos borrar. Probá de nuevo.</string>
+    <string name="progreso_peso_borrado">Peso borrado</string>
+    <string name="progreso_foto_borrada">Foto borrada</string>
+    <string name="progreso_peso_guardado">Peso guardado</string>
+    <string name="progreso_peso_guardado_sin_conexion">Peso guardado. Se sube cuando vuelva la conexión</string>
+    <string name="progreso_foto_guardada">Foto guardada</string>
+    <string name="progreso_foto_guardada_sin_conexion">Foto guardada. Se sube cuando vuelva la conexión</string>
+
+    <string name="progreso_registrar_titulo">Registrá tu peso</string>
+    <string name="progreso_registrar_label">Peso (kg)</string>
+    <string name="progreso_registrar_unidad">kg</string>
+    <string name="progreso_registrar_hint">72</string>
+    <string name="progreso_registrar_campo_cd">Peso en kilos</string>
+    <string name="progreso_registrar_restar_cd">Restar 0,5 kilos</string>
+    <string name="progreso_registrar_sumar_cd">Sumar 0,5 kilos</string>
+    <string name="progreso_registrar_valor_cd">%1$s kilos</string>
+    <string name="progreso_fecha">Fecha</string>
+    <string name="progreso_fecha_hoy">Hoy</string>
+    <string name="progreso_fecha_ayer">Ayer</string>
+    <string name="progreso_fecha_otro">Otro día</string>
+    <string name="progreso_fecha_otro_elegida">Otro día: %1$s</string>
+    <string name="progreso_fecha_selector">Elegí el día</string>
+    <string name="progreso_fecha_ayuda">El %1$s. Si ya cargaste un peso ese día, se reemplaza.</string>
+    <string name="progreso_fecha_ayuda_reemplazo">Ya tenés un peso cargado el %1$s: %2$s kg. Se reemplaza por este.</string>
+    <string name="progreso_guardar_peso">Guardar peso</string>
+    <string name="progreso_error_rango">Ingresá un peso entre 20 y 500 kg.</string>
+    <string name="progreso_error_decimales">Usá un solo decimal, por ejemplo 72,5.</string>
+    <string name="progreso_error_numero">Ingresá un número válido.</string>
+    <string name="progreso_muy_distinto">Es muy distinto de tu último peso (%1$s kg). Revisalo antes de guardar.</string>
+    <string name="progreso_error_guardar_peso">No pudimos guardar tu peso. Probá de nuevo.</string>
+
+    <string name="progreso_camara_titulo">Sacá una foto</string>
+    <string name="progreso_camara_contexto">Para sacar la foto necesitamos usar la cámara.</string>
+    <string name="progreso_camara_continuar">Continuar</string>
+    <string name="progreso_camara_galeria_boton">Elegir de la galería</string>
+    <string name="progreso_camara_denegada">Sin permiso de cámara no podemos sacar la foto. Podés darlo o elegir una foto de tu galería.</string>
+    <string name="progreso_camara_dar_permiso">Dar permiso</string>
+    <string name="progreso_camara_bloqueada">Desactivaste el permiso de cámara. Para usarla, activalo en los ajustes de Glasser. También podés elegir una foto de tu galería.</string>
+    <string name="progreso_camara_abrir_ajustes">Abrir ajustes</string>
+    <string name="progreso_camara_sin_camara">Este celular no tiene cámara. Podés elegir una foto de tu galería.</string>
+    <string name="progreso_camara_error">No pudimos abrir la cámara. Probá de nuevo o elegí una foto de tu galería.</string>
+    <string name="progreso_camara_galeria_cd">Elegir de la galería</string>
+    <string name="progreso_camara_girar_cd">Girar cámara</string>
+    <string name="progreso_camara_disparar_cd">Sacar foto</string>
+    <string name="progreso_camara_cerrar_cd">Cerrar</string>
+
+    <string name="progreso_previa_titulo">Revisá tu foto</string>
+    <string name="progreso_previa_fecha">Fecha: %1$s</string>
+    <string name="progreso_previa_aviso">Esta foto es un dato de salud. Solo la ven vos y tu coach.</string>
+    <string name="progreso_previa_usar">Usar esta foto</string>
+    <string name="progreso_previa_otra">Sacar otra</string>
+    <string name="progreso_previa_preparando">Preparando foto…</string>
+    <string name="progreso_previa_imagen_cd">Foto para guardar</string>
+    <string name="progreso_error_foto_pesada">La foto es muy pesada. Probá con otra.</string>
+    <string name="progreso_error_foto_limite">Llegaste al máximo de 100 fotos. Borrá alguna para sumar otra.</string>
+    <string name="progreso_error_foto_espacio">No pudimos guardar la foto: tu celular no tiene espacio.</string>
+    <string name="progreso_error_foto_ilegible">No pudimos leer esa foto. Probá con otra.</string>
+    <string name="progreso_error_foto_guardar">No pudimos guardar la foto. Probá de nuevo.</string>
+
+    <string name="progreso_fotos_pantalla_titulo">Fotos</string>
+    <string name="progreso_miniatura_cd">Foto del %1$s</string>
+    <string name="progreso_miniatura_cd_estado">Foto del %1$s, %2$s</string>
+    <string name="progreso_miniatura_abrir">Abrir foto</string>
+    <string name="progreso_ampliada_cd">Foto del %1$s, %2$d de %3$d</string>
+    <string name="progreso_ampliada_anterior">Foto anterior</string>
+    <string name="progreso_ampliada_siguiente">Foto siguiente</string>
+    <string name="progreso_ampliada_borrar">Borrar foto</string>
+    <string name="progreso_ampliada_pendiente">Se sube cuando vuelva la conexión</string>
+    <string name="progreso_ampliada_error">No pudimos mostrar la foto</string>
+    <string name="progreso_ampliada_descargando">Descargando la foto…</string>
+    <string name="progreso_borrar_foto_titulo">¿Borrar esta foto?</string>
+    <string name="progreso_borrar_foto_cuerpo">Se borra la foto del %1$s de tu celular y de tu cuenta. Tu coach deja de verla. Esta acción no se puede deshacer.</string>
 </resources>

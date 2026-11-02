@@ -56,6 +56,24 @@
             android:exported="false" />
 
         <!--
+            Foto de progreso sacada con la camara (D-140): CameraX la deja en un archivo temporal del cache y el
+            repositorio lo lee por esta URI. No exportado y sin acceso a nada mas que el subdirectorio
+            `progreso_camara` del cache: la foto es un dato de salud y nunca llega a la galeria. El FileProvider de
+            AndroidX exige grantUriPermissions="true" (con "false" la app se cae al arrancar con "Provider must grant
+            uri permissions"); aun asi ninguna otra app accede: no esta exportado y el codigo nunca concede el permiso
+            a otra app (D-149).
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.progreso.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/progreso_file_paths" />
+        </provider>
+
+        <!--
             WorkManager se inicializa a demanda desde GlasserApplication (Configuration.Provider),
             con la fabrica de workers de Hilt. Por eso se quita su inicializador automatico.
         -->

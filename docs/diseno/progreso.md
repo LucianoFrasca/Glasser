@@ -158,7 +158,7 @@ Nuevos (todos justificados, ninguno global salvo la grilla):
 - **Contenido:** campo precargado con el último peso (o vacío con hint "72" si no hay ninguno), fecha "Hoy" seleccionada.
 - **Error de validación** (en el campo, `GlassErrorBanner` compacto): fuera de rango o formato inválido. "Guardar peso" queda deshabilitado con el valor vacío o inválido.
 - **Ya hay un peso ese día:** el texto de ayuda de la fecha cambia a "Ya tenés un peso cargado el {día}: {valor} kg. Se reemplaza por este." (texto, no solo color).
-- **Sin conexión / guardando:** igual que online (guarda en Room + outbox, vuelve a Progreso). Snackbar "Peso guardado" con "Deshacer" 5 s si la cola lo permite (ver A confirmar); sin red, el mensaje agrega "Se sube cuando vuelva la conexión".
+- **Sin conexión / guardando:** igual que online (guarda en Room + outbox, vuelve a Progreso). Snackbar "Peso guardado" (sin "Deshacer": la cola no lo admite, D-141); sin red, el mensaje agrega "Se sube cuando vuelva la conexión".
 - **Error al guardar localmente (raro):** `GlassErrorBanner` "No pudimos guardar tu peso. Probá de nuevo." y el valor se conserva.
 - Si el valor es muy distinto del último (más de 10 kg de diferencia): ayuda en `bodySmall` "Es muy distinto de tu último peso ({valor} kg). Revisalo antes de guardar." No bloquea.
 
@@ -222,7 +222,7 @@ Registrar peso
 - Ayuda: "Si ya cargaste un peso ese día, se reemplaza." / "Ya tenés un peso cargado el {día}: {valor} kg. Se reemplaza por este."
 - Botón: "Guardar peso"
 - Errores: "Ingresá un peso entre 20 y 500 kg." / "Usá un solo decimal, por ejemplo 72,5." / "Ingresá un número válido." / "Es muy distinto de tu último peso ({valor} kg). Revisalo antes de guardar." / "No pudimos guardar tu peso. Probá de nuevo."
-- Confirmación: "Peso guardado" / "Deshacer"
+- Confirmación: "Peso guardado" / "Peso guardado. Se sube cuando vuelva la conexión" (sin "Deshacer", D-141)
 - Detalle de fila: "Cambiar peso" / "Borrar peso"
 - Borrar peso (diálogo): título "¿Borrar este peso?" / cuerpo "Se borra el registro del {fecha} ({valor} kg). Esta acción no se puede deshacer." / botones "Cancelar" (foco inicial) y "Borrar"
 
@@ -267,7 +267,7 @@ Prohibido en todos los textos: "dieta", "tratamiento", "prescripción". Terminol
 - Botones pasan a dos líneas; con fuente grande "Sacá una foto" y "Registrá tu peso" se apilan a ancho completo; el pie fijo ocupa a lo sumo 40 % de la altura y, si no entra, **scrollea con el contenido** (no se fija) para no tapar el campo.
 - Registrar peso: chips de fecha en `FlowRow`; el campo y el stepper se apilan; el teclado (`imePadding`) no tapa "Guardar peso".
 
-**Contraste:** todo en `textPrimary`/`textSecondary` sobre tarjeta `Normal` (>= 7,2:1) o sobre el degradé (>= 4,59:1); `textTertiary` solo bajo el 30 % de la altura. La fecha de la miniatura va en blanco sobre franja negra al 60 % (>= 4,5:1 sobre cualquier foto; verificar con foto blanca). Los iconos de variación y de estado llevan texto al lado. Línea del gráfico lima sobre tarjeta (8,5:1). Errores siempre en `GlassErrorBanner`. Cámara: controles en `GlassIconButton` (blanco 10 % + borde 24 %, **no verificado sobre una vista previa de cámara clara**): sumar franja oscura translúcida (negro 40 %) detrás de los controles.
+**Contraste:** todo en `textPrimary`/`textSecondary` sobre tarjeta `Normal` (>= 7,2:1) o sobre el degradé (>= 4,59:1); `textTertiary` solo bajo el 30 % de la altura. La fecha de la miniatura va en blanco sobre franja negra al 60 % (>= 4,5:1 sobre cualquier foto; verificar con foto blanca). Los iconos de variación y de estado llevan texto al lado. Línea del gráfico lima sobre tarjeta (8,5:1). Errores siempre en `GlassErrorBanner`. Cámara: controles en `GlassIconButton` (blanco 10 % + borde 24 %, **no verificado sobre una vista previa de cámara clara**): sumar franja oscura translúcida detrás de los controles: negro al 50 % (el 40 % no llega a 3:1 sobre blanco, D-145).
 
 **Áreas táctiles:** disparador 72 dp; miniaturas >= 96 dp; filas >= 48 dp; chips 48 dp de área; iconos 48 dp; separación entre áreas de 8 dp o más.
 
@@ -300,10 +300,23 @@ Prohibido en todos los textos: "dieta", "tratamiento", "prescripción". Terminol
 3. **Gráfico de línea o solo lista:** DECIDIDO (2026-10-30): línea simple chica encima de la lista; si cuesta, queda solo la lista.
 4. **Consentimiento:** ¿el consentimiento actual (`alumnos.md`) cubre peso y fotos o hace falta uno nuevo? Se asumió que fotos requieren consentimiento explícito de datos de salud; para el peso se propone lo mismo.
 5. **"Se guardan cifrados"** (aviso): confirmar con backend (almacenamiento y transporte); si no, se quita esa parte.
-6. **"Deshacer" tras guardar peso:** depende de si la cola de salida admite retener un registro (en Entrenamiento son 5 s, 5.7).
+6. **"Deshacer" tras guardar peso:** DECIDIDO (2026-11-01): no hay; la cola no retiene un peso (D-141). Se corrige con "Cambiar peso" en la fila del historial.
 7. **Zoom con pellizco** en la foto ampliada: DECIDIDO (2026-10-30): queda fuera por ahora; la foto se ve ajustada a la pantalla.
 8. **Orden de la barra inferior** con 3 destinos y con 5: ¿Progreso queda 3.º hoy y 4.º después? Propuesta.
 9. **Variación "desde el inicio":** contra el primer registro del alumno (propuesta) o contra una fecha elegida.
 10. **Borrado del peso** del día que además es el "último": DECIDIDO (2026-10-30): el peso actual pasa a ser el registro anterior; si no queda ninguno, estado vacío.
 11. **Disparador de cámara:** flash, enfoque y cuadrícula quedan fuera salvo que el Figma los muestre.
 12. **Ícono de Progreso** (`trending-up`) y etiqueta "Progreso" (la preentrega usa "Progreso").
+
+---
+
+## Cambios de la revisión de la parte 13c (decisiones D-146 a D-150)
+- **Sin consentimiento (6.3):** la marca local `consentimiento_local` y el `409` `CONSENTIMIENTO_REQUERIDO` reemplazan Fotos por la tarjeta con "Revisar consentimiento"; Nueva foto muestra la misma tarjeta y no abre cámara ni galería. El peso sigue disponible.
+- **Sin conexión (6.1):** se vuelve a revisar con cada `ON_RESUME`; no hay monitor de red en vivo (como Hoy y Entrenar). El diálogo de borrar un peso dice "Para borrar necesitás conexión." cuando no hay red, y las filas no responden mientras se borra.
+- **Pendiente (6.1):** "Sin enviar" espera 5 s (el antirrebote de Hoy); los banners de rechazo van arriba y la fila de sync debajo.
+- **Cargando (6.1):** esqueleto de tres bloques solo con Room vacío, tope de 10 s.
+- **Historial (4.1):** los últimos 30 pesos y "Ver todos (n)" / "Ver menos".
+- **Vacío (6.1):** "Registrá tu peso" en el pie fijo.
+- **Selector de día (4.2):** filas `RadioButton` con tilde en el elegido.
+- **Foto ampliada (6.4):** sin red y sin archivo, "Para ver esta foto necesitás conexión." con "Reintentar". Nueva foto y la ampliada bloquean capturas de pantalla (`FLAG_SECURE`).
+- **Háptica (7):** `Confirm` solo al mostrarse el aviso en Progreso; el obturador suena al guardarse la foto.

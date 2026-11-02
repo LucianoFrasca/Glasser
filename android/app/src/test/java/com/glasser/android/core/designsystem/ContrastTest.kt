@@ -132,4 +132,34 @@ class ContrastTest {
         Triple("error (borde) / surface", scheme.error, scheme.surface),
         Triple("errorContainer (anillo) / formFieldFill", scheme.errorContainer, colors.formFieldFill),
     )
+
+    // Progreso (parte 13c, progreso.md 9): la peor foto o vista previa posible es blanca pura.
+    private val fotoBlanca = Color.White
+    private val franjaDeFecha = colors.photoStrip.compositeOver(fotoBlanca)
+    private val franjaDeCamara = colors.cameraScrim.compositeOver(fotoBlanca)
+    private val botonDeCamara = colors.iconButtonFill.compositeOver(franjaDeCamara)
+
+    @Test
+    fun franjaDeFechaDeLaMiniaturaCumpleAASobreUnaFotoBlanca() = assertAll(
+        4.5,
+        Triple("textPrimary / franja de fecha sobre foto blanca", colors.textPrimary, franjaDeFecha),
+        Triple("textPrimary / franja de fecha sobre foto negra", colors.textPrimary, colors.photoStrip.compositeOver(Color.Black)),
+    )
+
+    @Test
+    fun controlesDeLaCamaraCumplen3a1SobreUnaVistaPreviaBlanca() = assertAll(
+        3.0,
+        Triple("ícono de control / botón sobre franja y vista previa blanca", colors.textPrimary, botonDeCamara),
+        Triple("disparador / franja sobre vista previa blanca", colors.textPrimary, franjaDeCamara),
+    )
+
+    @Test
+    fun textosDeProgresoCumplenAASobreLaTarjetaYElDegrade() = assertAll(
+        4.5,
+        Triple("textPrimary / tarjeta normal (peso actual)", colors.textPrimary, normalCard),
+        Triple("textSecondary / tarjeta normal (fecha, marcas)", colors.textSecondary, normalCard),
+        Triple("textSecondary / degradé tope (aviso, fila de sincronización)", colors.textSecondary, top),
+        Triple("onSurface / surface (diálogos de borrado)", scheme.onSurface, scheme.surface),
+        Triple("primary (línea del gráfico) / tarjeta normal", scheme.primary, normalCard),
+    )
 }

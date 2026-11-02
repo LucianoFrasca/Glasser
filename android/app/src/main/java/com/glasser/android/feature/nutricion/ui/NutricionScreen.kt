@@ -89,6 +89,7 @@ private val LOCALE_AR: Locale = Locale.forLanguageTag("es-AR")
 fun NutricionScreen(
     onIrAHoy: () -> Unit,
     onIrAEntrenar: () -> Unit,
+    onIrAProgreso: () -> Unit,
     onCambiar: (comidaPlanificadaId: String) -> Unit,
     viewModel: NutricionViewModel,
 ) {
@@ -137,6 +138,7 @@ fun NutricionScreen(
         snackbarHostState = snackbarHostState,
         onIrAHoy = onIrAHoy,
         onIrAEntrenar = onIrAEntrenar,
+        onIrAProgreso = onIrAProgreso,
         onComiLoAsignado = viewModel::onComiLoAsignado,
         onCambiar = onCambiar,
         onReintentar = viewModel::onReintentar,
@@ -149,6 +151,7 @@ fun NutricionContent(
     snackbarHostState: SnackbarHostState,
     onIrAHoy: () -> Unit,
     onIrAEntrenar: () -> Unit,
+    onIrAProgreso: () -> Unit,
     onComiLoAsignado: (comidaPlanificadaId: String) -> Unit,
     onCambiar: (comidaPlanificadaId: String) -> Unit,
     onReintentar: () -> Unit,
@@ -172,6 +175,7 @@ fun NutricionContent(
                     seleccionado = DestinoAlumno.NUTRICION,
                     onIrAHoy = onIrAHoy,
                     onIrAEntrenar = onIrAEntrenar,
+                    onIrAProgreso = onIrAProgreso,
                     onIrANutricion = {},
                 )
             }
@@ -713,6 +717,7 @@ private fun NutricionConComidasPreview() {
             snackbarHostState = remember { SnackbarHostState() },
             onIrAHoy = {},
             onIrAEntrenar = {},
+            onIrAProgreso = {},
             onComiLoAsignado = {},
             onCambiar = {},
             onReintentar = {},
@@ -729,6 +734,7 @@ private fun NutricionSinPlanFuenteGrandePreview() {
             snackbarHostState = remember { SnackbarHostState() },
             onIrAHoy = {},
             onIrAEntrenar = {},
+            onIrAProgreso = {},
             onComiLoAsignado = {},
             onCambiar = {},
             onReintentar = {},

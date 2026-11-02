@@ -15,6 +15,12 @@ interface ProgresoRepository {
     /** El historial, el peso actual y sus variaciones. Emite de nuevo ante cualquier cambio de Room o de la cola. */
     fun observarPeso(): Flow<ProgresoDePeso>
 
+    /**
+     * Si el alumno de la sesión ya aceptó el consentimiento en este celular (la marca local `consentimiento_local`, D-63). Sin
+     * ella no se abre la cámara ni la galería (progreso.md 6.3). Emite de nuevo si cambia.
+     */
+    fun observarConsentimiento(): Flow<Boolean>
+
     /** Las fotos, de la fecha más reciente a la más vieja, con su estado de subida. */
     fun observarFotos(): Flow<List<FotoDeProgreso>>
 
