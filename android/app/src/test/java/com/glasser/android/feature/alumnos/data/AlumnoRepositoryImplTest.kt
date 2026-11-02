@@ -499,7 +499,7 @@ class AlumnoRepositoryImplTest {
         DatosLocalesDeUsuarioRoom(
             TransaccionDirecta(), alumnoDao, rutinaDao, entrenamientoDao, FakeDescansoDao(entrenamientoDao),
             FakePlanAlimentacionDao(), FakeRegistroComidaDao(), FakeAlimentoDao(),
-            FakeRegistroPesoDao(), FakeFotoProgresoDao(), almacenDeFotosDePrueba(),
+            FakeRegistroPesoDao(), FakeFotoProgresoDao(), almacenDeFotosDePrueba(), com.glasser.android.testutil.FakeLimpiadorDeFotosEnCache(),
         ).borrar()
 
         assertEquals(1, consentimientoLocalDao.contenido().size)

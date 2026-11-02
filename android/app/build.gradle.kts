@@ -127,6 +127,9 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.barcode.scanning)
 
+    // Fotos de progreso (parte 13c, D-139): Coil muestra las miniaturas y la foto ampliada con muestreo y caché.
+    implementation(libs.coil.compose)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

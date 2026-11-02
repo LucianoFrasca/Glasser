@@ -12,12 +12,14 @@ import com.glasser.android.feature.progreso.domain.EstadoDeFoto
 import com.glasser.android.feature.progreso.domain.EstadoDePeso
 import com.glasser.android.testutil.FakeCompresorDeFotos
 import com.glasser.android.testutil.FakeConectividad
+import com.glasser.android.testutil.FakeConsentimientoLocalDao
 import com.glasser.android.testutil.FakeFotoProgresoDao
 import com.glasser.android.testutil.FakeOutboxDao
 import com.glasser.android.testutil.FakeProgramadorSync
 import com.glasser.android.testutil.FakeProgresoApi
 import com.glasser.android.testutil.FakeRegistroPesoDao
 import com.glasser.android.testutil.FakeSesionActual
+import com.glasser.android.feature.alumnos.data.ConsentimientoLocalEntity
 import com.glasser.android.testutil.ID_ALUMNO
 import com.glasser.android.testutil.ID_OTRO_ALUMNO
 import com.glasser.android.testutil.TransaccionRegistrada
@@ -78,6 +80,7 @@ class ProgresoRepositoryImplTest {
     private val api = FakeProgresoApi()
     private val compresor = FakeCompresorDeFotos()
     private val conectividad = FakeConectividad()
+    private val consentimientoLocal = FakeConsentimientoLocalDao()
     private val ahora = Instant.parse("2026-10-30T15:00:00.123Z")
     private val hoy: LocalDate = ahora.atZone(ZoneId.systemDefault()).toLocalDate()
     private val directorio: File get() = File(carpeta.root, "progreso")
@@ -113,6 +116,7 @@ class ProgresoRepositoryImplTest {
         almacen = almacen,
         compresor = compresor,
         conectividad = conectividad,
+        consentimientoLocalDao = consentimientoLocal,
         json = json,
         reloj = { ahora },
         io = dispatcher,
@@ -680,6 +684,69 @@ class ProgresoRepositoryImplTest {
         assertEquals(EstadoOutbox.ERROR, outboxDao.filas().single().estado)
         assertEquals(EstadoDeFoto.ERROR, repositorio.observarFotos().first().single { it.id == id }.estado)
     }
+
+    // ---- Consentimiento (D-146) ----
+
+    
+    fun elConsentimientoSeLeeDeLaMarcaLocalDelAlumnoDeLaSesion() = runTest(dispatcher) {
+        assertFalse(repositorio.observarConsentimiento().first())
+
+        consentimientoLocal.insertarSiNoExiste(ConsentimientoLocalEntity(ID_ALUMNO, 1L))
+        assertTrue(repositorio.observarConsentimiento().first())
+
+        sesion.establecer()
+        assertFalse(repositorio.observarConsentimiento().first())
+    }
+
+    
+    fun unConsentimientoDeOtroAlumnoNoCuenta() = runTest(dispatcher) {
+        consentimientoLocal.insertarSiNoExiste(ConsentimientoLocalEntity(ID_OTRO_ALUMNO, 1L))
+
+        assertFalse(repositorio.observarConsentimiento().first())
+    }
+
+    
+    fun un409ConsentimientoRequeridoAlBorrarUnPesoEsSinConsentimientoYNoTocaNada() = runTest(dispatcher) {
+        registrar("72").getOrThrow()
+        api.alBorrarPeso = { respuestaConCodigo(409, "CONSENTIMIENTO_REQUERIDO") }
+
+        assertTrue(repositorio.borrarPeso(hoy).exceptionOrNull() is ErrorDeProgreso.SinConsentimiento)
+        assertEquals(1, pesoDao.pesos().size)
+    }
+
+    
+    fun un409ConsentimientoRequeridoAlBorrarUnaFotoEsSinConsentimiento() = runTest(dispatcher) {
+        val id = repositorio.guardarFoto(hoy, URI).getOrThrow()
+        api.alBorrarFoto = { respuestaConCodigo(409, "CONSENTIMIENTO_REQUERIDO") }
+
+        assertTrue(repositorio.borrarFoto(id).exceptionOrNull() is ErrorDeProgreso.SinConsentimiento)
+        assertEquals(1, fotoDao.fotos().size)
+    }
+
+    
+    fun unConflictoConOtroCodigoOSinCuerpoSigueSiendoInesperado() = runTest(dispatcher) {
+        registrar("72").getOrThrow()
+        api.alBorrarPeso = { respuestaConCodigo(409, "OTRO_CONFLICTO") }
+        assertTrue(repositorio.borrarPeso(hoy).exceptionOrNull() is ErrorDeProgreso.Inesperado)
+
+        api.alBorrarPeso = { respuestaVacia(409) }
+        assertTrue(repositorio.borrarPeso(hoy).exceptionOrNull() is ErrorDeProgreso.Inesperado)
+    }
+
+    
+    fun un409ConsentimientoRequeridoAlRefrescarOAlDescargarEsSinConsentimiento() = runTest(dispatcher) {
+        api.alListarPesos = { _, _ -> throw errorHttp(409, "CONSENTIMIENTO_REQUERIDO") }
+        assertTrue(repositorio.refrescar().exceptionOrNull() is ErrorDeProgreso.SinConsentimiento)
+
+        fotoDao.insertar(listOf(FotoProgresoEntity(uuid(1), ID_ALUMNO, "2026-10-01", 1L, null)))
+        api.alDescargar = { Response.error(409, """{"codigo":"CONSENTIMIENTO_REQUERIDO","mensaje":"x","detalles":[]}""".toResponseBody("application/json".toMediaType())) }
+        assertTrue(repositorio.descargarFoto(uuid(1)).exceptionOrNull() is ErrorDeProgreso.SinConsentimiento)
+    }
+
+    private fun respuestaConCodigo(codigo: Int, codigoApi: String): Response<Unit> = Response.error(
+        codigo,
+        """{"codigo":"$codigoApi","mensaje":"x","detalles":[]}""".toResponseBody("application/json".toMediaType()),
+    )
 
     private fun uuid(n: Int): String = "00000000-0000-4000-8000-%012d".format(n)
 

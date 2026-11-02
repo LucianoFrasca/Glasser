@@ -244,7 +244,7 @@ class AutenticacionHttpTest {
         val datosLocales = DatosLocalesDeUsuarioRoom(
             TransaccionDirecta(), FakeAlumnoDao(), FakeRutinaDao(), entrenamientoDao, FakeDescansoDao(entrenamientoDao),
             FakePlanAlimentacionDao(), FakeRegistroComidaDao(), FakeAlimentoDao(),
-            FakeRegistroPesoDao(), FakeFotoProgresoDao(), almacenDeFotosDePrueba(),
+            FakeRegistroPesoDao(), FakeFotoProgresoDao(), almacenDeFotosDePrueba(), com.glasser.android.testutil.FakeLimpiadorDeFotosEnCache(),
         )
         val programador = FakeProgramadorSync()
         val repositorio = SesionRepositoryImpl(

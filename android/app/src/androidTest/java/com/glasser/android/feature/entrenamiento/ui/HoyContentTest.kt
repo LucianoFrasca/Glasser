@@ -85,6 +85,7 @@ class HoyContentTest {
                         comidasDeHoy = comidasDeHoy,
                         onIrAEntrenar = onIrAEntrenar,
                         onIrANutricion = onIrANutricion,
+                        onIrAProgreso = {},
                         onEmpezar = onEmpezar,
                         onContinuar = onContinuar,
                         onReintentar = onReintentar,
@@ -317,8 +318,8 @@ class HoyContentTest {
         var fueAEntrenar = 0
         mostrar(conRutina, onIrAEntrenar = { fueAEntrenar++ })
 
-        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 3").assertIsSelected()
-        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 3").performClick()
+        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 4").assertIsSelected()
+        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 4").performClick()
 
         assertEquals(1, fueAEntrenar)
     }
@@ -418,12 +419,12 @@ class HoyContentTest {
         conRutina.copy(envio = envio, pendienteVisible = true, sinConexion = sinConexion)
 
     @Test
-    fun laBarraInferiorTieneTresPestanasYLlevaANutricion() {
+    fun laBarraInferiorTieneCuatroPestanasYLlevaANutricion() {
         var fueANutricion = 0
         mostrar(conRutina, onIrANutricion = { fueANutricion++ })
 
-        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 3").assertIsDisplayed().assertAreaTactilDe48dp()
-        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 3").performClick()
+        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 4").assertIsDisplayed().assertAreaTactilDe48dp()
+        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 4").performClick()
 
         assertEquals(1, fueANutricion)
     }

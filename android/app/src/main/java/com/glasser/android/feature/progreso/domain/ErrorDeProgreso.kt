@@ -36,6 +36,12 @@ sealed class ErrorDeProgreso : Exception() {
     /** El celular no pudo cifrar la fila de la cola (D-74) o escribir el archivo. No se guardó nada. */
     class NoSePudoGuardar : ErrorDeProgreso()
 
+    /**
+     * El alumno todavía no aceptó el consentimiento de datos de salud: el backend responde `409` `CONSENTIMIENTO_REQUERIDO` (D-146).
+     * Lo local sigue igual; la UI manda a la pantalla de consentimiento.
+     */
+    class SinConsentimiento : ErrorDeProgreso()
+
     /** Hace falta red y no hay: se avisa al instante, sin esperar un timeout. Lo local sigue igual. */
     class SinConexion : ErrorDeProgreso()
 

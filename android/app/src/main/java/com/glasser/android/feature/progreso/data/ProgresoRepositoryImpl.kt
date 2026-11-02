@@ -4,10 +4,13 @@ import android.database.sqlite.SQLiteConstraintException
 import com.glasser.android.core.common.IoDispatcher
 import com.glasser.android.core.database.TransactionRunner
 import com.glasser.android.core.datastore.SesionActual
+import com.glasser.android.core.network.ApiErrorDto
+import com.glasser.android.core.network.apiError
 import com.glasser.android.core.sync.ColaDeSalida
 import com.glasser.android.core.sync.OutboxEntity
 import com.glasser.android.core.sync.ProcesadorOutbox
 import com.glasser.android.core.sync.ProgramadorSync
+import com.glasser.android.feature.alumnos.data.ConsentimientoLocalDao
 import com.glasser.android.feature.auth.domain.Conectividad
 import com.glasser.android.feature.progreso.domain.ErrorDeProgreso
 import com.glasser.android.feature.progreso.domain.FotoDeProgreso
@@ -40,6 +43,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import retrofit2.HttpException
+import retrofit2.Response
 
 /**
  * Peso y fotos de progreso offline first (reglas 1 a 3; D-128 a D-134).
@@ -68,6 +72,7 @@ class ProgresoRepositoryImpl @Inject constructor(
     private val almacen: AlmacenDeFotos,
     private val compresor: CompresorDeFotos,
     private val conectividad: Conectividad,
+    private val consentimientoLocalDao: ConsentimientoLocalDao,
     private val json: Json,
     private val reloj: () -> Instant,
     @IoDispatcher private val io: CoroutineDispatcher,
@@ -85,6 +90,10 @@ class ProgresoRepositoryImpl @Inject constructor(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observarConsentimiento(): Flow<Boolean> = sesion.alumnoId.flatMapLatest { alumnoId ->
+        if (alumnoId == null) flowOf(false) else consentimientoLocalDao.observarAceptado(alumnoId)
+    }
+
     override fun observarFotos(): Flow<List<FotoDeProgreso>> = sesion.alumnoId.flatMapLatest { alumnoId ->
         if (alumnoId == null) {
             flowOf(emptyList())
@@ -144,7 +153,7 @@ class ProgresoRepositoryImpl @Inject constructor(
             procesador.conLaColaQuieta {
                 exigirSesion(alumnoId)
                 val visto = pesoDao.delDia(alumnoId, fechaIso)?.id ?: throw ErrorDeProgreso.NoEncontrado()
-                exigirBorrado(api.borrarPeso(fechaIso).code())
+                exigirBorrado(api.borrarPeso(fechaIso))
                 transaccion {
                     exigirSesion(alumnoId)
                     // Si mientras volvía el DELETE el alumno registró otro peso ese día, ese queda con su envío:
@@ -220,7 +229,7 @@ class ProgresoRepositoryImpl @Inject constructor(
         enLinea {
             procesador.conLaColaQuieta {
                 exigirSesion(alumnoId)
-                exigirBorrado(api.borrarFoto(id).code())
+                exigirBorrado(api.borrarFoto(id))
                 transaccion {
                     exigirSesion(alumnoId)
                     cola.retirar(alumnoId, OperacionDeProgreso.TIPO_FOTO_SUBIDA, id)
@@ -282,8 +291,12 @@ class ProgresoRepositoryImpl @Inject constructor(
         enLinea {
             val respuesta = api.archivoDeFoto(id)
             if (!respuesta.isSuccessful) {
-                respuesta.errorBody()?.close()
-                throw if (respuesta.code() == NO_ENCONTRADO) ErrorDeProgreso.NoEncontrado() else ErrorDeProgreso.Inesperado()
+                val sinConsentimiento = respuesta.exigeConsentimiento()
+                throw when {
+                    respuesta.code() == NO_ENCONTRADO -> ErrorDeProgreso.NoEncontrado()
+                    sinConsentimiento -> ErrorDeProgreso.SinConsentimiento()
+                    else -> ErrorDeProgreso.Inesperado()
+                }
             }
             val cuerpo = respuesta.body() ?: throw ErrorDeProgreso.Inesperado()
             val bytes = cuerpo.use {
@@ -317,8 +330,10 @@ class ProgresoRepositoryImpl @Inject constructor(
         Result.failure(e)
     } catch (_: IOException) {
         Result.failure(ErrorDeProgreso.SinConexion())
-    } catch (_: HttpException) {
-        Result.failure(ErrorDeProgreso.Inesperado())
+    } catch (e: HttpException) {
+        // El `409` `CONSENTIMIENTO_REQUERIDO` no es un fallo del servidor: el alumno todavía no aceptó (D-146).
+        val sinConsentimiento = e.code() == CONFLICTO && e.apiError(json)?.codigo == CODIGO_CONSENTIMIENTO_REQUERIDO
+        Result.failure(if (sinConsentimiento) ErrorDeProgreso.SinConsentimiento() else ErrorDeProgreso.Inesperado())
     } catch (_: IllegalArgumentException) {
         // También `SerializationException`: una respuesta ilegible o un id que no es UUID.
         Result.failure(ErrorDeProgreso.Inesperado())
@@ -333,8 +348,21 @@ class ProgresoRepositoryImpl @Inject constructor(
     }
 
     /** Un borrado sale bien con `204` y también con `404`: ya no estaba, o un reintento de uno hecho (D-121). */
-    private fun exigirBorrado(codigo: Int) {
-        if (codigo !in 200..299 && codigo != NO_ENCONTRADO) throw ErrorDeProgreso.Inesperado()
+    private fun exigirBorrado(respuesta: Response<Unit>) {
+        val codigo = respuesta.code()
+        if (codigo in 200..299 || codigo == NO_ENCONTRADO) return
+        throw if (respuesta.exigeConsentimiento()) ErrorDeProgreso.SinConsentimiento() else ErrorDeProgreso.Inesperado()
+    }
+
+    /** Si es un `409` `CONSENTIMIENTO_REQUERIDO`. Lee y cierra el cuerpo del error. */
+    private fun Response<*>.exigeConsentimiento(): Boolean {
+        val cuerpo = errorBody() ?: return false
+        return try {
+            cuerpo.use { code() == CONFLICTO && json.decodeFromString<ApiErrorDto>(it.string()).codigo == CODIGO_CONSENTIMIENTO_REQUERIDO }
+        } catch (_: Exception) {
+            // Un cuerpo que no es un `ApiError` (un proxy, HTML) es un error inesperado.
+            false
+        }
     }
 
     /** Sin las fracciones de milisegundo: así lo que se guarda y lo que se compara es lo mismo. */
@@ -347,6 +375,8 @@ class ProgresoRepositoryImpl @Inject constructor(
 
     private companion object {
         const val NO_ENCONTRADO = 404
+        const val CONFLICTO = 409
+        const val CODIGO_CONSENTIMIENTO_REQUERIDO = "CONSENTIMIENTO_REQUERIDO"
         const val ESQUEMA_CONTENIDO = "content://"
     }
 }
