@@ -157,6 +157,37 @@ data class AlimentoConsumidoRequestDto(
 )
 
 /**
+ * `PUT /api/alumnos/{alumnoId}/plan-alimentacion` (`GuardarPlanAlimentacionRequest`): el plan completo del coach.
+ * La respuesta es un [PlanAlimentacionDto], el mismo `PlanAlimentacionResponse` que lee el alumno.
+ */
+@Serializable
+data class GuardarPlanAlimentacionRequestDto(
+    val dias: List<DiaPlanRequestDto>,
+)
+
+/** `DiaPlanRequest`. [diaSemana] es `LUNES` a `DOMINGO`; [comidas] puede ir vacía (día de descanso). */
+@Serializable
+data class DiaPlanRequestDto(
+    val diaSemana: String,
+    val comidas: List<ComidaPlanificadaRequestDto>,
+)
+
+/** `ComidaPlanificadaRequest`. El orden de [alimentos] es el que ve el alumno. */
+@Serializable
+data class ComidaPlanificadaRequestDto(
+    val nombre: String,
+    val alimentos: List<AlimentoPlanificadoRequestDto>,
+)
+
+/** `AlimentoPlanificadoRequest`. [cantidad] viaja como número decimal con 2 decimales; los macros los calcula el servidor. */
+@Serializable
+data class AlimentoPlanificadoRequestDto(
+    val alimentoId: String,
+    val porcionId: String,
+    @Serializable(with = CentesimasSerializer::class) val cantidad: Long,
+)
+
+/**
  * Lee y escribe un decimal JSON como centésimas en `Long` (`60.50` ↔ `6050`, `250` ↔ `25000`), sin pasar
  * por `Double`. Escribe un literal exacto con 2 decimales (`BigDecimal.valueOf(centésimas, 2)`), como
  * `CentesimasComoKgSerializer` del entrenamiento (D-78). Rechaza un texto entre comillas o un número con

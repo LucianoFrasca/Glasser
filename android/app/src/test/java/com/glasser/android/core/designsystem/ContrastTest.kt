@@ -162,4 +162,27 @@ class ContrastTest {
         Triple("onSurface / surface (diálogos de borrado)", scheme.onSurface, scheme.surface),
         Triple("primary (línea del gráfico) / tarjeta normal", scheme.primary, normalCard),
     )
+
+    // Plan de alimentación del coach (parte 14b, plan-alimentacion.md 0.8): la hoja inferior es `surfaceVariant`.
+    private val hojaInferior = scheme.surfaceVariant
+
+    @Test
+    fun textosDeLaHojaInferiorCumplenAA() = assertAll(
+        4.5,
+        Triple("textPrimary / hoja inferior (título, porción, cálculo)", colors.textPrimary, hojaInferior),
+        Triple("textSecondary / hoja inferior (detalle de la porción)", colors.textSecondary, hojaInferior),
+        Triple("primary / hoja inferior (tilde de la opción elegida)", scheme.primary, hojaInferior),
+        Triple("textPrimary / fila seleccionable sobre la hoja", colors.textPrimary, colors.glassSmall.compositeOver(hojaInferior)),
+        Triple("textSecondary / fila seleccionable sobre la hoja", colors.textSecondary, colors.glassSmall.compositeOver(hojaInferior)),
+        Triple("textPrimary / campo numérico sobre la hoja", colors.textPrimary, colors.fieldFill.compositeOver(hojaInferior)),
+        Triple("textSecondary / campo numérico sobre la hoja", colors.textSecondary, colors.fieldFill.compositeOver(hojaInferior)),
+    )
+
+    @Test
+    fun erroresDeLaHojaYDeLasTarjetasDelPlanCumplen3a1() = assertAll(
+        3.0,
+        Triple("error (borde del campo) / hoja inferior", scheme.error, hojaInferior),
+        Triple("outline (borde de campo) / hoja inferior", scheme.outline.compositeOver(hojaInferior), hojaInferior),
+        Triple("error (ícono del chip y del banner) / tarjeta normal", scheme.error, normalCard),
+    )
 }

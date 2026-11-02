@@ -98,7 +98,7 @@ private fun macrosDePorcion(kcal: Long?, proteinas: Long?, carbohidratos: Long?,
         Macros(kcal, proteinas, carbohidratos, grasas)
     }
 
-private fun diaDeLaSemana(texto: String): DiaDeLaSemana =
+internal fun diaDeLaSemana(texto: String): DiaDeLaSemana =
     DiaDeLaSemana.entries.firstOrNull { it.name == texto } ?: throw SerializationException("Día de la semana desconocido")
 
 // ---- Plan: Room → dominio ----

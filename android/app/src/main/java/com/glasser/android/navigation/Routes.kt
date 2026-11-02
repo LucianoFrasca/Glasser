@@ -61,6 +61,31 @@ internal object RutinaSelector
 @Serializable
 internal object RutinaParametros
 
+// Rutas del plan de alimentación del coach (parte 14b): constructor. PlanAlimentacionGraph agrupa las pantallas
+// para que compartan el borrador (un ViewModel por grafo) y se descarte al salir del grafo.
+@Serializable
+internal object PlanAlimentacionGraph
+
+/** Pantalla A: los días del plan. */
+@Serializable
+internal object PlanDias
+
+/** Pantalla B: las comidas de un día. */
+@Serializable
+internal object PlanComidas
+
+/** Alimentos de una comida (frame 19). */
+@Serializable
+internal object PlanAlimentos
+
+/** Pantalla D: selector de alimentos del catálogo; la hoja de parámetros se abre sobre ella. */
+@Serializable
+internal object PlanSelector
+
+/** Confirmación "Plan guardado · Versión N" (estado 31). Reemplaza a los días en la pila. */
+@Serializable
+internal object PlanGuardado
+
 // Rutas del alumno (parte 10a). AlumnoGraph agrupa Hoy, Entrenar y Nutrición, los destinos de la barra
 // inferior, para que compartan el ViewModel de la rutina.
 @Serializable
