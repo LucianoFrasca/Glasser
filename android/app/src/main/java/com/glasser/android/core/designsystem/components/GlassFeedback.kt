@@ -35,12 +35,14 @@ import com.glasser.android.core.designsystem.GlasserTheme
  * Único lugar donde se escribe un mensaje de error: relleno `errorContainer` con texto blanco e
  * ícono de aviso. Un rojo fuerte no llega a 4,5:1 como texto sobre el violeta, así que nunca se
  * escribe texto en el color `error`. [compact] es la variante que va debajo de un campo.
+ * Con [assertive] el aviso interrumpe a TalkBack (un error que aparece mientras se tipea); por defecto es `Polite`.
  */
 @Composable
 fun GlassErrorBanner(
     message: String,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    assertive: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -49,7 +51,9 @@ fun GlassErrorBanner(
             .background(scheme.errorContainer, MaterialTheme.shapes.small)
             .heightIn(min = if (compact) 32.dp else 40.dp)
             .padding(if (compact) 8.dp else 12.dp)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            .semantics(mergeDescendants = true) {
+                liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Decorativo: el texto ya dice el error.

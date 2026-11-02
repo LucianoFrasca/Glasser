@@ -1719,6 +1719,19 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - El backend rechaza con 400 un plan sin comidas en ningún día, dos comidas con el mismo nombre en un día (sin distinguir mayúsculas) y el mismo alimento repetido en una comida. El borrador del coach las valida antes de llamar a la red, y la spec y el Figma se ajustan (los ejemplos con 4 Desayunos y 20 yogures son solo datos de prueba). No se cambia el backend.
 - Motivo: el backend ya está cerrado y probado (parte 11b); relajar esas reglas sería otra parte, con migración y tests, y para el coach alcanza con avisarlas antes de guardar.
 
+**D-154 — Pantallas del constructor del plan de alimentación del coach (parte 14b)**
+- Estado: CERRADA (2026-11-02).
+- Un ViewModel del constructor (`ConstructorPlanViewModel`) scopeado al grafo `PlanAlimentacionGraph` guarda el borrador; el selector de alimentos tiene el suyo en el mismo grafo, así que el texto y los resultados sobreviven mientras dure el borrador. Al guardar, `PlanGuardado` reemplaza a `PlanDias` en la pila y "Volver al perfil" saca todo el grafo. Un 404 en la precarga o al guardar va a "Alumno no disponible" y el borrador se pierde; si "Recargar" (409) falla, se conservan el borrador y el conflicto.
+- Al confirmar con Done el nombre de una comida recién creada se abren directo sus alimentos (un toque menos hasta el primer alimento).
+- Paso de los botones − y + de la cantidad: 0,5. La hoja de un alimento ya guardado muestra solo su porción (D-152): para otra, hay que quitarlo y volver a elegirlo, y queda al final de la comida. Cambiar la porción en el lugar necesita un `GET /api/alimentos/{id}` en el backend (otra parte).
+- Tests de ViewModel con fakes de `testutil`, sin MockK: no está en `libs.versions.toml` y todo el repo usa fakes (se mantiene Turbine). Los tests de Compose solo compilan; falta correrlos en emulador.
+
+**D-155 — Accesibilidad del constructor del coach (parte 14b)**
+- Estado: CERRADA (2026-11-02).
+- `GlassBottomSheet` es el componente de hoja inferior del sistema (sobre `ModalBottomSheet`): foco inicial en el título y devolución del foco al elemento que la abrió. `GlassErrorBanner`, `GlassTextField` y `GlassNumericField` suman un parámetro opcional (`assertive` / `assertiveError`, por defecto falso) para que el error de un campo se anuncie Assertive sin mover el foco; el resto de la app no cambia. `GlassTextField` suma `ImeAction.Search`.
+- "Deshacer" de copiar día dura 5 s, y 10 s con la exploración táctil activa. La cantidad de la hoja no limita la escala de la fuente y se apila en vertical. `colorScheme.error` como texto sobre la tarjeta da 3,70:1 y no cumple AA: los errores van en banners (`onErrorContainer` sobre `errorContainer`).
+- Sin verificar en dispositivo: el foco inicial y su retorno con TalkBack, el stepper a 200 % y 320 dp, y la lectura de "Guardar plan" bloqueado.
+
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).
 - Decisión: `LimiteDeCuerpoFilter` corre antes que la cadena de seguridad y responde `413`

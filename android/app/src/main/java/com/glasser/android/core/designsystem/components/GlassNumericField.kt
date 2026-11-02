@@ -54,7 +54,7 @@ import com.glasser.android.core.designsystem.GlasserTheme
  * cuando un "0" daría a entender un valor que nadie cargó. [accessibilityLabel] reemplaza el nombre que
  * lee TalkBack ("Peso en kilos" en lugar de "Peso (kg)"); el valor se sigue leyendo. Con [maxFontScale]
  * el número y el placeholder no crecen más que esa escala de fuente (la etiqueta y la unidad sí): para
- * valores largos con la fuente grande.
+ * valores largos con la fuente grande. Con [assertiveError] el mensaje de error se anuncia de inmediato.
  */
 @Composable
 fun GlassNumericField(
@@ -72,6 +72,7 @@ fun GlassNumericField(
     placeholder: String? = "0",
     accessibilityLabel: String? = null,
     maxFontScale: Float? = null,
+    assertiveError: Boolean = false,
 ) {
     val colors = GlasserTheme.colors
     val scheme = MaterialTheme.colorScheme
@@ -177,6 +178,7 @@ fun GlassNumericField(
             GlassErrorBanner(
                 message = errorMessage,
                 compact = true,
+                assertive = assertiveError,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }

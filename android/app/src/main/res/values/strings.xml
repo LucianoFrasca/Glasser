@@ -1046,4 +1046,212 @@
     <string name="progreso_ampliada_descargando">Descargando la foto…</string>
     <string name="progreso_borrar_foto_titulo">¿Borrar esta foto?</string>
     <string name="progreso_borrar_foto_cuerpo">Se borra la foto del %1$s de tu celular y de tu cuenta. Tu coach deja de verla. Esta acción no se puede deshacer.</string>
+
+    <!-- Plan de alimentación del coach (parte 14b, docs/diseno/plan-alimentacion.md) -->
+    <string name="plan_volver_cd">Volver</string>
+    <string name="plan_cerrar_cd">Cerrar</string>
+    <string name="plan_cancelar">Cancelar</string>
+    <string name="plan_deshacer">Deshacer</string>
+    <string name="plan_dia_lunes">Lunes</string>
+    <string name="plan_dia_martes">Martes</string>
+    <string name="plan_dia_miercoles">Miércoles</string>
+    <string name="plan_dia_jueves">Jueves</string>
+    <string name="plan_dia_viernes">Viernes</string>
+    <string name="plan_dia_sabado">Sábado</string>
+    <string name="plan_dia_domingo">Domingo</string>
+    <string name="plan_dia_con_articulo">el %1$s</string>
+    <string name="plan_macros_pcg">P %1$s · C %2$s · G %3$s</string>
+    <string name="plan_alimento_linea">%1$s · %2$s x %3$s</string>
+    <string name="plan_alimento_hablado">%1$s, %2$s de %3$s</string>
+    <string name="plan_alimento_cantidad">%1$s x %2$s</string>
+    <string name="plan_resumen">%1$s · %2$s</string>
+    <string name="plan_resumen_sin_dias">Sin días todavía</string>
+    <plurals name="plan_dias_cantidad">
+        <item quantity="one">%d día</item>
+        <item quantity="other">%d días</item>
+    </plurals>
+    <plurals name="plan_comidas_cantidad">
+        <item quantity="one">%d comida</item>
+        <item quantity="other">%d comidas</item>
+    </plurals>
+
+    <!-- Entrada desde el detalle del alumno -->
+    <string name="plan_entrada_titulo">Alimentación</string>
+    <string name="plan_entrada_subtitulo">Armá o actualizá el plan de %1$s</string>
+    <string name="plan_entrada_armar">Armar plan</string>
+    <string name="plan_entrada_editar">Editar plan</string>
+    <string name="plan_entrada_abrir">Plan de alimentación</string>
+    <string name="plan_entrada_armar_cd">Armar el plan de alimentación de %1$s</string>
+    <string name="plan_entrada_editar_cd">Editar el plan de alimentación de %1$s</string>
+    <string name="plan_entrada_abrir_cd">Abrir el plan de alimentación de %1$s</string>
+
+    <!-- Pantalla A: días del plan -->
+    <string name="plan_dias_titulo">Plan de %1$s</string>
+    <string name="plan_dias_titulo_sin_nombre">Plan de alimentación</string>
+    <string name="plan_cargando">Cargando el plan…</string>
+    <string name="plan_carga_error">No pudimos cargar el plan. Probá de nuevo.</string>
+    <string name="plan_carga_sin_conexion">Estás sin conexión. Conectate para armar el plan de %1$s.</string>
+    <string name="plan_carga_sin_conexion_sin_nombre">Estás sin conexión. Conectate para armar el plan.</string>
+    <string name="plan_carga_reintentar">Reintentar</string>
+    <string name="plan_alumno_no_disponible_titulo">Alumno no disponible</string>
+    <string name="plan_alumno_no_disponible_cuerpo">No está en tu lista o fue dado de baja, así que no se puede guardar su plan.</string>
+    <string name="plan_alumno_no_disponible_volver">Volver a mis alumnos</string>
+    <string name="plan_version_vigente">Versión %1$d · vigente desde el %2$s</string>
+    <string name="plan_version_vigente_cd">Versión %1$d, vigente desde el %2$s</string>
+    <string name="plan_dias_vacio_titulo">Todavía no hay días</string>
+    <string name="plan_dias_vacio_cuerpo">Agregá un día para armar el plan de %1$s.</string>
+    <string name="plan_dias_vacio_cuerpo_sin_nombre">Agregá un día para armar el plan.</string>
+    <string name="plan_dias_agregar">Agregar día</string>
+    <string name="plan_dias_tope">Un plan puede tener hasta 7 días.</string>
+    <string name="plan_dia_sin_comidas">Sin comidas</string>
+    <string name="plan_dia_sin_comidas_kcal">Sin comidas · %1$s kcal</string>
+    <string name="plan_dia_comidas_kcal">%1$s · %2$s kcal</string>
+    <string name="plan_dia_revisar">Revisá este día</string>
+    <string name="plan_dia_revisar_hablado">revisá este día</string>
+    <string name="plan_dia_copiar">Copiar día a…</string>
+    <string name="plan_dia_copiar_cd">Copiar el %1$s a otros días</string>
+    <string name="plan_dia_quitar_cd">Quitar el %1$s</string>
+    <string name="plan_dia_quitar_titulo">¿Quitar el %1$s?</string>
+    <plurals name="plan_dia_quitar_cuerpo">
+        <item quantity="one">Vas a perder la comida que armaste en este día.</item>
+        <item quantity="other">Vas a perder las %d comidas que armaste en este día.</item>
+    </plurals>
+    <string name="plan_dia_quitar_confirmar">Quitar día</string>
+    <string name="plan_dia_quitado">Quitaste %1$s.</string>
+    <plurals name="plan_dia_copiado">
+        <item quantity="one">Copiaste %1$s a %2$d día.</item>
+        <item quantity="other">Copiaste %1$s a %2$d días.</item>
+    </plurals>
+    <string name="plan_agregar_dia_titulo">Elegí un día</string>
+    <string name="plan_agregar_dia_cuerpo">Solo ves los días que todavía no están en el plan.</string>
+    <string name="plan_copiar_titulo">Copiar %1$s a…</string>
+    <string name="plan_copiar_cuerpo">Elegí los días donde querés repetir las comidas.</string>
+    <plurals name="plan_copiar_reemplaza">
+        <item quantity="one">Tiene 1 comida: se reemplaza</item>
+        <item quantity="other">Tiene %d comidas: se reemplazan</item>
+    </plurals>
+    <string name="plan_copiar_confirmar">Copiar</string>
+    <plurals name="plan_copiar_confirmar_cantidad">
+        <item quantity="one">Copiar a %d día</item>
+        <item quantity="other">Copiar a %d días</item>
+    </plurals>
+
+    <!-- Guardado y sus bloqueos (spec 8 y 10) -->
+    <string name="plan_guardar">Guardar plan</string>
+    <string name="plan_guardar_ayuda_sin_dias">Agregá al menos un día para guardar.</string>
+    <string name="plan_guardar_ayuda_sin_comidas">Cargá al menos una comida para guardar.</string>
+    <string name="plan_guardar_ayuda_incompleta">Completá las comidas marcadas para guardar.</string>
+    <string name="plan_guardar_ayuda_sin_cambios">No hay cambios para guardar.</string>
+    <string name="plan_guardar_ayuda_conflicto">El plan cambió. Recargalo para seguir.</string>
+    <string name="plan_guardar_ayuda_version">Se guarda como versión %1$d. Lo que %2$s ya registró no cambia.</string>
+    <string name="plan_guardar_ayuda_version_sin_nombre">Se guarda como versión %1$d. Lo que ya se registró no cambia.</string>
+    <string name="plan_guardar_ayuda_primera">Se guarda como la primera versión. Lo que %1$s ya registró no cambia.</string>
+    <string name="plan_guardar_ayuda_primera_sin_nombre">Se guarda como la primera versión.</string>
+    <string name="plan_guardar_error_sin_conexion">Estás sin conexión. Conectate y guardá de nuevo.</string>
+    <string name="plan_guardar_error_generico">No pudimos guardar el plan. Probá de nuevo.</string>
+    <string name="plan_validacion_titulo">Revisá el plan antes de guardarlo.</string>
+    <string name="plan_validacion_servidor_linea">%1$s: %2$s</string>
+    <string name="plan_validacion_y_mas">y %1$d más</string>
+    <string name="plan_conflicto_titulo">El plan cambió</string>
+    <string name="plan_conflicto_cuerpo">Otra persona guardó una versión nueva mientras editabas. Si recargás, perdés los cambios que hiciste acá.</string>
+    <string name="plan_conflicto_recargar">Recargar</string>
+    <string name="plan_recargar_error">No pudimos recargar el plan. Probá de nuevo.</string>
+    <string name="plan_descartar_titulo">¿Descartar los cambios?</string>
+    <string name="plan_descartar_cuerpo">Todavía no guardaste este plan. Si salís, se pierde lo que armaste.</string>
+    <string name="plan_descartar_seguir">Seguir editando</string>
+    <string name="plan_descartar_confirmar">Descartar</string>
+    <string name="plan_guardado_titulo">Plan guardado · Versión %1$d</string>
+    <string name="plan_guardado_cuerpo">Lo que %1$s ya registró no cambia.</string>
+    <string name="plan_guardado_cuerpo_sin_nombre">Lo que ya se registró no cambia.</string>
+    <string name="plan_guardado_volver">Volver al perfil</string>
+
+    <!-- Pantalla B: comidas del día -->
+    <string name="plan_dia_total">Total del día: %1$s kcal</string>
+    <string name="plan_comidas_agregar">Agregar comida</string>
+    <string name="plan_comidas_tope">Un día puede tener hasta %1$d comidas.</string>
+    <string name="plan_comidas_vacio_titulo">Este día no tiene comidas</string>
+    <string name="plan_comidas_vacio_cuerpo">Es válido: el alumno lo ve como un día sin comidas.</string>
+    <string name="plan_comida_titulo">%1$d. %2$s</string>
+    <string name="plan_comida_sin_nombre">Sin nombre</string>
+    <string name="plan_comida_generica">La comida</string>
+    <string name="plan_comida_cd">%1$s, posición %2$d de %3$d, %4$s</string>
+    <string name="plan_comida_incompleta_hablado">Incompleta:</string>
+    <string name="plan_comida_abrir_alimentos">Abrir alimentos</string>
+    <string name="plan_comida_completar">Completá esta comida</string>
+    <string name="plan_comida_subir_cd">Subir %1$s</string>
+    <string name="plan_comida_bajar_cd">Bajar %1$s</string>
+    <string name="plan_comida_quitar_cd">Quitar %1$s</string>
+    <string name="plan_comida_editar_nombre_cd">Editar el nombre de %1$s</string>
+    <string name="plan_comida_movida">%1$s movida a la posición %2$d de %3$d</string>
+    <string name="plan_comida_quitar_titulo">¿Quitar %1$s?</string>
+    <string name="plan_comida_quitar_titulo_sin_nombre">¿Quitar esta comida?</string>
+    <string name="plan_comida_quitar_cuerpo_vacia">Esta comida todavía no tiene alimentos.</string>
+    <plurals name="plan_comida_quitar_cuerpo">
+        <item quantity="one">Vas a perder el alimento que cargaste en esta comida.</item>
+        <item quantity="other">Vas a perder los %d alimentos que cargaste en esta comida.</item>
+    </plurals>
+    <string name="plan_comida_quitar_confirmar">Quitar comida</string>
+    <string name="plan_comida_quitada">Quitaste %1$s.</string>
+    <string name="plan_comida_quitada_sin_nombre">Quitaste la comida.</string>
+    <string name="plan_nombre_etiqueta">Nombre de la comida</string>
+    <string name="plan_nombre_hint">Ej.: Desayuno</string>
+    <string name="plan_nombre_error_vacio">Escribí un nombre de hasta 60 caracteres.</string>
+    <string name="plan_nombre_error_repetido">Ya hay una comida con ese nombre en este día.</string>
+    <string name="plan_nombre_error_no_permitido">El nombre tiene caracteres que no se pueden usar.</string>
+    <string name="plan_motivo_sin_nombre">Falta el nombre.</string>
+    <string name="plan_motivo_sin_alimentos">Agregá al menos un alimento.</string>
+    <string name="plan_motivo_alimento_repetido">Hay un alimento repetido en esta comida.</string>
+    <string name="plan_motivo_revisar_alimentos">Revisá los alimentos de esta comida.</string>
+
+    <!-- Alimentos de la comida -->
+    <string name="plan_alimentos_agregar">Agregar alimento</string>
+    <string name="plan_alimentos_tope">Una comida puede tener hasta %1$d alimentos.</string>
+    <string name="plan_alimentos_vacio_titulo">Esta comida no tiene alimentos</string>
+    <string name="plan_alimentos_vacio_cuerpo">Agregá al menos un alimento para poder guardar el plan.</string>
+    <string name="plan_alimento_quitado">Quitaste el alimento.</string>
+    <string name="plan_alimento_repetido_aviso">Ya agregaste %1$s en esta comida. Editá su cantidad.</string>
+
+    <!-- Selector de alimentos -->
+    <string name="plan_selector_titulo">Agregar alimento · %1$s</string>
+    <string name="plan_selector_titulo_sin_comida">Agregar alimento</string>
+    <string name="plan_selector_etiqueta">Buscar alimento</string>
+    <string name="plan_selector_hint">Ej.: yogur</string>
+    <string name="plan_selector_borrar_cd">Borrar búsqueda</string>
+    <string name="plan_selector_inicial">Escribí el nombre de un alimento.</string>
+    <string name="plan_selector_buscando">Buscando alimentos…</string>
+    <string name="plan_selector_resultados">Resultados</string>
+    <plurals name="plan_selector_resultados_cd">
+        <item quantity="one">%d resultado</item>
+        <item quantity="other">%d resultados</item>
+    </plurals>
+    <string name="plan_selector_fila_detalle">%1$s · %2$s</string>
+    <string name="plan_selector_ver_mas">Ver más resultados</string>
+    <string name="plan_selector_cargando_mas">Cargando más resultados…</string>
+    <string name="plan_selector_sin_resultados_titulo">No encontramos alimentos</string>
+    <string name="plan_selector_sin_resultados_cuerpo">Probá con otra palabra.</string>
+    <string name="plan_selector_borrar_busqueda">Borrar búsqueda</string>
+    <string name="plan_selector_error">No pudimos buscar alimentos. Probá de nuevo.</string>
+    <string name="plan_selector_sin_conexion">Estás sin conexión. Conectate para buscar alimentos.</string>
+    <string name="plan_selector_reintentar">Reintentar</string>
+
+    <!-- Hoja de parámetros -->
+    <string name="plan_parametros_agregar">Agregar alimento</string>
+    <string name="plan_parametros_guardar">Guardar cambios</string>
+    <string name="plan_parametros_quitar">Quitar alimento</string>
+    <string name="plan_parametros_porcion">Porción</string>
+    <string name="plan_parametros_porcion_cd">Porción, %1$s, lista desplegable</string>
+    <string name="plan_parametros_porcion_opcion">%1$s, %2$d de %3$d</string>
+    <string name="plan_parametros_porcion_opcion_seleccionada">%1$s, seleccionada, %2$d de %3$d</string>
+    <string name="plan_parametros_porcion_unica">Para usar otra porción, quitá el alimento y volvé a elegirlo: queda al final de la comida.</string>
+    <string name="plan_parametros_cantidad">Cantidad</string>
+    <string name="plan_parametros_cantidad_cd">Cantidad de %1$s</string>
+    <string name="plan_parametros_cantidad_hablada">%1$s porciones</string>
+    <string name="plan_parametros_cantidad_sin_valor">Sin cantidad válida</string>
+    <string name="plan_parametros_sin_valor">—</string>
+    <string name="plan_parametros_restar_cd">Restar a la cantidad</string>
+    <string name="plan_parametros_sumar_cd">Sumar a la cantidad</string>
+    <string name="plan_parametros_error_vacia">Ingresá una cantidad.</string>
+    <string name="plan_parametros_error_cero">La cantidad tiene que ser mayor que 0.</string>
+    <string name="plan_parametros_error_maximo">La cantidad máxima es 9.999,99.</string>
+    <string name="plan_parametros_error_formato">Escribí la cantidad con coma, por ejemplo 1,5.</string>
 </resources>

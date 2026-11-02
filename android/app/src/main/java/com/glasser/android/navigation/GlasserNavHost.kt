@@ -1,8 +1,8 @@
 package com.glasser.android.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -49,6 +49,12 @@ import com.glasser.android.feature.progreso.ui.FotosScreen
 import com.glasser.android.feature.progreso.ui.NuevaFotoScreen
 import com.glasser.android.feature.progreso.ui.ProgresoScreen
 import com.glasser.android.feature.progreso.ui.RegistrarPesoScreen
+import com.glasser.android.feature.nutricion.ui.ConstructorPlanViewModel
+import com.glasser.android.feature.nutricion.ui.PlanAlimentosComidaScreen
+import com.glasser.android.feature.nutricion.ui.PlanComidasScreen
+import com.glasser.android.feature.nutricion.ui.PlanDiasScreen
+import com.glasser.android.feature.nutricion.ui.PlanGuardadoScreen
+import com.glasser.android.feature.nutricion.ui.PlanSelectorAlimentosScreen
 import com.glasser.android.feature.rutinas.ui.ConstructorRutinaViewModel
 import com.glasser.android.feature.rutinas.ui.DiaRutinaScreen
 import com.glasser.android.feature.rutinas.ui.ParametrosEjercicioScreen
@@ -176,6 +182,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
             DetalleAlumnoScreen(
                 onVolver = { navController.popBackStack() },
                 onAbrirRutina = { navController.navigate(RutinaGraph) },
+                onAbrirPlanAlimentacion = { navController.navigate(PlanAlimentacionGraph) },
                 alumnoSeleccionadoViewModel = alumnoSeleccionadoViewModel,
             )
         }
@@ -219,6 +226,57 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                     // Vuelve al día (no al selector): si ya está ahí, no hace nada.
                     onConfirmado = { navController.popBackStack(RutinaDia, inclusive = false) },
                     viewModel = constructor,
+                )
+            }
+        }
+
+        // Constructor del plan de alimentación del coach (parte 14b). El borrador vive en el ViewModel del grafo;
+        // al guardar bien se pasa a la confirmación y de ahí se vuelve al detalle del alumno.
+        navigation<PlanAlimentacionGraph>(startDestination = PlanDias) {
+            composable<PlanDias> { entry ->
+                val constructor: ConstructorPlanViewModel = hiltViewModel(navController.planGraphEntry(entry))
+                val alumnoId by alumnoSeleccionadoViewModel.alumnoId.collectAsStateWithLifecycle()
+                LaunchedEffect(alumnoId) { alumnoId?.let(constructor::iniciar) }
+                PlanDiasScreen(
+                    onSalir = { navController.popBackStack(PlanAlimentacionGraph, inclusive = true) },
+                    onAbrirDia = { navController.navigate(PlanComidas) },
+                    onGuardado = {
+                        navController.navigate(PlanGuardado) {
+                            popUpTo(PlanDias) { inclusive = true }
+                        }
+                    },
+                    onVolverAAlumnos = { navController.popBackStack(ListadoAlumnos, inclusive = false) },
+                    viewModel = constructor,
+                )
+            }
+            composable<PlanComidas> { entry ->
+                PlanComidasScreen(
+                    onVolver = { navController.popBackStack() },
+                    onAbrirComida = { navController.navigate(PlanAlimentos) },
+                    viewModel = hiltViewModel(navController.planGraphEntry(entry)),
+                )
+            }
+            composable<PlanAlimentos> { entry ->
+                PlanAlimentosComidaScreen(
+                    onVolver = { navController.popBackStack() },
+                    onAgregarAlimento = { navController.navigate(PlanSelector) },
+                    viewModel = hiltViewModel(navController.planGraphEntry(entry)),
+                )
+            }
+            composable<PlanSelector> { entry ->
+                val graphEntry = navController.planGraphEntry(entry)
+                PlanSelectorAlimentosScreen(
+                    onVolver = { navController.popBackStack() },
+                    // Vuelve a los alimentos de la comida (no al selector): la hoja ya agregó el alimento.
+                    onAgregado = { navController.popBackStack(PlanAlimentos, inclusive = false) },
+                    constructorViewModel = hiltViewModel(graphEntry),
+                    viewModel = hiltViewModel(graphEntry),
+                )
+            }
+            composable<PlanGuardado> { entry ->
+                PlanGuardadoScreen(
+                    onVolverAlPerfil = { navController.popBackStack(PlanAlimentacionGraph, inclusive = true) },
+                    viewModel = hiltViewModel(navController.planGraphEntry(entry)),
                 )
             }
         }
@@ -516,6 +574,11 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
 @Composable
 private fun NavHostController.rutinaGraphEntry(entry: NavBackStackEntry): NavBackStackEntry =
     remember(entry) { getBackStackEntry(RutinaGraph) }
+
+/** Entrada del grafo del constructor del plan: su ViewModelStoreOwner comparte el borrador entre pantallas. */
+@Composable
+private fun NavHostController.planGraphEntry(entry: NavBackStackEntry): NavBackStackEntry =
+    remember(entry) { getBackStackEntry(PlanAlimentacionGraph) }
 
 /** Entrada del grafo del alumno: su ViewModelStoreOwner comparte la rutina entre Hoy y Entrenar. */
 @Composable
