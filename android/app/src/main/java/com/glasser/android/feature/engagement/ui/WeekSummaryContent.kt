@@ -31,14 +31,18 @@ import java.time.ZoneId
 
 /**
  * Cuerpo de "Tu semana" (engagement.md 4.2): las tarjetas del resumen de una semana cerrada. Es la foto de la primera
- * lectura, así que siempre dice cuándo se calculó. Lo comparte el coach con otros textos en la parte siguiente.
+ * lectura, así que siempre dice cuándo se calculó. Lo comparten el alumno y el coach: [vista] cambia la persona de los textos.
  */
 @Composable
-internal fun WeekSummaryContent(resumen: ResumenSemanal, hayRegistrosSinEnviar: Boolean) {
+internal fun WeekSummaryContent(
+    resumen: ResumenSemanal,
+    hayRegistrosSinEnviar: Boolean,
+    vista: VistaDeResumen = VistaDeResumen.Alumno,
+) {
     val colors = GlasserTheme.colors
     val sinActividad = resumen.entrenamientos == 0 && resumen.comidasRegistradas == 0
 
-    TarjetaDeEntrenamientos(resumen)
+    TarjetaDeEntrenamientos(resumen, vista)
     if (sinActividad) {
         Spacer(Modifier.height(GlassSpacing.s))
         Text(
@@ -48,7 +52,7 @@ internal fun WeekSummaryContent(resumen: ResumenSemanal, hayRegistrosSinEnviar: 
         )
     }
     Spacer(Modifier.height(GlassSpacing.m))
-    TarjetaDeComidas(resumen)
+    TarjetaDeComidas(resumen, vista)
     Spacer(Modifier.height(GlassSpacing.m))
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         FilaDeMetrica(
@@ -56,7 +60,7 @@ internal fun WeekSummaryContent(resumen: ResumenSemanal, hayRegistrosSinEnviar: 
             valor = pluralStringResource(R.plurals.engagement_racha_dias, resumen.rachaAlCierre, resumen.rachaAlCierre),
         )
         Spacer(Modifier.height(GlassSpacing.s))
-        FilaDePeso(resumen.variacionPesoCentesimasKg)
+        FilaDePeso(resumen.variacionPesoCentesimasKg, vista)
     }
     Spacer(Modifier.height(GlassSpacing.m))
     val calculado = resumen.calculadoEn.atZone(ZoneId.systemDefault())
@@ -85,15 +89,22 @@ internal fun WeekSummaryContent(resumen: ResumenSemanal, hayRegistrosSinEnviar: 
 }
 
 @Composable
-private fun TarjetaDeEntrenamientos(resumen: ResumenSemanal) {
+private fun TarjetaDeEntrenamientos(resumen: ResumenSemanal, vista: VistaDeResumen) {
     val colors = GlasserTheme.colors
     val veces = pluralStringResource(R.plurals.engagement_semana_veces, resumen.entrenamientos, resumen.entrenamientos)
     val series = pluralStringResource(R.plurals.engagement_semana_series, resumen.series, resumen.series)
     val volumen = formatearVolumen(resumen.volumenCentesimasKg)
-    val descripcion = stringResource(R.string.engagement_semana_entrenaste_cd, veces, series, volumen)
+    val descripcion = stringResource(
+        if (vista is VistaDeResumen.Coach) R.string.engagement_coach_entrenaste_cd else R.string.engagement_semana_entrenaste_cd,
+        veces,
+        series,
+        volumen,
+    )
     GlassCard(modifier = Modifier.fillMaxWidth().semantics { contentDescription = descripcion }) {
         Text(
-            text = stringResource(R.string.engagement_semana_entrenaste),
+            text = stringResource(
+                if (vista is VistaDeResumen.Coach) R.string.engagement_coach_entrenaste else R.string.engagement_semana_entrenaste,
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
         )
@@ -107,7 +118,7 @@ private fun TarjetaDeEntrenamientos(resumen: ResumenSemanal) {
 }
 
 @Composable
-private fun TarjetaDeComidas(resumen: ResumenSemanal) {
+private fun TarjetaDeComidas(resumen: ResumenSemanal, vista: VistaDeResumen) {
     val colors = GlasserTheme.colors
     val porcentaje = resumen.adherenciaCentesimas?.toInt()?.coerceIn(0, 100)
     GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -119,14 +130,20 @@ private fun TarjetaDeComidas(resumen: ResumenSemanal) {
         Spacer(Modifier.height(GlassSpacing.xs))
         if (resumen.comidasAsignadas == 0) {
             Text(
-                text = stringResource(R.string.engagement_semana_sin_comidas),
+                text = stringResource(
+                    if (vista is VistaDeResumen.Coach) R.string.engagement_coach_sin_comidas else R.string.engagement_semana_sin_comidas,
+                ),
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.textPrimary,
             )
         } else {
             Text(
                 text = pluralStringResource(
-                    R.plurals.engagement_semana_comidas_registradas,
+                    if (vista is VistaDeResumen.Coach) {
+                        R.plurals.engagement_coach_comidas_registradas
+                    } else {
+                        R.plurals.engagement_semana_comidas_registradas
+                    },
                     resumen.comidasAsignadas,
                     resumen.comidasRegistradas,
                     resumen.comidasAsignadas,
@@ -156,11 +173,17 @@ private fun TarjetaDeComidas(resumen: ResumenSemanal) {
 }
 
 @Composable
-private fun FilaDePeso(variacionCentesimas: Long?) {
+private fun FilaDePeso(variacionCentesimas: Long?, vista: VistaDeResumen) {
     val texto = when {
         variacionCentesimas == null -> stringResource(R.string.engagement_semana_peso_sin_datos)
-        variacionCentesimas < 0 -> stringResource(R.string.engagement_semana_peso_bajo, formatearCentesimas(variacionCentesimas))
-        variacionCentesimas > 0 -> stringResource(R.string.engagement_semana_peso_subio, formatearCentesimas(variacionCentesimas))
+        variacionCentesimas < 0 -> stringResource(
+            if (vista is VistaDeResumen.Coach) R.string.engagement_coach_peso_bajo else R.string.engagement_semana_peso_bajo,
+            formatearCentesimas(variacionCentesimas),
+        )
+        variacionCentesimas > 0 -> stringResource(
+            if (vista is VistaDeResumen.Coach) R.string.engagement_coach_peso_subio else R.string.engagement_semana_peso_subio,
+            formatearCentesimas(variacionCentesimas),
+        )
         else -> stringResource(R.string.engagement_semana_peso_igual)
     }
     val flecha = when {

@@ -153,7 +153,7 @@ class RutinaDiasContentTest {
         )
 
         rule.onNodeWithText("Este alumno ya no está disponible").assertIsDisplayed()
-        rule.onNodeWithText("Volver a mis alumnos").performClick()
+        rule.onNodeWithText("Volver").performClick()
 
         assertEquals(1, vueltas)
     }
@@ -234,7 +234,7 @@ class RutinaDiasContentTest {
         )
 
         rule.onNodeWithText("Este alumno ya no está disponible").assertIsDisplayed()
-        rule.onNodeWithText("Volver a mis alumnos").performClick()
+        rule.onNodeWithText("Volver").performClick()
 
         assertEquals(1, vueltas)
     }

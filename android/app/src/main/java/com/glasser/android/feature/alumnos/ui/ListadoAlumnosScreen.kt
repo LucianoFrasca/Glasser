@@ -50,6 +50,7 @@ import java.time.Instant
 fun ListadoAlumnosScreen(
     onAltaClick: () -> Unit,
     onAlumnoClick: (String) -> Unit,
+    barraInferior: @Composable () -> Unit,
     viewModel: ListadoAlumnosViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -60,6 +61,7 @@ fun ListadoAlumnosScreen(
         onBusquedaChange = viewModel::onBusquedaChange,
         onFiltroEstadoChange = viewModel::onFiltroEstadoChange,
         onReintentarSincro = viewModel::onReintentarSincro,
+        barraInferior = barraInferior,
     )
 }
 
@@ -71,6 +73,7 @@ fun ListadoAlumnosContent(
     onBusquedaChange: (String) -> Unit,
     onFiltroEstadoChange: (EstadoAlumno?) -> Unit,
     onReintentarSincro: () -> Unit,
+    barraInferior: @Composable () -> Unit = {},
 ) {
     val colors = GlasserTheme.colors
     val agregarCd = stringResource(R.string.alumnos_listado_agregar_cd)
@@ -88,6 +91,7 @@ fun ListadoAlumnosContent(
                 },
             )
         },
+        bottomBar = barraInferior,
     ) {
         if (state.cargando && state.lista.isEmpty()) {
             Spacer(Modifier.height(GlassSpacing.xxxl))
@@ -243,7 +247,7 @@ private fun AlumnoItem(alumno: Alumno, onClick: () -> Unit) {
  * de la tarjeta).
  */
 @Composable
-private fun AvatarIniciales(nombre: String) {
+internal fun AvatarIniciales(nombre: String) {
     val colors = GlasserTheme.colors
     val iniciales = nombre
         .trim()

@@ -35,6 +35,12 @@ sealed interface ContenidoDeSemana {
     /** `409`: el alumno todavía no aceptó el consentimiento de datos de salud. */
     data object SinConsentimiento : ContenidoDeSemana
 
+    /**
+     * `404`: el alumno ya no está disponible para el coach (ajeno, pausado, de baja o sin consentimiento). Solo lo
+     * produce el resumen del coach; el alumno no lo ve.
+     */
+    data object NoDisponible : ContenidoDeSemana
+
     /** Sin copia y sin red. */
     data object SinConexion : ContenidoDeSemana
 
@@ -63,9 +69,12 @@ data class TuSemanaUiState(
         get() = semana.isAfter(ultimaCerrada.minusWeeks(SEMANAS_HACIA_ATRAS)) &&
             contenido != ContenidoDeSemana.SinResumenDeEsaSemana &&
             contenido != ContenidoDeSemana.SinResumenTodavia &&
-            contenido != ContenidoDeSemana.SinConsentimiento
+            contenido != ContenidoDeSemana.SinConsentimiento &&
+            contenido != ContenidoDeSemana.NoDisponible
 
     /** El vacío total no tiene botones de semana (6.2): no hay ninguna semana para recorrer. */
     val mostrarNavegacion: Boolean
-        get() = contenido != ContenidoDeSemana.SinResumenTodavia && contenido != ContenidoDeSemana.SinConsentimiento
+        get() = contenido != ContenidoDeSemana.SinResumenTodavia &&
+            contenido != ContenidoDeSemana.SinConsentimiento &&
+            contenido != ContenidoDeSemana.NoDisponible
 }

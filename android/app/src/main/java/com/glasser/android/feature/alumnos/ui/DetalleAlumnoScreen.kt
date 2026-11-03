@@ -44,6 +44,8 @@ import com.glasser.android.core.designsystem.components.GlassTextButton
 import com.glasser.android.core.designsystem.components.GlassTopBar
 import com.glasser.android.feature.alumnos.domain.Alumno
 import com.glasser.android.feature.alumnos.domain.EstadoAlumno
+import com.glasser.android.feature.engagement.ui.EntradaEngagementViewModel
+import com.glasser.android.feature.engagement.ui.EntradasDeEngagement
 import com.glasser.android.feature.nutricion.ui.EntradaAlimentacion
 import com.glasser.android.feature.nutricion.ui.EntradaPlanAlimentacionViewModel
 import com.glasser.android.feature.nutricion.ui.TarjetaDeAlimentacion
@@ -59,9 +61,12 @@ fun DetalleAlumnoScreen(
     onVolver: () -> Unit,
     onAbrirRutina: () -> Unit,
     onAbrirPlanAlimentacion: () -> Unit,
+    onAbrirAlertas: () -> Unit,
+    onAbrirResumen: () -> Unit,
     alumnoSeleccionadoViewModel: AlumnoSeleccionadoViewModel,
     viewModel: DetalleAlumnoViewModel = hiltViewModel(),
     entradaPlanViewModel: EntradaPlanAlimentacionViewModel = hiltViewModel(),
+    entradaEngagementViewModel: EntradaEngagementViewModel = hiltViewModel(),
 ) {
     // Conecta el ViewModel con el que guarda el alumnoId seleccionado en el NavHost
     LaunchedEffect(alumnoSeleccionadoViewModel) {
@@ -71,6 +76,8 @@ fun DetalleAlumnoScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val entradaAlimentacion by entradaPlanViewModel.estado.collectAsStateWithLifecycle()
     val alumnoId = uiState.alumno?.id
+    val alertasAbiertas by entradaEngagementViewModel.alertasAbiertas.collectAsStateWithLifecycle()
+    LaunchedEffect(alumnoId) { alumnoId?.let(entradaEngagementViewModel::iniciar) }
     // Al abrir el detalle y al volver del constructor, el botón se ajusta a si hay plan o no.
     LifecycleResumeEffect(alumnoId) {
         alumnoId?.let(entradaPlanViewModel::actualizar)
@@ -96,6 +103,9 @@ fun DetalleAlumnoScreen(
         onAbrirRutina = onAbrirRutina,
         alimentacion = entradaAlimentacion,
         onAbrirPlanAlimentacion = onAbrirPlanAlimentacion,
+        alertasAbiertas = alertasAbiertas,
+        onAbrirAlertas = onAbrirAlertas,
+        onAbrirResumen = onAbrirResumen,
         onRestriccionesChange = viewModel::onRestriccionesChange,
         onGuardar = viewModel::onGuardar,
         onPausar = { viewModel.onPausar(mensajePausado) },
@@ -123,6 +133,9 @@ fun DetalleAlumnoContent(
     onConfirmarBaja: () -> Unit,
     alimentacion: EntradaAlimentacion = EntradaAlimentacion.Desconocida,
     onAbrirPlanAlimentacion: () -> Unit = {},
+    alertasAbiertas: Int? = null,
+    onAbrirAlertas: () -> Unit = {},
+    onAbrirResumen: () -> Unit = {},
 ) {
     val colors = GlasserTheme.colors
     val titulo = state.alumno?.nombre ?: stringResource(R.string.alumnos_detalle_campo_nombre_label)
@@ -199,6 +212,16 @@ fun DetalleAlumnoContent(
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
+                    )
+                }
+
+                // Alertas y resumen semanal (engagement.md 4.5): solo de alumnos activos, que son los del tablero.
+                if (alumno.estado == EstadoAlumno.ACTIVO) {
+                    Spacer(Modifier.height(GlassSpacing.m))
+                    EntradasDeEngagement(
+                        alertasAbiertas = alertasAbiertas,
+                        onAbrirAlertas = onAbrirAlertas,
+                        onAbrirResumen = onAbrirResumen,
                     )
                 }
 
