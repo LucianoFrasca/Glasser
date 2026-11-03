@@ -7,7 +7,6 @@ import java.util.UUID;
 
 import com.glasser.domain.alumno.repository.AlumnoRepository;
 import com.glasser.domain.engagement.dto.AlertaResponse;
-import com.glasser.domain.engagement.entity.AlertaInactividad;
 import com.glasser.domain.engagement.repository.AlertaInactividadRepository;
 import com.glasser.shared.error.RecursoNoEncontradoException;
 import org.springframework.data.domain.Limit;
@@ -46,10 +45,11 @@ public class AlertaCoachService {
 	/** Idempotente: marcar vista una alerta ya vista devuelve la misma alerta sin cambiar cuándo se vio. */
 	@Transactional
 	public AlertaResponse marcarVista(UUID coachId, UUID alumnoId, UUID alertaId) {
-		AlertaInactividad alerta = alertaRepository.findByIdAndAlumnoIdAndAlumnoCoachId(alertaId, alumnoId, coachId)
+		alertaRepository.findByIdAndAlumnoIdAndAlumnoCoachId(alertaId, alumnoId, coachId)
 				.orElseThrow(RecursoNoEncontradoException::new);
 		// A microsegundos, la precisión de la base: la respuesta tiene que coincidir con lo que se lee después.
-		alerta.marcarVista(clock.instant().truncatedTo(ChronoUnit.MICROS));
-		return AlertaResponse.de(alerta);
+		// El UPDATE condicional solo cambia una alerta ABIERTA: si otro pedido ya la vio, no pisa su vista_en.
+		alertaRepository.marcarVistaSiAbierta(alertaId, clock.instant().truncatedTo(ChronoUnit.MICROS));
+		return AlertaResponse.de(alertaRepository.findById(alertaId).orElseThrow(RecursoNoEncontradoException::new));
 	}
 }

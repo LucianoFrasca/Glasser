@@ -96,11 +96,16 @@ class AlertaCoachServiceTests {
 	@Test
 	void marcarVistaPasaLaAlertaAVistaConElMomentoDelServidor() {
 		AlertaInactividad abierta = alerta(EstadoAlerta.ABIERTA, null);
+		AlertaInactividad vistaAhora = alerta(EstadoAlerta.VISTA, clock.instant());
+		ReflectionTestUtils.setField(vistaAhora, "id", abierta.getId());
 		when(alertaRepository.findByIdAndAlumnoIdAndAlumnoCoachId(abierta.getId(), alumnoId, coachA))
 				.thenReturn(Optional.of(abierta));
+		when(alertaRepository.marcarVistaSiAbierta(abierta.getId(), clock.instant())).thenReturn(1);
+		when(alertaRepository.findById(abierta.getId())).thenReturn(Optional.of(vistaAhora));
 
 		AlertaResponse respuesta = service.marcarVista(coachA, alumnoId, abierta.getId());
 
+		verify(alertaRepository).marcarVistaSiAbierta(abierta.getId(), clock.instant());
 		assertThat(respuesta.estado()).isEqualTo(EstadoAlerta.VISTA);
 		assertThat(respuesta.vistaEn()).isEqualTo(clock.instant());
 	}
@@ -111,6 +116,8 @@ class AlertaCoachServiceTests {
 		AlertaInactividad vista = alerta(EstadoAlerta.VISTA, antes);
 		when(alertaRepository.findByIdAndAlumnoIdAndAlumnoCoachId(vista.getId(), alumnoId, coachA))
 				.thenReturn(Optional.of(vista));
+		when(alertaRepository.marcarVistaSiAbierta(any(), any())).thenReturn(0);
+		when(alertaRepository.findById(vista.getId())).thenReturn(Optional.of(vista));
 
 		AlertaResponse respuesta = service.marcarVista(coachA, alumnoId, vista.getId());
 
@@ -126,5 +133,6 @@ class AlertaCoachServiceTests {
 
 		assertThatThrownBy(() -> service.marcarVista(coachB, alumnoId, alertaId))
 				.isInstanceOf(RecursoNoEncontradoException.class);
+		verify(alertaRepository, never()).marcarVistaSiAbierta(any(), any());
 	}
 }

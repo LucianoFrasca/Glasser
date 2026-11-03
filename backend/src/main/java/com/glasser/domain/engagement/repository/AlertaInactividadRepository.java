@@ -47,6 +47,18 @@ public interface AlertaInactividadRepository extends JpaRepository<AlertaInactiv
 	/** Las últimas alertas del alumno, de cualquier estado, de la más nueva a la más vieja. */
 	List<AlertaInactividad> findByAlumnoIdOrderBySemanaInicioDescCreadaEnDescTipoAsc(UUID alumnoId, Limit limite);
 
+	/**
+	 * Pasa a VISTA solo si sigue ABIERTA, en una sentencia atómica: con dos pedidos simultáneos uno solo escribe
+	 * {@code vista_en} y el otro devuelve 0 sin pisarlo. Devuelve cuántas filas cambió.
+	 */
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query("""
+			update AlertaInactividad a set a.estado = com.glasser.domain.engagement.entity.EstadoAlerta.VISTA,
+			a.vistaEn = :vistaEn
+			where a.id = :id and a.estado = com.glasser.domain.engagement.entity.EstadoAlerta.ABIERTA
+			""")
+	int marcarVistaSiAbierta(@Param("id") UUID id, @Param("vistaEn") Instant vistaEn);
+
 	/** Resuelve el aislamiento: la alerta tiene que ser de ese alumno y el alumno de ese coach. */
 	Optional<AlertaInactividad> findByIdAndAlumnoIdAndAlumnoCoachId(UUID id, UUID alumnoId, UUID coachId);
 }

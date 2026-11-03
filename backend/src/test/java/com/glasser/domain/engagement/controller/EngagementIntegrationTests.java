@@ -269,6 +269,30 @@ class EngagementIntegrationTests {
 				Date.class).toLocalDate()).isEqualTo(lunes);
 	}
 
+	@Test
+	void unAlumnoQueReusaElIdDeUnPesoOUnaComidaDeOtroRecibe404YNoGeneraEventoANombreSuyo() throws Exception {
+		String coach = tokenDeCoachNuevo("coach@ejemplo.com");
+		AlumnoCreado a = alumnoDe(coach, "juan@ejemplo.com");
+		AlumnoCreado b = alumnoDe(coach, "ana@ejemplo.com");
+		UUID pesoDeA = UUID.randomUUID();
+		guardarPeso(a.token(), pesoDeA, "72.5").andExpect(status().isCreated());
+		String comidaDeA = planConUnaComidaElLunes(coach, a);
+		String comidaDeB = planConUnaComidaElLunes(coach, b);
+		LocalDate lunes = LocalDate.now(ZoneOffset.UTC).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+		UUID registroDeA = UUID.randomUUID();
+		registrarComida(a.token(), "{\"id\":\"" + registroDeA + "\",\"comidaPlanificadaId\":\"" + comidaDeA
+				+ "\",\"fecha\":\"" + lunes + "\",\"modalidad\":\"PLAN_COMPLETO\"}").andExpect(status().isCreated());
+
+		guardarPeso(b.token(), pesoDeA, "80.0").andExpect(status().isNotFound());
+		registrarComida(b.token(), "{\"id\":\"" + registroDeA + "\",\"comidaPlanificadaId\":\"" + comidaDeB
+				+ "\",\"fecha\":\"" + lunes + "\",\"modalidad\":\"PLAN_COMPLETO\"}").andExpect(status().isNotFound());
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM evento_actividad WHERE alumno_id = ?", Integer.class,
+				UUID.fromString(b.id()))).isZero();
+		assertThat(eventos("PESO_REGISTRADO")).isEqualTo(1);
+		assertThat(eventos("COMIDA_REGISTRADA")).isEqualTo(1);
+	}
+
 	// ---- racha ----
 
 	@Test
@@ -328,5 +352,13 @@ class EngagementIntegrationTests {
 				.andExpect(jsonPath("$.codigo").value("VALIDACION"));
 		zona(alumno.token(), "{\"zona\":\"\"}").andExpect(status().isBadRequest());
 		zona(alumno.token(), "{}").andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void unaZonaDeMasDe64CaracteresResponde400() throws Exception {
+		AlumnoCreado alumno = alumnoDe(tokenDeCoachNuevo("coach@ejemplo.com"), "juan@ejemplo.com");
+
+		zona(alumno.token(), "{\"zona\":\"" + "A".repeat(65) + "\"}").andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.codigo").value("VALIDACION"));
 	}
 }

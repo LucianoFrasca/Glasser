@@ -76,6 +76,7 @@ class ProgresoPesoServiceTests {
 		otroAlumno = alumno(coach, true);
 		when(alumnoRepository.findById(alumno.getId())).thenReturn(Optional.of(alumno));
 		when(alumnoRepository.findById(otroAlumno.getId())).thenReturn(Optional.of(otroAlumno));
+		when(alumnoRepository.buscarParaRegistrar(alumno.getId())).thenReturn(Optional.of(alumno));
 		when(alumnoRepository.findByIdAndCoachId(alumno.getId(), coach.getId())).thenReturn(Optional.of(alumno));
 	}
 
@@ -226,11 +227,22 @@ class ProgresoPesoServiceTests {
 	@Test
 	void sinConsentimientoNoSeGuardaElPeso() {
 		Alumno sinConsentimiento = alumno(coach, false);
-		when(alumnoRepository.findById(sinConsentimiento.getId())).thenReturn(Optional.of(sinConsentimiento));
+		when(alumnoRepository.buscarParaRegistrar(sinConsentimiento.getId())).thenReturn(Optional.of(sinConsentimiento));
 
 		assertThatThrownBy(() -> service.guardar(sinConsentimiento.getId(), HOY, request("72")))
 				.isInstanceOf(ConsentimientoRequeridoException.class);
 		verify(pesoRepository, never()).guardar(any(), any(), any(), any(), any());
+	}
+
+	@Test
+	void guardarElPesoTomaElLockDelAlumnoYUnLockVencidoResponde409() {
+		when(alumnoRepository.buscarParaRegistrar(alumno.getId()))
+				.thenThrow(new org.springframework.dao.CannotAcquireLockException("timeout"));
+
+		assertThatThrownBy(() -> service.guardar(alumno.getId(), HOY, request("72")))
+				.isInstanceOf(com.glasser.shared.error.ConflictoDeConcurrenciaException.class);
+		verify(pesoRepository, never()).guardar(any(), any(), any(), any(), any());
+		verifyNoInteractions(eventoService);
 	}
 
 	@Test

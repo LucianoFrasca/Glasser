@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.Date;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.glasser.TestcontainersConfiguration;
+import com.glasser.domain.engagement.repository.AlertaInactividadRepository;
 import com.glasser.domain.engagement.service.TableroService;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManagerFactory;
@@ -38,6 +40,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Tablero y alertas del coach contra PostgreSQL real (Testcontainers): V12 sobre V11, quién entra al tablero,
@@ -55,6 +58,10 @@ class TableroIntegrationTests {
 	/** Tope de consultas del tablero: alumnos, actividad, comidas del plan, alta de alertas y alertas abiertas. */
 	private static final int MAXIMO_DE_CONSULTAS = 5;
 
+	@Autowired
+	private AlertaInactividadRepository alertaRepository;
+	@Autowired
+	private TransactionTemplate transacciones;
 	@Autowired
 	private MockMvc mockMvc;
 	@Autowired
@@ -287,6 +294,38 @@ class TableroIntegrationTests {
 		assertThat(jdbc.queryForObject("SELECT estado FROM alerta_inactividad WHERE id = ?", String.class, alertaDeA))
 				.isEqualTo("ABIERTA");
 		alertas(coachA.token(), deA).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(alertaDeA.toString()));
+	}
+
+	@Test
+	void unEventoAnteriorALaVentanaDe400DiasNoEntraAlCalculoDelTablero() throws Exception {
+		CoachCreado coach = coachNuevo("coach@ejemplo.com");
+		UUID viejo = activo(coach.id(), "Viejo");
+		UUID reciente = activo(coach.id(), "Reciente");
+		evento(viejo, "COMIDA_REGISTRADA", hoy().minusDays(450));
+		evento(reciente, "COMIDA_REGISTRADA", hoy().minusDays(380));
+
+		tablero(coach.token()).andExpect(status().isOk())
+				.andExpect(jsonPath("$[?(@.alumnoId == '" + viejo + "')].ultimaActividad", contains(nullValue())))
+				.andExpect(jsonPath("$[?(@.alumnoId == '" + reciente + "')].ultimaActividad",
+						contains(hoy().minusDays(380).toString())));
+	}
+
+	@Test
+	void elUpdateCondicionalDeVistaSoloCambiaUnaAlertaAbiertaYNoPisaLaVistaEn() throws Exception {
+		CoachCreado coach = coachNuevo("coach@ejemplo.com");
+		UUID juan = activo(coach.id(), "Juan");
+		evento(juan, "COMIDA_REGISTRADA", hoy().minusDays(6));
+		tablero(coach.token()).andExpect(status().isOk());
+		UUID alerta = alertaDe(juan, "INACTIVIDAD");
+		Instant primero = Instant.parse("2026-10-30T10:00:00Z");
+
+		int primera = transacciones.execute(s -> alertaRepository.marcarVistaSiAbierta(alerta, primero));
+		int segunda = transacciones.execute(s -> alertaRepository.marcarVistaSiAbierta(alerta, primero.plusSeconds(60)));
+
+		assertThat(primera).isEqualTo(1);
+		assertThat(segunda).isZero();
+		assertThat(jdbc.queryForObject("SELECT vista_en FROM alerta_inactividad WHERE id = ?", java.sql.Timestamp.class,
+				alerta).toInstant()).isEqualTo(primero);
 	}
 
 	@Test

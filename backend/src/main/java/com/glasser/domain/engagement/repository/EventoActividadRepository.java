@@ -44,16 +44,17 @@ public interface EventoActividadRepository extends JpaRepository<EventoActividad
 	}
 
 	/**
-	 * Resumen por alumno, tipo y día local de todos esos alumnos en una sola consulta agregada (tablero del coach,
-	 * sin N+1). Usa el índice por alumno y fecha.
+	 * Resumen por alumno, tipo y día local de todos esos alumnos desde {@code desde} (inclusive) en una sola consulta
+	 * agregada (tablero del coach, sin N+1). Acotado por fecha para que el costo de leer el tablero no crezca con el
+	 * historial (D-162). Usa el índice por alumno y fecha.
 	 */
 	@Query("""
 			select new com.glasser.domain.engagement.repository.EventoActividadRepository$ActividadDelDia(
 				e.alumno.id, e.tipo, e.fechaLocal, count(e))
 			from EventoActividad e
-			where e.alumno.id in :alumnoIds and e.tipo in :tipos
+			where e.alumno.id in :alumnoIds and e.tipo in :tipos and e.fechaLocal >= :desde
 			group by e.alumno.id, e.tipo, e.fechaLocal
 			""")
 	List<ActividadDelDia> resumenPorDia(@Param("alumnoIds") Collection<UUID> alumnoIds,
-			@Param("tipos") Collection<TipoEvento> tipos);
+			@Param("tipos") Collection<TipoEvento> tipos, @Param("desde") LocalDate desde);
 }

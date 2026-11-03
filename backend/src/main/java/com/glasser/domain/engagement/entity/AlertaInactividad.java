@@ -17,7 +17,8 @@ import jakarta.persistence.Table;
 
 /**
  * Alerta del coach sobre un alumno, una por (alumno, tipo, semana). Se crea solo con
- * {@code AlertaInactividadRepository.insertarSiNoExisten}; lo único que cambia después es que se la marca vista.
+ * {@code AlertaInactividadRepository.insertarSiNoExisten}; lo único que cambia después es que se la marca vista, con
+ * {@code marcarVistaSiAbierta} (UPDATE condicional, sin carrera).
  */
 @Entity
 @Table(name = "alerta_inactividad")
@@ -83,13 +84,5 @@ public class AlertaInactividad {
 
 	public Integer getValor() {
 		return valor;
-	}
-
-	/** Idempotente: marcar vista una alerta ya vista no cambia el momento en que se vio. */
-	public void marcarVista(Instant momento) {
-		if (estado == EstadoAlerta.ABIERTA) {
-			this.estado = EstadoAlerta.VISTA;
-			this.vistaEn = momento;
-		}
 	}
 }

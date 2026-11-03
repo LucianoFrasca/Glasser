@@ -39,6 +39,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TableroService {
 
+	/**
+	 * Ventana de actividad que lee el tablero, en días hacia atrás desde hoy (UTC). Cubre la racha más larga que el
+	 * tablero muestra y deja margen para la diferencia de hasta un día entre UTC y la zona de cualquier alumno (D-162).
+	 */
+	static final int VENTANA_EN_DIAS = 400;
+
 	private final AlumnoRepository alumnoRepository;
 	private final EventoActividadRepository eventoRepository;
 	private final ComidaPlanificadaRepository comidaRepository;
@@ -71,7 +77,9 @@ public class TableroService {
 		}
 		List<UUID> ids = alumnos.stream().map(Alumno::getId).toList();
 		Map<UUID, List<ActividadDelDia>> actividad = eventoRepository
-				.resumenPorDia(ids, EngagementAlumnoService.TIPOS_QUE_CUENTAN).stream()
+				.resumenPorDia(ids, EngagementAlumnoService.TIPOS_QUE_CUENTAN,
+						LocalDate.now(clock).minusDays(VENTANA_EN_DIAS))
+				.stream()
 				.collect(Collectors.groupingBy(ActividadDelDia::alumnoId));
 		Map<UUID, Map<DiaSemana, Long>> comidasAsignadas = comidasPorDia(ids);
 

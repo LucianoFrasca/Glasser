@@ -83,7 +83,7 @@ class TableroServiceTests {
 	}
 
 	private void conActividad(ActividadDelDia... filas) {
-		when(eventoRepository.resumenPorDia(anyCollection(), anyCollection())).thenReturn(List.of(filas));
+		when(eventoRepository.resumenPorDia(anyCollection(), anyCollection(), any(LocalDate.class))).thenReturn(List.of(filas));
 	}
 
 	private static ActividadDelDia dia(Alumno alumno, TipoEvento tipo, LocalDate fecha, long cantidad) {
@@ -145,11 +145,23 @@ class TableroServiceTests {
 	}
 
 	@Test
+	void elTableroSoloPideLaActividadDeLosUltimos400DiasContadosDesdeHoy() {
+		Alumno juan = alumno("Juan");
+		conAlumnos(coachA, juan);
+		conActividad();
+		when(comidaRepository.contarPorDiaDelPlanVigente(anyCollection())).thenReturn(List.of());
+
+		service.tablero(coachA);
+
+		verify(eventoRepository).resumenPorDia(anyCollection(), anyCollection(), eq(HOY.minusDays(400)));
+	}
+
+	@Test
 	void unCoachSinAlumnosActivosRecibeUnTableroVacioSinConsultarNada() {
 		conAlumnos(coachB);
 
 		assertThat(service.tablero(coachB)).isEmpty();
-		verify(eventoRepository, never()).resumenPorDia(anyCollection(), anyCollection());
+		verify(eventoRepository, never()).resumenPorDia(anyCollection(), anyCollection(), any(LocalDate.class));
 		verify(alertaRepository, never()).insertarSiNoExisten(any(), any(), any(), any(), any(), any());
 	}
 
@@ -164,7 +176,7 @@ class TableroServiceTests {
 		assertThat(service.tablero(coachB)).isEmpty();
 		assertThat(service.tablero(coachA)).extracting(AlumnoTableroResponse::alumnoId).containsExactly(deA.getId());
 		verify(alumnoRepository).findActivosConConsentimientoDelCoach(coachB);
-		verify(eventoRepository).resumenPorDia(eq(List.of(deA.getId())), anyCollection());
+		verify(eventoRepository).resumenPorDia(eq(List.of(deA.getId())), anyCollection(), any(LocalDate.class));
 	}
 
 	@Test

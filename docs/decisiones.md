@@ -1747,6 +1747,13 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   del mismo día tampoco (solo emite cuando el peso es nuevo, `201`).
 - Reloj: `ClockConfig` sigue en UTC; el servicio de racha usa `clock.withZone(zona del alumno)` para "hoy" y para el lunes
   de la semana (la semana empieza el lunes).
+- Zona siempre válida: la única escritura de `alumno.zona_horaria` es `PUT /api/alumno/zona-horaria`, que valida contra
+  `ZoneId.getAvailableZoneIds()` (y `@Size(max = 64)`, el largo de la columna) antes de persistir; el default de V11 es una zona
+  real y el `CHECK` rechaza vacíos. Por eso `ZoneId.of` en el tablero no tiene respaldo: no hay camino que deje una zona inválida.
+- Supresión de cuenta (RNF-29): la FK de `evento_actividad` no tiene `ON DELETE` y el trigger de solo alta bloquea el `DELETE`,
+  igual que las tablas de V5, V8 y V9. Cuando se implemente la baja definitiva, los históricos se suprimirán en la misma
+  transacción deshabilitando el trigger para esa sentencia (o con una función `SECURITY DEFINER` dedicada) y borrando por
+  `alumno_id` antes que el alumno. Hoy el `DELETE` de alumno no existe en la API (la baja es lógica, `BAJA`).
 
 **D-157 — La racha se deriva de los eventos, sin tabla propia (parte 15a-1)**
 - Estado: CERRADA (2026-10-30).
@@ -1811,6 +1818,19 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   que no es de ese alumno, responden `404 NO_ENCONTRADO`, resuelto en la consulta por `alumno.coach_id` del token.
 - Fuera de esta parte: el push (D-05) y el rate limiting de los endpoints nuevos (`/api/coach/tablero` y las alertas), que
   queda en D-20 junto con el resto de las lecturas autenticadas.
+
+**D-162 — Ventana de 400 días en el tablero y escrituras sin carrera de la 15a (revisión de seguridad)**
+- Estado: CERRADA (2026-11-02).
+- Tablero: `resumenPorDia` agrega solo los eventos con `fecha_local >= hoy (UTC) - 400 días`, así que leer el tablero no
+  crece con el historial. 400 días cubre el año de racha que se muestra y el margen de un día entre UTC y cualquier zona.
+  Consecuencia: la racha y la última actividad del tablero se miden solo dentro de esa ventana (una racha de más de 400
+  días se ve como de 400). `GET /api/alumno/engagement/racha` no cambia y sigue leyendo todo el historial. El rate limiting
+  de `/api/coach/tablero` queda en D-20.
+- Alertas: `POST .../alertas/{id}/vista` usa `UPDATE ... WHERE estado = 'ABIERTA'`: con dos pedidos simultáneos solo uno
+  escribe `vista_en`; el otro responde `200` con la alerta ya vista, sin pisarlo.
+- Peso: `RegistroPesoService.guardar` toma el lock de escritura del alumno (como `RegistroComidaService`, D-10): serializa
+  sus guardados y "creado" y el evento salen de lo que realmente pasó, sin dos eventos por un mismo peso y día. Un lock vencido
+  responde `409`.
 
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).

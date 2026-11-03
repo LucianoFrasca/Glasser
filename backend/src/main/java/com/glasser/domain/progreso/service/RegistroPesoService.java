@@ -21,11 +21,13 @@ import com.glasser.domain.progreso.dto.RegistroPesoRequest;
 import com.glasser.domain.progreso.dto.RegistroPesoResponse;
 import com.glasser.domain.progreso.entity.RegistroPeso;
 import com.glasser.domain.progreso.repository.RegistroPesoRepository;
+import com.glasser.shared.error.ConflictoDeConcurrenciaException;
 import com.glasser.shared.error.ConsentimientoRequeridoException;
 import com.glasser.shared.error.RecursoNoEncontradoException;
 import com.glasser.shared.error.ValidacionException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -164,10 +166,20 @@ public class RegistroPesoService {
 		}
 	}
 
-	/** Un alumno dado de baja se trata como inexistente; sin consentimiento no se guardan datos de salud (RNF-27). */
+	/**
+	 * Un alumno dado de baja se trata como inexistente; sin consentimiento no se guardan datos de salud (RNF-27).
+	 * Toma el lock de escritura del alumno, como el registro de comidas: serializa sus guardados de peso para que
+	 * "creado" y el evento salgan de lo que de verdad pasó, y un lock vencido responde 409.
+	 */
 	private void exigirConsentimiento(UUID alumnoId) {
-		Alumno alumno = alumnoRepository.findById(alumnoId).filter(a -> a.getEstado() != EstadoAlumno.BAJA)
-				.orElseThrow(RecursoNoEncontradoException::new);
+		Alumno alumno;
+		try {
+			alumno = alumnoRepository.buscarParaRegistrar(alumnoId).filter(a -> a.getEstado() != EstadoAlumno.BAJA)
+					.orElseThrow(RecursoNoEncontradoException::new);
+		}
+		catch (PessimisticLockingFailureException e) {
+			throw new ConflictoDeConcurrenciaException();
+		}
 		if (alumno.getConsentimientoEn() == null) {
 			throw new ConsentimientoRequeridoException();
 		}
