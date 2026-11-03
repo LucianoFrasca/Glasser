@@ -2395,3 +2395,30 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   devuelve el de un alumno de su tablero cacheado. Es la misma condición del backend (alumno ACTIVO y con consentimiento,
   como en el tablero). Consecuencia: la UI del coach llega al resumen desde el tablero, que tiene que estar bajado; un
   resumen descargado de un alumno fuera del tablero no se muestra y se limpia en el próximo refresco del tablero.
+
+**D-172 — Tarjeta de racha en Hoy: lugar, refresco y estados (parte 15c-1)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: `StreakCard` (composición de `GlassCard Small`, sin estilo nuevo) va al final del contenido de Hoy, debajo de "Te toca" y de "Tus comidas de hoy" (la spec la pone debajo de "Te toca"; se la deja después de las comidas para no empujar "Comí lo asignado", una acción diaria de 1 toque), fuera del pie: "Empezá" no se mueve. Sin rutina, va dentro del bloque que scrollea.
+- La racha vive en `InicioAlumnoViewModel` (`InicioAlumnoUiState.racha`). Al abrir Hoy (`ON_RESUME`) llama a `informarZonaHoraria()` y a `refrescarRacha()` con antirrebote de 60 s medido con el reloj inyectado; "Reintentar" (sin copia) no espera. El pedido tiene el tope de 10 s de la rutina: pasado, sin copia pasa a "No pudimos mostrar tu racha." (con "Sin conexión." si no había red). La capa de datos ya refresca al vaciarse la cola.
+- Sin contador optimista. La línea de "registros sin enviar" reemplaza a la de riesgo y usa el mismo retraso de 5 s que la fila de sincronización de Hoy. "Actualizado hace X" solo con dato viejo (sin red o último intento fallido) y se calcula al componer (ayer = entre 24 y 48 h). `enRiesgoHoy` sin color ni ícono de alerta. `diasActivosEstaSemana` se acota a 0..7.
+- Alternativa descartada: un `RachaViewModel` aparte. Hoy ya tiene el estado de envío y el ViewModel del grafo se comparte con Entrenar.
+
+**D-173 — "Tu semana": navegación, límites y estados (parte 15c-1)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: pantalla `AlumnoTuSemana` en el grafo del alumno, solo desde la tarjeta de racha, sin barra inferior; atrás vuelve a Hoy. `TuSemanaViewModel` arranca en `ultimaSemanaCerrada(hoy)` y siempre lee de Room (`observarResumen`); pide la semana vista con `refrescarResumen(semana)` (tope 10 s), también la primera, sin depender de que la API sin `semana` devuelva la última cerrada.
+- Límites: "Semana siguiente" deshabilitada en la última cerrada; "Semana anterior" a las 12 semanas de la última cerrada (`SEMANAS_HACIA_ATRAS`) o al recibir `SinResumen`. Un `SinResumen` en la última cerrada es el vacío total (sin botones); en una anterior, "No hay resumen de esa semana." con "Volver a la semana siguiente". Un `SinConsentimiento` muestra su propio texto sin botones. Cada botón deshabilitado dice el motivo con texto.
+- Comidas: con `comidasAsignadas = 0` va "No tenías comidas asignadas esta semana."; con adherencia `null` no hay barra ni porcentaje (se omite "Sin comidas asignadas esta semana." porque diría lo mismo). Peso `null`, igual que sin consentimiento: "Sin datos de peso esta semana.".
+- La línea de "registros sin enviar" solo en la última cerrada (usa `observarEstadoDeEnvio`). La foto muestra siempre "Calculado el…".
+
+**D-174 — Íconos y accesibilidad de las pantallas del alumno de engagement (parte 15c-1)**
+- Estado: CERRADA (2026-11-03).
+- Íconos Lucide nuevos: `ic_flame` (racha) e `ic_calendar` (vacío de "Tu semana"). `ic_chevron_left` de la spec 0.8 no se agrega: los botones de semana no llevan ícono porque `GlassCompactButton` no tiene ranura, y se suma cuando una pantalla lo use.
+- La barra de días activos y la de adherencia usan `GlassProgressBar` (rango 0..1) con `stateDescription` ("4 de 7 días activos esta semana", "81 por ciento de adherencia"); el texto visible equivalente se oculta a TalkBack para no leerlo dos veces. No se usa `progressBarRangeInfo` 0..7 (la spec lo proponía) para no crear una variante de la barra.
+- Con fuente >= 150 % los botones de semana se apilan y pasan dentro del scroll; las filas clave/valor pasan a dos líneas. `WeekSummaryContent` es la base que el coach va a reutilizar con otros textos en 15c-2.
+
+**D-175 — Ajustes de la revisión UX de las pantallas del alumno de engagement (parte 15c-1)**
+- Estado: CERRADA (2026-11-03).
+- Con fuente grande, en Hoy "Empezá" va antes de la tarjeta de racha (orden: Te toca, Comidas, Empezá, Racha, Cerrar sesión), porque la tarjeta a 200 % mide unos 400 dp y lo empujaba una pantalla abajo. Con fuente normal no cambia nada: el pie sigue fijo.
+- Los botones de semana tienen `contentDescription` que empieza con el texto visible ("Semana anterior, del 12 de octubre al 18 de octubre", WCAG 2.5.3). El motivo de un límite se lee una vez: texto visible debajo, sin `stateDescription` en el botón. Se apilan desde fuente 1,15 o con menos de 300 dp de ancho útil (a 320 dp lado a lado medían unos 136 dp y "Semana siguiente" envolvía); el pie sigue fijo hasta la escala grande.
+- `SinConsentimiento` en Tu semana dice "Para ver tu resumen necesitás aceptar el uso de tus datos de salud." y ofrece "Revisar consentimiento", que abre la pantalla de consentimiento del alumno (la misma ruta que usa Progreso). Reemplaza el texto anterior de D-173.
+- La tarjeta de racha deja 8 dp (`GlassSpacing.s`, como pide la spec §9) antes de "Ver tu semana" y "Reintentar". El lint no marca nada en `feature/engagement`: la advertencia extra es de otro lado.

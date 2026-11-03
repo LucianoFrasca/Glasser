@@ -200,5 +200,9 @@ internal object AlumnoFotosDeProgreso
 @Serializable
 internal data class AlumnoFotoAmpliada(val fotoId: String)
 
+/** Tu semana: el resumen semanal del alumno, desde la tarjeta de racha de Hoy. Va fuera de la barra inferior y sobre Hoy. */
+@Serializable
+internal object AlumnoTuSemana
+
 /** Clave con la que Registrar peso y Nueva foto le dejan a Progreso el aviso de lo que se guardó. */
 internal const val CLAVE_AVISO_DE_PROGRESO = "avisoDeProgreso"
