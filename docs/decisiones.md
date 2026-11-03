@@ -2319,3 +2319,106 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   útil del coach es saber a quién mirar hoy, y porque un acceso general a Rutinas o Planes obligaría al coach a elegir al
   alumno igual. Si más adelante hubiera plantillas reutilizables, se suma un destino.
 - Detalle de pantallas, estados y textos: `docs/diseno/engagement.md`.
+
+**D-165 — Caché del engagement en Room v11 (parte 15b)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: la migración `DE_10_A_11` solo agrega 7 tablas vacías: `racha_alumno` (una fila por alumno), `tablero_coach`
+  (marca de descarga por coach), `tablero_alumno` y `tablero_alerta` (filas y alertas abiertas del tablero, clave con el
+  coachId), `alertas_descargadas` y `alerta_alumno` (las últimas 100 alertas de un alumno para su coach) y `resumen_semanal`
+  (clave `(alumnoId, semanaInicio)`). Los decimales van en centésimas `Long` (volumen, variación de peso y la adherencia de
+  0 a 100), nunca en `Double`, y cada fila guarda cuándo se bajó (`actualizadoEnMillis`, engagement.md 0.4).
+- Las marcas de descarga distinguen "nunca se bajó" (`null`) de "vacío" (tablero sin alumnos, alumno sin alertas), que la UI
+  muestra distinto. El tablero se lee en una sola consulta `@Transaction` con `@Relation` (marca, filas y alertas), así nunca
+  se ve una mezcla de dos descargas; como la relación de alertas es por alumnoId, el mapper descarta las de otro coach.
+- Lo que llega del backend se valida al mapear (UUID, fechas, enums conocidos, `vistaEn` si y solo si `VISTA`, semana de lunes
+  a domingo, adherencia de 0 a 1 con 2 decimales como máximo): un valor inválido descarta la descarga entera sin tocar Room.
+  También un alumnoId o un id de alerta repetido en la respuesta (comparados ya canónicos): se rechaza con `require` antes de
+  la transacción, así termina en `Inesperado` y no en una `SQLiteConstraintException` de los `@Insert` que llegaría a la UI.
+
+**D-166 — Repositorios del engagement: Room como fuente y errores tipados (parte 15b)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: `EngagementAlumnoRepository` (racha, zona horaria y resumen propio) y `EngagementCoachRepository` (tablero,
+  alertas, marcar vista y resumen de un alumno). Exponen `Flow` desde Room y `refrescar*` desde la red, que escribe en una
+  transacción que vuelve a leer la sesión (una respuesta tardía tras un logout no se escribe). Los fallos son
+  `ErrorDeEngagement`: `SinSesion`, `SinConexion`, `NoEncontrado` (404), `SinConsentimiento` (409
+  `CONSENTIMIENTO_REQUERIDO`) e `Inesperado`. Un fallo nunca toca la copia local.
+- Resumen: el `204` es `DescargaDeResumen.SinResumen`, no un error. Si se pidió una semana, se borra su copia (el backend ya no
+  la muestra); sin `semana` no se borra nada. Una respuesta de otra semana que la pedida se descarta. La UI lee una semana con
+  cualquier día de ella (`lunesDe`) y, sin red, usa `ultimaSemanaCerrada(hoy)` para mostrar la que el backend devuelve sin
+  `semana`. La variación de peso se guarda como vino y se reemplaza en cada refresco (el backend la recalcula al leer, D-163).
+  Un `409` `CONSENTIMIENTO_REQUERIDO` del resumen propio borra todos los resúmenes cacheados del alumno: llevan el peso, que
+  sin consentimiento el backend ya no muestra (RNF-27).
+- Coach: un `404` del alumno (ajeno, pausado, dado de baja o sin consentimiento) borra sus alertas y resúmenes cacheados, para
+  que no sigan a la vista sin red. Un alumnoId o alertaId que no es UUID responde `NoEncontrado` sin llamar a la red.
+- Tests con fakes en memoria, como el resto del proyecto: MockK no está en el version catalog y no se agrega.
+
+**D-167 — "Marcar vista" en línea, sin cola (parte 15b)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: `marcarVista(alumnoId, alertaId)` llama al `POST` directamente. Sin red (`Conectividad`) falla al instante con
+  `SinConexion` sin tocar Room. Con `200` (idempotente, D-161) anota el estado y `vistaEn` en `alerta_alumno` y saca la alerta
+  de `tablero_alerta`, en una transacción; con cualquier fallo Room no cambia. No hay actualización optimista: la outbox es solo
+  para los registros del alumno (regla 2) y una alerta no se puede reabrir.
+
+**D-168 — El logout borra toda la caché del engagement (parte 15b)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: las 7 tablas de D-165 van en `TABLAS_QUE_BORRA_EL_LOGOUT`: son caché del backend, sin filas en la cola ni
+  registros del alumno, y se vuelven a bajar. `DatosLocalesDeUsuarioRoom` las vacía en su transacción (no tienen claves
+  foráneas) y, después, olvida las zonas horarias informadas (D-169); si ese borrado de DataStore falla, no hace fallar el logout.
+
+**D-169 — Zona horaria informada por mejor esfuerzo (parte 15b)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: `informarZonaHoraria()` manda `TimeZone.getDefault().id` con `PUT /api/alumno/zona-horaria` solo si difiere de la
+  última informada por ese alumno, guardada en un Preferences DataStore propio (`engagement`) con una clave por alumnoId. No va
+  cifrado: es una zona IANA, ni un token ni un dato de salud. Se anota recién con el `204`; si falla (sin red, `400`) no se anota
+  y se reintenta la próxima vez. Un mutex evita dos envíos por aperturas seguidas. La llama Hoy al abrirse (parte de UI).
+- Riesgo aceptado: si `olvidarTodas` falla en el logout, o un logout cae entre el chequeo de sesión y `guardar`, queda una
+  clave `zona_<alumnoId>` con su zona IANA en texto plano. No se agrega un lock compartido con el logout: es un dato poco
+  sensible, la app tiene `allowBackup="false"` y reglas de extracción que lo dejan fuera del backup, y el próximo login lo
+  borra (`SesionRepositoryImpl` llama a `DatosLocalesDeUsuario.borrar()` antes de guardar la sesión nueva).
+
+**D-170 — La racha se refresca cuando la cola queda vacía (parte 15b)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: `core/sync` define `AlVaciarLaCola`, un multibinding (`@Multibinds`, puede quedar vacío) que `SyncWorker` avisa
+  cuando una pasada termina con `ResultadoProceso.Terminado` y la misma sesión. El engagement registra
+  `RefrescarRachaAlVaciarLaCola`, que pide la racha: lo que se acaba de enviar puede haberla movido (engagement.md 0.2). Un
+  oyente que falla no frena a los demás ni cambia el resultado del worker. Como `Terminado` también sale con la cola ya vacía
+  (por ejemplo, el trabajo periódico), puede haber un GET de más; se acepta antes que cambiar el contrato de `ResultadoProceso`.
+
+**D-171 — El tablero acota lo que el coach ve sin red (parte 15b)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: `refrescarTablero` borra, en la misma transacción que reemplaza el tablero, las alertas, sus marcas y los
+  resúmenes de todo alumno con caché (filas del tablero, alertas de ese coach o resúmenes) que no viene en la respuesta:
+  pausado, reasignado o sin consentimiento. Así, cuando un alumno revoca el consentimiento, el coach no sigue viendo sin red su
+  variación de peso. Los resúmenes se borran sin filtrar por coach porque la tabla no tiene coachId y, con el logout que borra
+  todo (D-168), en una sesión de coach todos son caché de ese coach.
+- La lectura del resumen del coach (`observarDelTablero`) hace un JOIN con `tablero_alumno` del coach de la sesión: solo
+  devuelve el de un alumno de su tablero cacheado. Es la misma condición del backend (alumno ACTIVO y con consentimiento,
+  como en el tablero). Consecuencia: la UI del coach llega al resumen desde el tablero, que tiene que estar bajado; un
+  resumen descargado de un alumno fuera del tablero no se muestra y se limpia en el próximo refresco del tablero.
+
+**D-172 — Tarjeta de racha en Hoy: lugar, refresco y estados (parte 15c-1)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: `StreakCard` (composición de `GlassCard Small`, sin estilo nuevo) va al final del contenido de Hoy, debajo de "Te toca" y de "Tus comidas de hoy" (la spec la pone debajo de "Te toca"; se la deja después de las comidas para no empujar "Comí lo asignado", una acción diaria de 1 toque), fuera del pie: "Empezá" no se mueve. Sin rutina, va dentro del bloque que scrollea.
+- La racha vive en `InicioAlumnoViewModel` (`InicioAlumnoUiState.racha`). Al abrir Hoy (`ON_RESUME`) llama a `informarZonaHoraria()` y a `refrescarRacha()` con antirrebote de 60 s medido con el reloj inyectado; "Reintentar" (sin copia) no espera. El pedido tiene el tope de 10 s de la rutina: pasado, sin copia pasa a "No pudimos mostrar tu racha." (con "Sin conexión." si no había red). La capa de datos ya refresca al vaciarse la cola.
+- Sin contador optimista. La línea de "registros sin enviar" reemplaza a la de riesgo y usa el mismo retraso de 5 s que la fila de sincronización de Hoy. "Actualizado hace X" solo con dato viejo (sin red o último intento fallido) y se calcula al componer (ayer = entre 24 y 48 h). `enRiesgoHoy` sin color ni ícono de alerta. `diasActivosEstaSemana` se acota a 0..7.
+- Alternativa descartada: un `RachaViewModel` aparte. Hoy ya tiene el estado de envío y el ViewModel del grafo se comparte con Entrenar.
+
+**D-173 — "Tu semana": navegación, límites y estados (parte 15c-1)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: pantalla `AlumnoTuSemana` en el grafo del alumno, solo desde la tarjeta de racha, sin barra inferior; atrás vuelve a Hoy. `TuSemanaViewModel` arranca en `ultimaSemanaCerrada(hoy)` y siempre lee de Room (`observarResumen`); pide la semana vista con `refrescarResumen(semana)` (tope 10 s), también la primera, sin depender de que la API sin `semana` devuelva la última cerrada.
+- Límites: "Semana siguiente" deshabilitada en la última cerrada; "Semana anterior" a las 12 semanas de la última cerrada (`SEMANAS_HACIA_ATRAS`) o al recibir `SinResumen`. Un `SinResumen` en la última cerrada es el vacío total (sin botones); en una anterior, "No hay resumen de esa semana." con "Volver a la semana siguiente". Un `SinConsentimiento` muestra su propio texto sin botones. Cada botón deshabilitado dice el motivo con texto.
+- Comidas: con `comidasAsignadas = 0` va "No tenías comidas asignadas esta semana."; con adherencia `null` no hay barra ni porcentaje (se omite "Sin comidas asignadas esta semana." porque diría lo mismo). Peso `null`, igual que sin consentimiento: "Sin datos de peso esta semana.".
+- La línea de "registros sin enviar" solo en la última cerrada (usa `observarEstadoDeEnvio`). La foto muestra siempre "Calculado el…".
+
+**D-174 — Íconos y accesibilidad de las pantallas del alumno de engagement (parte 15c-1)**
+- Estado: CERRADA (2026-11-03).
+- Íconos Lucide nuevos: `ic_flame` (racha) e `ic_calendar` (vacío de "Tu semana"). `ic_chevron_left` de la spec 0.8 no se agrega: los botones de semana no llevan ícono porque `GlassCompactButton` no tiene ranura, y se suma cuando una pantalla lo use.
+- La barra de días activos y la de adherencia usan `GlassProgressBar` (rango 0..1) con `stateDescription` ("4 de 7 días activos esta semana", "81 por ciento de adherencia"); el texto visible equivalente se oculta a TalkBack para no leerlo dos veces. No se usa `progressBarRangeInfo` 0..7 (la spec lo proponía) para no crear una variante de la barra.
+- Con fuente >= 150 % los botones de semana se apilan y pasan dentro del scroll; las filas clave/valor pasan a dos líneas. `WeekSummaryContent` es la base que el coach va a reutilizar con otros textos en 15c-2.
+
+**D-175 — Ajustes de la revisión UX de las pantallas del alumno de engagement (parte 15c-1)**
+- Estado: CERRADA (2026-11-03).
+- Con fuente grande, en Hoy "Empezá" va antes de la tarjeta de racha (orden: Te toca, Comidas, Empezá, Racha, Cerrar sesión), porque la tarjeta a 200 % mide unos 400 dp y lo empujaba una pantalla abajo. Con fuente normal no cambia nada: el pie sigue fijo.
+- Los botones de semana tienen `contentDescription` que empieza con el texto visible ("Semana anterior, del 12 de octubre al 18 de octubre", WCAG 2.5.3). El motivo de un límite se lee una vez: texto visible debajo, sin `stateDescription` en el botón. Se apilan desde fuente 1,15 o con menos de 300 dp de ancho útil (a 320 dp lado a lado medían unos 136 dp y "Semana siguiente" envolvía); el pie sigue fijo hasta la escala grande.
+- `SinConsentimiento` en Tu semana dice "Para ver tu resumen necesitás aceptar el uso de tus datos de salud." y ofrece "Revisar consentimiento", que abre la pantalla de consentimiento del alumno (la misma ruta que usa Progreso). Reemplaza el texto anterior de D-173.
+- La tarjeta de racha deja 8 dp (`GlassSpacing.s`, como pide la spec §9) antes de "Ver tu semana" y "Reintentar". El lint no marca nada en `feature/engagement`: la advertencia extra es de otro lado.

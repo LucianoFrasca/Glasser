@@ -13,7 +13,8 @@ import java.time.Instant
 /**
  * Envía la cola de salida. Toda la lógica está en [ProcesadorOutbox] (testeable sin Android); el
  * worker solo traduce su resultado para WorkManager. Lo usan el trabajo único, el diferido y el
- * periódico que programa [ProgramadorSync].
+ * periódico que programa [ProgramadorSync]. Si la pasada deja la cola vacía, avisa a los [AlVaciarLaCola]
+ * registrados (D-170).
  */
 @HiltWorker
 class SyncWorker @AssistedInject constructor(
@@ -23,12 +24,14 @@ class SyncWorker @AssistedInject constructor(
     private val programador: ProgramadorSync,
     private val sesion: SesionActual,
     private val reloj: () -> Instant,
+    private val alVaciarLaCola: Set<@JvmSuppressWildcards AlVaciarLaCola>,
 ) : CoroutineWorker(contexto, parametros) {
 
     override suspend fun doWork(): Result {
         val alumnoAlEmpezar = sesion.alumnoId()
         val resultado = procesador.procesar()
         val mismaSesion = sesion.alumnoId() == alumnoAlEmpezar
+        avisarSiLaColaQuedoVacia(resultado, mismaSesion, alVaciarLaCola)
         return when (val accion = accionTrasProcesar(resultado, runAttemptCount, reloj(), mismaSesion)) {
             AccionDelWorker.Terminar -> Result.success()
             AccionDelWorker.Reintentar -> Result.retry()

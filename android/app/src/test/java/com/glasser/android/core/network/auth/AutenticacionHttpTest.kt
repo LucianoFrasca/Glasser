@@ -245,6 +245,7 @@ class AutenticacionHttpTest {
             TransaccionDirecta(), FakeAlumnoDao(), FakeRutinaDao(), entrenamientoDao, FakeDescansoDao(entrenamientoDao),
             FakePlanAlimentacionDao(), FakeRegistroComidaDao(), FakeAlimentoDao(),
             FakeRegistroPesoDao(), FakeFotoProgresoDao(), almacenDeFotosDePrueba(), com.glasser.android.testutil.FakeLimpiadorDeFotosEnCache(),
+            com.glasser.android.testutil.FakeRachaDao(), com.glasser.android.testutil.FakeTableroDao(), com.glasser.android.testutil.FakeResumenSemanalDao(), com.glasser.android.testutil.FakeZonasInformadas(),
         )
         val programador = FakeProgramadorSync()
         val repositorio = SesionRepositoryImpl(

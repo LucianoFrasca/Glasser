@@ -117,6 +117,23 @@ class HoyContentTest {
     )
 
     @Test
+    fun conFuenteGrandeEmpezaVaAntesQueLaTarjetaDeRacha() {
+        val racha = com.glasser.android.feature.engagement.domain.Racha(
+            actual = 5, maxima = 12, ultimaActividad = java.time.LocalDate.of(2026, 11, 2), enRiesgoHoy = false,
+            diasActivosEstaSemana = 4, actualizadaEn = java.time.Instant.now(),
+        )
+        mostrar(
+            conRutina.copy(racha = com.glasser.android.feature.engagement.ui.RachaUiState.Contenido(racha)),
+            fontScale = 2f,
+            anchoDp = 320,
+        )
+
+        val empeza = rule.onNodeWithText("Empezá").getUnclippedBoundsInRoot().top
+        val tarjeta = rule.onNodeWithText("Tu racha").getUnclippedBoundsInRoot().top
+        assertTrue(empeza < tarjeta)
+    }
+
+    @Test
     fun conRutinaMuestraSaludoYElDiaQueToca() {
         mostrar(conRutina)
 

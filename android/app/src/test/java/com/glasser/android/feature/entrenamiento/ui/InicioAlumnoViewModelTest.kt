@@ -10,6 +10,7 @@ import com.glasser.android.feature.rutinas.domain.Ejercicio
 import com.glasser.android.feature.rutinas.domain.ErrorDeCatalogo
 import com.glasser.android.testutil.FakeConectividad
 import com.glasser.android.testutil.FakeEjercicioRepository
+import com.glasser.android.testutil.FakeEngagementAlumnoRepository
 import com.glasser.android.testutil.FakeEntrenamientoRepository
 import com.glasser.android.testutil.FakeRutinaAlumnoRepository
 import com.glasser.android.testutil.FakeSesionRepository
@@ -59,7 +60,10 @@ class InicioAlumnoViewModelTest {
     private val rutina = rutinaDePrueba()
 
     // El ViewModel se crea dentro del runTest para que el dispatcher ya esté instalado.
-    private fun crearViewModel() = InicioAlumnoViewModel(rutinas, entrenamientos, sesiones, conectividad, catalogo)
+    private val engagement = FakeEngagementAlumnoRepository()
+    private fun crearViewModel() = InicioAlumnoViewModel(rutinas, entrenamientos, sesiones, conectividad, catalogo, engagement) {
+        Instant.parse("2026-11-03T12:00:00Z")
+    }
 
     @Test
     fun `hasta que Room responde no hay estado que pintar`() = runTest(mainDispatcherRule.dispatcher) {

@@ -3,6 +3,10 @@ package com.glasser.android.core.database
 import com.glasser.android.feature.alumnos.data.AlumnoDao
 import com.glasser.android.feature.entrenamiento.data.DescansoDao
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
+import com.glasser.android.feature.engagement.data.RachaDao
+import com.glasser.android.feature.engagement.data.ResumenSemanalDao
+import com.glasser.android.feature.engagement.data.TableroDao
+import com.glasser.android.feature.engagement.data.ZonasInformadas
 import com.glasser.android.feature.nutricion.data.AlimentoDao
 import com.glasser.android.feature.nutricion.data.PlanAlimentacionDao
 import com.glasser.android.feature.nutricion.data.RegistroComidaDao
@@ -11,6 +15,7 @@ import com.glasser.android.feature.progreso.data.FotoProgresoDao
 import com.glasser.android.feature.progreso.data.LimpiadorDeFotosEnCache
 import com.glasser.android.feature.progreso.data.RegistroPesoDao
 import com.glasser.android.feature.rutinas.data.RutinaDao
+import java.io.IOException
 import javax.inject.Inject
 
 /**
@@ -32,7 +37,9 @@ import javax.inject.Inject
  *   el archivo de cada foto. Se borran los ya enviados y los archivos de las fotos que ya no están en Room.
  * - las fotos temporales de la cámara de Progreso y la caché de imágenes en memoria (D-149): se borran siempre.
  * El descanso en curso (D-83) y la copia del plan de alimentación (D-102) sí se borran enteros: el plan
- * se vuelve a descargar y cada registro guarda la copia de su comida.
+ * se vuelve a descargar y cada registro guarda la copia de su comida. También la caché del engagement (D-168):
+ * racha, tablero, alertas y resúmenes semanales, y las zonas horarias informadas, que el próximo login vuelve
+ * a mandar.
  * Cada tabla nueva con datos de usuario se suma acá, siempre de hijos a padres por las claves foráneas sin
  * cascada. El login llama al mismo borrado, así que no toca lo que conserva quien vuelve a entrar.
  */
@@ -53,6 +60,10 @@ class DatosLocalesDeUsuarioRoom @Inject constructor(
     private val fotoProgresoDao: FotoProgresoDao,
     private val almacenDeFotos: AlmacenDeFotos,
     private val limpiadorDeFotosEnCache: LimpiadorDeFotosEnCache,
+    private val rachaDao: RachaDao,
+    private val tableroDao: TableroDao,
+    private val resumenSemanalDao: ResumenSemanalDao,
+    private val zonasInformadas: ZonasInformadas,
 ) : DatosLocalesDeUsuario {
 
     override suspend fun borrar() {
@@ -77,11 +88,26 @@ class DatosLocalesDeUsuarioRoom @Inject constructor(
             alimentoDao.borrarAlimentosSinRegistros()
             registroPesoDao.borrarEnviados()
             fotoProgresoDao.borrarSubidas()
+            // Engagement (D-168): es caché del backend, sin filas en la cola. No tiene claves foráneas.
+            rachaDao.borrarTodas()
+            tableroDao.borrarTodasLasAlertasDelTablero()
+            tableroDao.borrarTodasLasFilasDelTablero()
+            tableroDao.borrarTodasLasMarcasDelTablero()
+            tableroDao.borrarTodasLasAlertas()
+            tableroDao.borrarTodasLasMarcasDeAlertas()
+            resumenSemanalDao.borrarTodos()
         }
         // Los archivos, después de Room: nunca queda un JPEG sin fila. Si la transacción de afuera se revirtiera,
         // una foto subida que quedó sin archivo se vuelve a bajar con `descargarFoto`.
         almacenDeFotos.conservarSolo(fotoProgresoDao.todosLosIds())
         // Y lo que dejó la cámara: temporales sin guardar y las miniaturas en la memoria de Coil (D-149).
         limpiadorDeFotosEnCache.limpiar()
+        // Fuera de Room: las zonas horarias informadas (D-169).
+        try {
+            zonasInformadas.olvidarTodas()
+        } catch (_: IOException) {
+            // No hace fallar el logout: queda una zona IANA por alumnoId, fuera del backup, que el próximo login
+            // vuelve a borrar antes de guardar la sesión (D-169).
+        }
     }
 }

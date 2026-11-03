@@ -798,6 +798,62 @@ class MigracionesTest {
     }
 
     @Test
+    fun de10a11CreaLasTablasDelEngagementVaciasYConservaElProgresoYLaCola() = runTest {
+        helper.createDatabase(nombreBase, 10).use { db ->
+            db.insert(
+                "registro_peso",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("id", "p-1")
+                    put("alumnoId", "a")
+                    put("fecha", "2026-10-26")
+                    put("decimasKg", 725)
+                },
+            )
+            insertarEnLaColaV4(db, "o-1", payload = "v1:cifrado-1", intentos = 0, ultimoError = null, estado = "PENDIENTE")
+        }
+
+        helper.runMigrationsAndValidate(nombreBase, 11, true, Migraciones.DE_10_A_11).use { db ->
+            db.query("SELECT decimasKg FROM registro_peso").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(725, cursor.getInt(0))
+            }
+            db.query("SELECT id, payload FROM outbox").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("o-1", cursor.getString(0))
+                assertEquals("v1:cifrado-1", cursor.getString(1))
+            }
+            for (tabla in TABLAS_DEL_ENGAGEMENT) {
+                db.query("SELECT COUNT(*) FROM `$tabla`").use { cursor ->
+                    cursor.moveToFirst()
+                    assertEquals("La tabla $tabla tiene que quedar vacía", 0, cursor.getInt(0))
+                }
+            }
+            fun resumen(alumnoId: String, semana: String) = ContentValues().apply {
+                put("alumnoId", alumnoId)
+                put("semanaInicio", semana)
+                put("semanaFin", "2026-11-01")
+                put("entrenamientos", 4)
+                put("series", 52)
+                put("volumenCentesimasKg", 1_234_550L)
+                put("comidasRegistradas", 17)
+                put("comidasAsignadas", 21)
+                putNull("adherenciaCentesimas")
+                put("rachaAlCierre", 6)
+                putNull("variacionPesoCentesimasKg")
+                put("calculadoEnMillis", 1_000L)
+                put("actualizadoEnMillis", 2_000L)
+            }
+            // Un resumen por alumno y semana, con la adherencia y la variación de peso nulas.
+            db.insert("resumen_semanal", SQLiteDatabase.CONFLICT_ABORT, resumen("a", "2026-10-26"))
+            db.insert("resumen_semanal", SQLiteDatabase.CONFLICT_ABORT, resumen("b", "2026-10-26"))
+            assertThrows(SQLiteConstraintException::class.java) {
+                db.insert("resumen_semanal", SQLiteDatabase.CONFLICT_ABORT, resumen("a", "2026-10-26"))
+            }
+        }
+    }
+
+    @Test
     fun laBaseAbreConTodasLasMigracionesRegistradas() = runTest {
         helper.createDatabase(nombreBase, 1).close()
 
@@ -824,12 +880,27 @@ class MigracionesTest {
             assertEquals(emptyList<Any>(), db.alimentoDao().observarUsadosAntes("inexistente", 10).first())
             assertEquals(emptyList<Any>(), db.registroPesoDao().observar("inexistente").first())
             assertEquals(emptyList<Any>(), db.fotoProgresoDao().observar("inexistente").first())
+            assertNull(db.rachaDao().observar("inexistente").first())
+            assertNull(db.tableroDao().observarTablero("inexistente").first())
+            assertNull(db.tableroDao().observarAlertas("inexistente", "inexistente").first())
+            assertNull(db.resumenSemanalDao().observar("inexistente", "2026-10-26").first())
         } finally {
             db.close()
         }
     }
 
     private companion object {
+        /** Las tablas que agrega la v11 (D-165). */
+        val TABLAS_DEL_ENGAGEMENT = listOf(
+            "racha_alumno",
+            "tablero_coach",
+            "tablero_alumno",
+            "tablero_alerta",
+            "alertas_descargadas",
+            "alerta_alumno",
+            "resumen_semanal",
+        )
+
         /** Las tablas que agrega la v8 (D-102 a D-104). */
         val TABLAS_DE_LA_NUTRICION = listOf(
             "plan_alimentacion",
