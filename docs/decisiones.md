@@ -1832,6 +1832,38 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
   sus guardados y "creado" y el evento salen de lo que realmente pasó, sin dos eventos por un mismo peso y día. Un lock vencido
   responde `409`.
 
+**D-163 — Resumen semanal como foto de una semana cerrada (parte 15a-3)**
+- Estado: CERRADA (2026-11-02).
+- Decisión: `GET /api/alumno/engagement/resumen-semanal?semana=AAAA-MM-DD` (ALUMNO) y
+  `GET /api/alumnos/{alumnoId}/resumen-semanal?semana=...` (COACH) devuelven la foto de una semana cerrada (lunes a domingo
+  en la zona del alumno, D-156). Una semana está cerrada si su lunes es anterior al lunes actual en esa zona. Sin `semana`
+  devuelve la última cerrada. `semana` con formato inválido o que no es lunes responde `400 VALIDACION`. Una semana en curso o
+  futura, anterior a la semana del consentimiento o de hace más de 12 semanas responde `204` sin cuerpo.
+- Foto (ajustada tras la revisión de seguridad; reemplaza lo dicho en el diagnóstico, "se guarda en la primera lectura"):
+  una semana cerrada se calcula en cada lectura, sin guardarla, hasta que pasan 2 días completos desde el cierre; con eso lo
+  que el alumno registró sin conexión el domingo y que WorkManager sube el lunes o el martes entra en el resumen. Desde el
+  miércoles siguiente (`hoy >= semanaInicio + 9 días`, en la zona del alumno) la primera lectura guarda la fila de
+  `resumen_semanal` (V13) con `INSERT ... ON CONFLICT (alumno_id, semana_inicio) DO NOTHING` y después la lee, así que es
+  idempotente y segura con lecturas concurrentes (una sola fila, todas devuelven la ganadora). De ahí en adelante no se
+  recalcula, aunque lleguen datos más tarde (las comidas pueden sincronizar hasta 90 días después). Antes de guardarse,
+  `calculadoEn` es el instante de la lectura. El trigger `rechazar_cambio_de_historico` (V5) impide `UPDATE` y `DELETE`. Una
+  semana sin actividad se guarda con ceros.
+- El peso no se guarda: `variacionPesoKg` es un dato de salud derivado, y en una fila inmutable sobreviviría al borrado del
+  peso por el alumno y chocaría con la supresión de datos (RNF-29). La tabla no tiene la columna y la variación se calcula en
+  cada lectura, también en las semanas ya congeladas, así que refleja los pesos actuales; el resto de la foto no cambia.
+- Contenido: `entrenamientos` y `series` salen de los entrenamientos cuyo evento `ENTRENAMIENTO_FINALIZADO` cae en la semana
+  (día local del evento); `volumenKg` es la suma de `peso_kg x repeticiones` de esas series; `comidasRegistradas` cuenta los
+  eventos `COMIDA_REGISTRADA` de la semana; `comidasAsignadas` son las comidas del plan vigente en el momento de calcular, en
+  los 7 días (0 sin plan; si el plan cambió después de la semana, la foto usa el de ese momento); `adherenciaAlimentaria`
+  usa la fórmula de D-159 (`Adherencia`, compartida con el tablero), `null` si no hay asignadas; `rachaAlCierre` es la
+  `CalculadoraDeRacha` evaluada al domingo; `variacionPesoKg` (calculada al leer) es el último peso de la semana menos el
+  último anterior, sin límite de antigüedad, `null` si falta alguno de los dos.
+- Salud y acceso: incluye la variación de peso, así que no se loguea y se exige el consentimiento. El alumno sin consentimiento recibe `409
+  CONSENTIMIENTO_REQUERIDO`, igual que en la 13a; uno dado de baja, `404`. El coach ve solo alumnos ACTIVOS con consentimiento
+  (los del tablero): uno ajeno, inexistente, pausado o sin consentimiento responde `404`, resuelto en la consulta por
+  `alumno.coach_id` del token.
+- Fuera de esta parte: el rate limiting de ambos endpoints queda en D-20 junto con el resto de las lecturas autenticadas.
+
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).
 - Decisión: `LimiteDeCuerpoFilter` corre antes que la cadena de seguridad y responde `413`
@@ -2276,3 +2308,14 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Estado: CERRADA (2026-10-23).
 - Decisión: la base de alimentos tiene tres fuentes: curaduría editorial cargada desde una planilla de más de 5.000 productos (por una migración posterior), Open Food Facts consultado por código de barras (D-53) y carga manual del usuario, privada de quien la crea (D-52). USDA queda fuera del MVP y se saca de §5.2 de la preentrega.
 - Motivo: §8.1 y §15.3 solo nombraban Open Food Facts y curaduría, y la carga manual cubre los productos locales que ninguna de las dos conoce.
+
+**D-164 — Navegación del coach: Tablero como inicio y Rutinas y Planes desde el alumno (parte 15)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: el Tablero es la pantalla inicial del coach y la barra inferior tiene dos destinos, Tablero y Alumnos
+  (`GlassBottomNav`, sin cambios en el componente). Rutinas y Planes de alimentación se abren solo desde el detalle del alumno,
+  donde ya se arman hoy: la rutina y el plan son 1:1 con el alumno (D-38 y D-71), así que no existe una lista general que
+  mostrar. Se oculta la barra en el detalle del alumno y en lo que cuelga de él.
+- Se aparta de la preentrega, que decía "Dashboard con Alumnos, Rutinas, Planes y Tablero". Se acepta porque el inicio
+  útil del coach es saber a quién mirar hoy, y porque un acceso general a Rutinas o Planes obligaría al coach a elegir al
+  alumno igual. Si más adelante hubiera plantillas reutilizables, se suma un destino.
+- Detalle de pantallas, estados y textos: `docs/diseno/engagement.md`.

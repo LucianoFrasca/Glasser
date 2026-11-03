@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.glasser.domain.progreso.entity.RegistroPeso;
@@ -35,6 +36,13 @@ public interface RegistroPesoRepository extends JpaRepository<RegistroPeso, UUID
 
 	/** Pesos del alumno en el rango (extremos incluidos), del más viejo al más nuevo; usa el UNIQUE por alumno y fecha. */
 	List<RegistroPeso> findByAlumnoIdAndFechaBetweenOrderByFecha(UUID alumnoId, LocalDate desde, LocalDate hasta);
+
+	/** El peso más reciente del alumno dentro del rango (extremos incluidos), si hay alguno. */
+	Optional<RegistroPeso> findFirstByAlumnoIdAndFechaBetweenOrderByFechaDesc(UUID alumnoId, LocalDate desde,
+			LocalDate hasta);
+
+	/** El peso más reciente del alumno anterior a esa fecha, sin límite de antigüedad. */
+	Optional<RegistroPeso> findFirstByAlumnoIdAndFechaLessThanOrderByFechaDesc(UUID alumnoId, LocalDate antesDe);
 
 	/** Borra el peso del alumno en esa fecha y devuelve cuántas filas borró (0 si no había). */
 	@Modifying(clearAutomatically = true, flushAutomatically = true)

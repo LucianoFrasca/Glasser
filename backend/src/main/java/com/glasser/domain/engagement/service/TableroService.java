@@ -140,10 +140,7 @@ public class TableroService {
 		for (int dia = 0; dia < hoy.getDayOfWeek().getValue(); dia++) {
 			asignadas += asignadasPorDia.getOrDefault(DiaSemana.values()[dia], 0L);
 		}
-		if (asignadas == 0) {
-			return null;
-		}
-		return Math.round(Math.min(1.0, (double) registradas / asignadas) * 100) / 100.0;
+		return Adherencia.calcular(registradas, asignadas);
 	}
 
 	private Map<UUID, Map<DiaSemana, Long>> comidasPorDia(List<UUID> ids) {

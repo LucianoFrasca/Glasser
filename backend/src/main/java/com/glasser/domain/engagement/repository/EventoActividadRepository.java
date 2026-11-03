@@ -39,6 +39,9 @@ public interface EventoActividadRepository extends JpaRepository<EventoActividad
 	List<LocalDate> fechasConActividad(@Param("alumnoId") UUID alumnoId, @Param("tipos") Collection<TipoEvento> tipos,
 			@Param("hasta") LocalDate hasta);
 
+	/** Eventos de un tipo del alumno en un rango de días locales (extremos incluidos). */
+	long countByAlumnoIdAndTipoAndFechaLocalBetween(UUID alumnoId, TipoEvento tipo, LocalDate desde, LocalDate hasta);
+
 	/** Cantidad de eventos de un alumno en un día local, para armar racha y conteos semanales de varios alumnos. */
 	record ActividadDelDia(UUID alumnoId, TipoEvento tipo, LocalDate fecha, long cantidad) {
 	}
