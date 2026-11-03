@@ -1,6 +1,5 @@
 package com.glasser.android.feature.engagement.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,7 +26,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -78,6 +76,33 @@ fun TuSemanaContent(
     onReintentar: () -> Unit,
     ahora: Instant,
 ) {
+    SemanaContent(
+        state = state,
+        vista = VistaDeResumen.Alumno,
+        onVolver = onVolver,
+        onRevisarConsentimiento = onRevisarConsentimiento,
+        onSemanaAnterior = onSemanaAnterior,
+        onSemanaSiguiente = onSemanaSiguiente,
+        onReintentar = onReintentar,
+        ahora = ahora,
+    )
+}
+
+/**
+ * La pantalla de resumen semanal que comparten el alumno ("Tu semana") y el coach (resumen de un alumno): [vista] cambia
+ * título, encabezado y textos. [onRevisarConsentimiento] es solo del alumno: el coach no tiene esa acción.
+ */
+@Composable
+internal fun SemanaContent(
+    state: TuSemanaUiState,
+    vista: VistaDeResumen,
+    onVolver: () -> Unit,
+    onRevisarConsentimiento: (() -> Unit)?,
+    onSemanaAnterior: () -> Unit,
+    onSemanaSiguiente: () -> Unit,
+    onReintentar: () -> Unit,
+    ahora: Instant,
+) {
     val haptico = LocalHapticFeedback.current
     val fuenteGrande = LocalDensity.current.fontScale >= ESCALA_DE_FUENTE_GRANDE
     val anterior = { haptico.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSemanaAnterior() }
@@ -89,7 +114,10 @@ fun TuSemanaContent(
     GlassScreen(
         topBar = {
             GlassTopBar(
-                title = stringResource(R.string.engagement_semana_titulo),
+                title = when (vista) {
+                    VistaDeResumen.Alumno -> stringResource(R.string.engagement_semana_titulo)
+                    is VistaDeResumen.Coach -> vista.nombre ?: stringResource(R.string.engagement_coach_resumen_encabezado)
+                },
                 navigation = {
                     GlassIconButton(
                         icon = R.drawable.ic_arrow_left,
@@ -111,12 +139,23 @@ fun TuSemanaContent(
             }
         },
     ) {
+        if (vista is VistaDeResumen.Coach && vista.nombre != null) {
+            // El título es el nombre del alumno: el encabezado dice qué se está mirando.
+            Text(
+                text = stringResource(R.string.engagement_coach_resumen_encabezado),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(GlassSpacing.xs))
+        }
         if (state.mostrarNavegacion) {
             CabeceraDeSemana(state)
             Spacer(Modifier.height(GlassSpacing.m))
         }
         CuerpoDeSemana(
             state = state,
+            vista = vista,
+            onVolver = onVolver,
             onReintentar = onReintentar,
             onVolverALaSiguiente = siguiente,
             onRevisarConsentimiento = onRevisarConsentimiento,
@@ -156,18 +195,26 @@ private fun CabeceraDeSemana(state: TuSemanaUiState) {
 @Composable
 private fun CuerpoDeSemana(
     state: TuSemanaUiState,
+    vista: VistaDeResumen,
+    onVolver: () -> Unit,
     onReintentar: () -> Unit,
     onVolverALaSiguiente: () -> Unit,
-    onRevisarConsentimiento: () -> Unit,
+    onRevisarConsentimiento: (() -> Unit)?,
     ahora: Instant,
 ) {
     when (val contenido = state.contenido) {
-        ContenidoDeSemana.Cargando -> EsqueletoDeSemana()
+        ContenidoDeSemana.Cargando -> EsqueletoDeTarjetas(
+            cantidad = 3,
+            descripcion = stringResource(
+                if (vista is VistaDeResumen.Coach) R.string.engagement_coach_resumen_cargando else R.string.engagement_semana_cargando,
+            ),
+        )
         is ContenidoDeSemana.Resumen -> {
             val aviso = contenido.aviso
             WeekSummaryContent(
                 resumen = contenido.resumen,
                 hayRegistrosSinEnviar = state.hayRegistrosSinEnviar && state.esLaUltimaCerrada,
+                vista = vista,
             )
             if (aviso == AvisoDeResumen.SinConexion) {
                 Spacer(Modifier.height(GlassSpacing.s))
@@ -185,20 +232,44 @@ private fun CuerpoDeSemana(
                 GlassTextButton(text = stringResource(R.string.engagement_reintentar), onClick = onReintentar)
             }
         }
-        ContenidoDeSemana.SinResumenTodavia -> MensajeCentrado(
-            titulo = stringResource(R.string.engagement_semana_vacio_titulo),
-            cuerpo = stringResource(R.string.engagement_semana_vacio_cuerpo),
-            conIcono = true,
-        )
+        ContenidoDeSemana.SinResumenTodavia -> when (vista) {
+            VistaDeResumen.Alumno -> MensajeCentrado(
+                titulo = stringResource(R.string.engagement_semana_vacio_titulo),
+                cuerpo = stringResource(R.string.engagement_semana_vacio_cuerpo),
+                conIcono = true,
+            )
+            is VistaDeResumen.Coach -> MensajeCentrado(
+                titulo = stringResource(
+                    R.string.engagement_coach_resumen_vacio_titulo,
+                    vista.nombre ?: stringResource(R.string.engagement_coach_este_alumno),
+                ),
+                cuerpo = stringResource(R.string.engagement_coach_resumen_vacio_cuerpo),
+                conIcono = true,
+            )
+        }
         ContenidoDeSemana.SinResumenDeEsaSemana -> MensajeCentrado(
             titulo = stringResource(R.string.engagement_semana_vacia_esa_semana),
             accion = stringResource(R.string.engagement_semana_volver_a_siguiente),
             onAccion = onVolverALaSiguiente,
         )
-        ContenidoDeSemana.SinConsentimiento -> MensajeCentrado(
-            titulo = stringResource(R.string.engagement_semana_sin_consentimiento),
-            accion = stringResource(R.string.engagement_semana_revisar_consentimiento),
-            onAccion = onRevisarConsentimiento,
+        ContenidoDeSemana.SinConsentimiento -> when (vista) {
+            VistaDeResumen.Alumno -> MensajeCentrado(
+                titulo = stringResource(R.string.engagement_semana_sin_consentimiento),
+                accion = stringResource(R.string.engagement_semana_revisar_consentimiento).takeIf { onRevisarConsentimiento != null },
+                onAccion = { onRevisarConsentimiento?.invoke() },
+            )
+            // El coach no puede dar el consentimiento por el alumno: solo se le dice cómo está.
+            is VistaDeResumen.Coach -> MensajeCentrado(
+                titulo = stringResource(
+                    R.string.engagement_coach_resumen_sin_consentimiento,
+                    vista.nombre ?: stringResource(R.string.engagement_coach_este_alumno),
+                ),
+            )
+        }
+        ContenidoDeSemana.NoDisponible -> MensajeCentrado(
+            titulo = stringResource(R.string.engagement_coach_no_encontrado),
+            accion = stringResource(R.string.engagement_coach_volver),
+            onAccion = onVolver,
         )
         ContenidoDeSemana.SinConexion -> MensajeCentrado(
             titulo = stringResource(R.string.engagement_semana_sin_conexion),
@@ -213,7 +284,7 @@ private fun CuerpoDeSemana(
 }
 
 @Composable
-private fun MensajeCentrado(
+internal fun MensajeCentrado(
     titulo: String,
     cuerpo: String? = null,
     conIcono: Boolean = false,
@@ -255,30 +326,6 @@ private fun MensajeCentrado(
     }
 }
 
-/** Tres tarjetas sin alturas de texto fijas, mientras responde la red con Room vacío (tope de 10 s). */
-@Composable
-private fun EsqueletoDeSemana() {
-    val descripcion = stringResource(R.string.engagement_semana_cargando)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = descripcion
-                stateDescription = descripcion
-                liveRegion = LiveRegionMode.Polite
-            },
-        verticalArrangement = Arrangement.spacedBy(GlassSpacing.m),
-    ) {
-        repeat(3) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(96.dp)
-                    .background(GlasserTheme.colors.glassNormal, MaterialTheme.shapes.large),
-            )
-        }
-    }
-}
 
 /** "Semana anterior" y "Semana siguiente": dos botones de 48 dp, apilados con fuente grande, y el motivo de cada límite. */
 @Composable
