@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -25,6 +27,8 @@ import com.glasser.domain.auth.entity.Rol;
 import com.glasser.domain.auth.entity.Usuario;
 import com.glasser.domain.ejercicio.entity.Ejercicio;
 import com.glasser.domain.ejercicio.repository.EjercicioRepository;
+import com.glasser.domain.engagement.entity.TipoEvento;
+import com.glasser.domain.engagement.service.EventoActividadService;
 import com.glasser.domain.entrenamiento.dto.EntrenamientoResponse;
 import com.glasser.domain.entrenamiento.dto.EntrenamientosPaginaResponse;
 import com.glasser.domain.entrenamiento.dto.FinalizarEntrenamientoRequest;
@@ -87,6 +91,8 @@ class EntrenamientoServiceTests {
 	private EjercicioRutinaRepository ejercicioRutinaRepository;
 	@Mock
 	private EjercicioRepository ejercicioRepository;
+	@Mock
+	private EventoActividadService eventoService;
 
 	private final Clock clock = Clock.fixed(Instant.parse("2026-10-21T15:00:00Z"), ZoneOffset.UTC);
 
@@ -102,7 +108,7 @@ class EntrenamientoServiceTests {
 	@BeforeEach
 	void setUp() {
 		service = new EntrenamientoService(alumnoRepository, entrenamientoRepository, serieRepository,
-				diaRutinaRepository, ejercicioRutinaRepository, ejercicioRepository, clock);
+				diaRutinaRepository, ejercicioRutinaRepository, ejercicioRepository, eventoService, clock);
 		Coach coach = coach();
 		alumno = alumno(coach, EstadoAlumno.ACTIVO);
 		otroAlumno = alumno(coach, EstadoAlumno.ACTIVO);
@@ -754,6 +760,17 @@ class EntrenamientoServiceTests {
 	}
 
 	@Test
+	void finalizarEmiteExactamenteUnEventoDeEntrenamientoConElInstanteDelCliente() {
+		EntrenamientoRealizado entrenamiento = entrenamientoEnCurso();
+		Instant fin = Instant.parse("2026-10-21T14:55:00Z");
+
+		service.finalizar(alumno.getId(), entrenamiento.getId(), new FinalizarEntrenamientoRequest(fin));
+
+		verify(eventoService, times(1)).registrarEnInstante(alumno.getId(), TipoEvento.ENTRENAMIENTO_FINALIZADO,
+				entrenamiento.getId(), fin);
+	}
+
+	@Test
 	void finalizarDosVecesDevuelveLaMismaSesionSinCambiarElFinalizadoEn() {
 		Instant primerFin = Instant.parse("2026-10-21T14:50:00Z");
 		EntrenamientoRealizado finalizado = entrenamiento(alumno, EstadoEntrenamiento.FINALIZADO, primerFin);
@@ -767,6 +784,7 @@ class EntrenamientoServiceTests {
 		assertThat(respuesta.finalizadoEn()).isEqualTo(primerFin);
 		assertThat(finalizado.getFinalizadoEn()).isEqualTo(primerFin);
 		verify(entrenamientoRepository, never()).saveAndFlush(any());
+		verifyNoInteractions(eventoService);
 	}
 
 	@Test

@@ -12,6 +12,8 @@ import java.util.UUID;
 import com.glasser.domain.alumno.entity.Alumno;
 import com.glasser.domain.alumno.entity.EstadoAlumno;
 import com.glasser.domain.alumno.repository.AlumnoRepository;
+import com.glasser.domain.engagement.entity.TipoEvento;
+import com.glasser.domain.engagement.service.EventoActividadService;
 import com.glasser.domain.entrenamiento.dto.LimitesEntrenamiento;
 import com.glasser.domain.entrenamiento.service.ResultadoDeAlta;
 import com.glasser.domain.progreso.dto.LimitesProgreso;
@@ -19,11 +21,13 @@ import com.glasser.domain.progreso.dto.RegistroPesoRequest;
 import com.glasser.domain.progreso.dto.RegistroPesoResponse;
 import com.glasser.domain.progreso.entity.RegistroPeso;
 import com.glasser.domain.progreso.repository.RegistroPesoRepository;
+import com.glasser.shared.error.ConflictoDeConcurrenciaException;
 import com.glasser.shared.error.ConsentimientoRequeridoException;
 import com.glasser.shared.error.RecursoNoEncontradoException;
 import com.glasser.shared.error.ValidacionException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,11 +43,14 @@ public class RegistroPesoService {
 
 	private final AlumnoRepository alumnoRepository;
 	private final RegistroPesoRepository pesoRepository;
+	private final EventoActividadService eventoService;
 	private final Clock clock;
 
-	public RegistroPesoService(AlumnoRepository alumnoRepository, RegistroPesoRepository pesoRepository, Clock clock) {
+	public RegistroPesoService(AlumnoRepository alumnoRepository, RegistroPesoRepository pesoRepository,
+			EventoActividadService eventoService, Clock clock) {
 		this.alumnoRepository = alumnoRepository;
 		this.pesoRepository = pesoRepository;
+		this.eventoService = eventoService;
 		this.clock = clock;
 	}
 
@@ -77,6 +84,10 @@ public class RegistroPesoService {
 				throw e;
 			}
 			throw new RecursoNoEncontradoException();
+		}
+		if (creado) {
+			// Reemplazar el peso del mismo día no suma otro evento (D-156).
+			eventoService.registrarEnFecha(alumnoId, TipoEvento.PESO_REGISTRADO, request.id(), fecha);
 		}
 		return new ResultadoDeAlta<>(new RegistroPesoResponse(request.id(), fecha, kg), creado);
 	}
@@ -155,10 +166,20 @@ public class RegistroPesoService {
 		}
 	}
 
-	/** Un alumno dado de baja se trata como inexistente; sin consentimiento no se guardan datos de salud (RNF-27). */
+	/**
+	 * Un alumno dado de baja se trata como inexistente; sin consentimiento no se guardan datos de salud (RNF-27).
+	 * Toma el lock de escritura del alumno, como el registro de comidas: serializa sus guardados de peso para que
+	 * "creado" y el evento salgan de lo que de verdad pasó, y un lock vencido responde 409.
+	 */
 	private void exigirConsentimiento(UUID alumnoId) {
-		Alumno alumno = alumnoRepository.findById(alumnoId).filter(a -> a.getEstado() != EstadoAlumno.BAJA)
-				.orElseThrow(RecursoNoEncontradoException::new);
+		Alumno alumno;
+		try {
+			alumno = alumnoRepository.buscarParaRegistrar(alumnoId).filter(a -> a.getEstado() != EstadoAlumno.BAJA)
+					.orElseThrow(RecursoNoEncontradoException::new);
+		}
+		catch (PessimisticLockingFailureException e) {
+			throw new ConflictoDeConcurrenciaException();
+		}
 		if (alumno.getConsentimientoEn() == null) {
 			throw new ConsentimientoRequeridoException();
 		}

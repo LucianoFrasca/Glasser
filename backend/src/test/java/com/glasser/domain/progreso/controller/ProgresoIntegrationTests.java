@@ -96,7 +96,7 @@ class ProgresoIntegrationTests {
 	@BeforeEach
 	@AfterEach
 	void limpiar() throws IOException {
-		jdbc.execute("TRUNCATE foto_progreso, registro_peso");
+		jdbc.execute("TRUNCATE evento_actividad, foto_progreso, registro_peso");
 		jdbc.update("DELETE FROM restriccion_alumno");
 		jdbc.update("DELETE FROM alumno");
 		jdbc.update("DELETE FROM refresh_token");

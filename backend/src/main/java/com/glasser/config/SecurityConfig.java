@@ -72,6 +72,7 @@ public class SecurityConfig {
 						.hasAnyRole(Rol.COACH.name(), Rol.ALUMNO.name())
 						.requestMatchers("/api/alumno/**").hasRole(Rol.ALUMNO.name())
 						.requestMatchers("/api/alumnos/**").hasRole(Rol.COACH.name())
+						.requestMatchers("/api/coach/**").hasRole(Rol.COACH.name())
 						.requestMatchers("/api/me").authenticated()
 						.requestMatchers(HttpMethod.GET, "/api/grupos-musculares", "/api/ejercicios")
 						.hasAnyRole(Rol.COACH.name(), Rol.ALUMNO.name())

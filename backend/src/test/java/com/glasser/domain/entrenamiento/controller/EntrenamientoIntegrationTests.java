@@ -79,7 +79,7 @@ class EntrenamientoIntegrationTests {
 	@AfterEach
 	void limpiar() {
 		// TRUNCATE y no DELETE: los triggers de inmutabilidad rechazan el DELETE de filas del histórico de rutinas.
-		jdbc.execute("TRUNCATE serie_realizada, entrenamiento_realizado, ejercicio_rutina, dia_rutina, version_rutina, rutina");
+		jdbc.execute("TRUNCATE evento_actividad, serie_realizada, entrenamiento_realizado, ejercicio_rutina, dia_rutina, version_rutina, rutina");
 		jdbc.update("DELETE FROM restriccion_alumno");
 		jdbc.update("DELETE FROM alumno");
 		jdbc.update("DELETE FROM refresh_token");

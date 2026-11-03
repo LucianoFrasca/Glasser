@@ -1732,6 +1732,138 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - "Deshacer" de copiar día dura 5 s, y 10 s con la exploración táctil activa. La cantidad de la hoja no limita la escala de la fuente y se apila en vertical. `colorScheme.error` como texto sobre la tarjeta da 3,70:1 y no cumple AA: los errores van en banners (`onErrorContainer` sobre `errorContainer`).
 - Sin verificar en dispositivo: el foco inicial y su retorno con TalkBack, el stepper a 200 % y 320 dp, y la lectura de "Guardar plan" bloqueado.
 
+**D-156 — Eventos de actividad de solo alta y zona horaria por alumno (parte 15a-1)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: `evento_actividad` (V11) registra `ENTRENAMIENTO_FINALIZADO`, `COMIDA_REGISTRADA` y `PESO_REGISTRADO`, con
+  `referencia_id` (el registro de origen), `ocurrido_en` y `fecha_local`. `UNIQUE (tipo, referencia_id)` da la idempotencia
+  (`INSERT ... ON CONFLICT DO NOTHING`, D-10) y el trigger `rechazar_cambio_de_historico` (V5) impide `UPDATE` y `DELETE`.
+  Sin backfill: los eventos arrancan vacíos.
+- `fecha_local` se calcula al emitir con la zona del alumno en ese momento y no se recalcula: cambiar la zona
+  (`PUT /api/alumno/zona-horaria`, zona de `ZoneId.getAvailableZoneIds()`, si no `400`) vale hacia adelante.
+  `alumno.zona_horaria` es `NOT NULL` con default `America/Argentina/Buenos_Aires`.
+- Entrenamiento: el día sale de `finalizadoEn` (hora real del dispositivo) en la zona del alumno. Comida y peso: el día es
+  la fecha que informa el dispositivo, así una sincronización tardía no corre la actividad al día de la sincronización.
+- El evento se emite en la misma transacción del registro. Un reintento que responde `200` no emite; guardar de nuevo el peso
+  del mismo día tampoco (solo emite cuando el peso es nuevo, `201`).
+- Reloj: `ClockConfig` sigue en UTC; el servicio de racha usa `clock.withZone(zona del alumno)` para "hoy" y para el lunes
+  de la semana (la semana empieza el lunes).
+- Zona siempre válida: la única escritura de `alumno.zona_horaria` es `PUT /api/alumno/zona-horaria`, que valida contra
+  `ZoneId.getAvailableZoneIds()` (y `@Size(max = 64)`, el largo de la columna) antes de persistir; el default de V11 es una zona
+  real y el `CHECK` rechaza vacíos. Por eso `ZoneId.of` en el tablero no tiene respaldo: no hay camino que deje una zona inválida.
+- Supresión de cuenta (RNF-29): la FK de `evento_actividad` no tiene `ON DELETE` y el trigger de solo alta bloquea el `DELETE`,
+  igual que las tablas de V5, V8 y V9. Cuando se implemente la baja definitiva, los históricos se suprimirán en la misma
+  transacción deshabilitando el trigger para esa sentencia (o con una función `SECURITY DEFINER` dedicada) y borrando por
+  `alumno_id` antes que el alumno. Hoy el `DELETE` de alumno no existe en la API (la baja es lógica, `BAJA`).
+
+**D-157 — La racha se deriva de los eventos, sin tabla propia (parte 15a-1)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: la racha actual y la máxima se calculan al consultar (`GET /api/alumno/engagement/racha`) sobre los días
+  distintos con entrenamiento o comida (el peso no cuenta). Son unos cientos de días por alumno y año, leídos con el índice
+  `(alumno_id, fecha_local)`, y como los eventos son inmutables la máxima histórica siempre se puede recalcular. Una tabla de
+  racha obligaría a mantener un contador consistente con reintentos y cambios de zona, con más riesgo y sin ganancia medible.
+- Reglas: la racha cuenta días con actividad; entre dos de ellos puede haber un día vacío (día de gracia, no suma) y con dos
+  vacíos seguidos se corta. La racha vigente existe si la última actividad es de hoy, ayer o anteayer. `enRiesgoHoy`: hay
+  racha vigente y todavía no hubo actividad hoy. La respuesta incluye `diasActivosEstaSemana` (del lunes a hoy).
+- Si el volumen lo pidiera, se puede cachear la máxima en una tabla sin cambiar el contrato.
+
+**D-158 — Alertas de inactividad: tabla, tipos y umbrales (parte 15a-2)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: `alerta_inactividad` (V12) guarda una alerta por `(alumno, tipo, semana_inicio)` (`UNIQUE`), con `estado`
+  `ABIERTA|VISTA` (CHECK), `creada_en`, `vista_en` (obligatorio si y solo si está `VISTA`), `valor` y `notificada_en`
+  (reservado para el push, D-05: hoy nadie lo escribe). `semana_inicio` es el lunes de la semana en la zona del alumno.
+- Tipos y umbrales: `INACTIVIDAD` (3 o más días sin entrenamiento ni comida; si nunca hubo actividad, se cuenta desde que
+  aceptó el consentimiento), `SIN_ENTRENAR` (0 entrenamientos finalizados en la semana en curso, desde el jueves) y
+  `RACHA_PERDIDA` (D-160). El peso sin cargar no genera alerta. `valor` lleva los días sin actividad (`INACTIVIDAD`) o los
+  días de la racha perdida (`RACHA_PERDIDA`); es `null` en `SIN_ENTRENAR`.
+- Una alerta `VISTA` sigue ocupando su clave: no se regenera esa semana; la semana siguiente es otra clave y puede nacer una
+  nueva. Las alertas ya creadas no se modifican salvo para pasarlas a `VISTA`.
+- Solo cuentan los alumnos `ACTIVO` con consentimiento aceptado: pausados, dados de baja, invitados y sin consentimiento no
+  generan alertas ni aparecen en el tablero.
+- Los criterios viven en `ReglasDeAlertas`, una función pura como `CalculadoraDeRacha`.
+
+**D-159 — El tablero genera las alertas al leerse, con consultas agregadas (parte 15a-2)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: sin job `@Scheduled`: `GET /api/coach/tablero` evalúa a los alumnos y crea las alertas que falten con un solo
+  `INSERT ... ON CONFLICT (alumno_id, tipo, semana_inicio) DO NOTHING` (idempotente y seguro con lecturas concurrentes). Por eso
+  el método es `@Transactional` de escritura. Las alertas se materializan recién cuando el coach abre el tablero: sin push
+  (D-05) no hay nadie a quien avisar antes, y la parte de push podrá generarlas también desde un job sin cambiar la tabla.
+- Rendimiento: 5 consultas para todos los alumnos, no una por alumno (alumnos con su usuario, actividad agrupada por alumno,
+  tipo y día, comidas del plan vigente por día de la semana, alta de alertas, alertas abiertas). Hay un test con 30 alumnos
+  que verifica la cantidad de consultas y no el tiempo. El tablero reutiliza
+  `CalculadoraDeRacha` sobre los días ya agrupados.
+- Adherencia alimentaria: comidas registradas de lunes a hoy (cualquier modalidad; la `LIBRE` cuenta) sobre las comidas que el
+  plan vigente asigna en esos mismos días, con tope 1 y dos decimales; `null` si no hay plan vigente o el plan no asigna
+  comidas en esos días. Se mide con los eventos `COMIDA_REGISTRADA` (D-156), así que no incluye lo registrado antes de V11.
+  Es un conteo de comidas, no de macros: el tablero no calcula macros.
+- El tablero no incluye peso ni otros datos de salud. Los alumnos se ordenan por nombre y las alertas abiertas de cada uno van
+  de la más nueva a la más vieja. La semana y "hoy" se cortan con la zona de cada alumno.
+
+**D-160 — Criterio de `RACHA_PERDIDA` (parte 15a-2)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: se genera si la última racha del alumno (la corrida que termina en su última actividad) sumó al menos 3 días con
+  actividad, ya se cortó (3 o más días sin actividad, el mismo corte de D-157) y la última actividad fue hace 14 días o menos.
+  Su clave `semana_inicio` es el lunes de la semana de la última actividad, no el de la semana en curso: una racha cortada es
+  un solo hecho, aunque se vea en dos semanas, y una vez vista no vuelve a aparecer; si el alumno entrena de nuevo y pierde otra
+  racha en otra semana, nace otra alerta.
+- Límite conocido: el corte de la racha y el umbral de `INACTIVIDAD` son el mismo (3 días), así que `RACHA_PERDIDA` siempre
+  llega acompañada de `INACTIVIDAD`. Lo que las distingue es que `RACHA_PERDIDA` solo existe si hubo una racha de al menos 3
+  días, trae su largo en `valor`, es única por racha (no se repite cada semana) y deja de generarse a los 14 días. Si el
+  equipo prefiere otro criterio, es un cambio en `ReglasDeAlertas` sin migración.
+
+**D-161 — Listado y marca de vista de las alertas del coach (parte 15a-2)**
+- Estado: CERRADA (2026-10-30).
+- Decisión: `GET /api/alumnos/{alumnoId}/alertas` devuelve las últimas 100 del alumno (cualquier estado), y no genera alertas.
+  `POST /api/alumnos/{alumnoId}/alertas/{alertaId}/vista` es idempotente: responde `200` con la alerta y no cambia `vista_en` si
+  ya estaba vista; `vista_en` se guarda a microsegundos, igual que la base. Un alumno o una alerta de otro coach, o una alerta
+  que no es de ese alumno, responden `404 NO_ENCONTRADO`, resuelto en la consulta por `alumno.coach_id` del token.
+- Fuera de esta parte: el push (D-05) y el rate limiting de los endpoints nuevos (`/api/coach/tablero` y las alertas), que
+  queda en D-20 junto con el resto de las lecturas autenticadas.
+
+**D-162 — Ventana de 400 días en el tablero y escrituras sin carrera de la 15a (revisión de seguridad)**
+- Estado: CERRADA (2026-11-02).
+- Tablero: `resumenPorDia` agrega solo los eventos con `fecha_local >= hoy (UTC) - 400 días`, así que leer el tablero no
+  crece con el historial. 400 días cubre el año de racha que se muestra y el margen de un día entre UTC y cualquier zona.
+  Consecuencia: la racha y la última actividad del tablero se miden solo dentro de esa ventana (una racha de más de 400
+  días se ve como de 400). `GET /api/alumno/engagement/racha` no cambia y sigue leyendo todo el historial. El rate limiting
+  de `/api/coach/tablero` queda en D-20.
+- Alertas: `POST .../alertas/{id}/vista` usa `UPDATE ... WHERE estado = 'ABIERTA'`: con dos pedidos simultáneos solo uno
+  escribe `vista_en`; el otro responde `200` con la alerta ya vista, sin pisarlo.
+- Peso: `RegistroPesoService.guardar` toma el lock de escritura del alumno (como `RegistroComidaService`, D-10): serializa
+  sus guardados y "creado" y el evento salen de lo que realmente pasó, sin dos eventos por un mismo peso y día. Un lock vencido
+  responde `409`.
+
+**D-163 — Resumen semanal como foto de una semana cerrada (parte 15a-3)**
+- Estado: CERRADA (2026-11-02).
+- Decisión: `GET /api/alumno/engagement/resumen-semanal?semana=AAAA-MM-DD` (ALUMNO) y
+  `GET /api/alumnos/{alumnoId}/resumen-semanal?semana=...` (COACH) devuelven la foto de una semana cerrada (lunes a domingo
+  en la zona del alumno, D-156). Una semana está cerrada si su lunes es anterior al lunes actual en esa zona. Sin `semana`
+  devuelve la última cerrada. `semana` con formato inválido o que no es lunes responde `400 VALIDACION`. Una semana en curso o
+  futura, anterior a la semana del consentimiento o de hace más de 12 semanas responde `204` sin cuerpo.
+- Foto (ajustada tras la revisión de seguridad; reemplaza lo dicho en el diagnóstico, "se guarda en la primera lectura"):
+  una semana cerrada se calcula en cada lectura, sin guardarla, hasta que pasan 2 días completos desde el cierre; con eso lo
+  que el alumno registró sin conexión el domingo y que WorkManager sube el lunes o el martes entra en el resumen. Desde el
+  miércoles siguiente (`hoy >= semanaInicio + 9 días`, en la zona del alumno) la primera lectura guarda la fila de
+  `resumen_semanal` (V13) con `INSERT ... ON CONFLICT (alumno_id, semana_inicio) DO NOTHING` y después la lee, así que es
+  idempotente y segura con lecturas concurrentes (una sola fila, todas devuelven la ganadora). De ahí en adelante no se
+  recalcula, aunque lleguen datos más tarde (las comidas pueden sincronizar hasta 90 días después). Antes de guardarse,
+  `calculadoEn` es el instante de la lectura. El trigger `rechazar_cambio_de_historico` (V5) impide `UPDATE` y `DELETE`. Una
+  semana sin actividad se guarda con ceros.
+- El peso no se guarda: `variacionPesoKg` es un dato de salud derivado, y en una fila inmutable sobreviviría al borrado del
+  peso por el alumno y chocaría con la supresión de datos (RNF-29). La tabla no tiene la columna y la variación se calcula en
+  cada lectura, también en las semanas ya congeladas, así que refleja los pesos actuales; el resto de la foto no cambia.
+- Contenido: `entrenamientos` y `series` salen de los entrenamientos cuyo evento `ENTRENAMIENTO_FINALIZADO` cae en la semana
+  (día local del evento); `volumenKg` es la suma de `peso_kg x repeticiones` de esas series; `comidasRegistradas` cuenta los
+  eventos `COMIDA_REGISTRADA` de la semana; `comidasAsignadas` son las comidas del plan vigente en el momento de calcular, en
+  los 7 días (0 sin plan; si el plan cambió después de la semana, la foto usa el de ese momento); `adherenciaAlimentaria`
+  usa la fórmula de D-159 (`Adherencia`, compartida con el tablero), `null` si no hay asignadas; `rachaAlCierre` es la
+  `CalculadoraDeRacha` evaluada al domingo; `variacionPesoKg` (calculada al leer) es el último peso de la semana menos el
+  último anterior, sin límite de antigüedad, `null` si falta alguno de los dos.
+- Salud y acceso: incluye la variación de peso, así que no se loguea y se exige el consentimiento. El alumno sin consentimiento recibe `409
+  CONSENTIMIENTO_REQUERIDO`, igual que en la 13a; uno dado de baja, `404`. El coach ve solo alumnos ACTIVOS con consentimiento
+  (los del tablero): uno ajeno, inexistente, pausado o sin consentimiento responde `404`, resuelto en la consulta por
+  `alumno.coach_id` del token.
+- Fuera de esta parte: el rate limiting de ambos endpoints queda en D-20 junto con el resto de las lecturas autenticadas.
+
 **D-43 — Tope de 256 KB para el cuerpo de toda request**
 - Estado: CERRADA (2026-10-21).
 - Decisión: `LimiteDeCuerpoFilter` corre antes que la cadena de seguridad y responde `413`
@@ -2176,3 +2308,14 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Estado: CERRADA (2026-10-23).
 - Decisión: la base de alimentos tiene tres fuentes: curaduría editorial cargada desde una planilla de más de 5.000 productos (por una migración posterior), Open Food Facts consultado por código de barras (D-53) y carga manual del usuario, privada de quien la crea (D-52). USDA queda fuera del MVP y se saca de §5.2 de la preentrega.
 - Motivo: §8.1 y §15.3 solo nombraban Open Food Facts y curaduría, y la carga manual cubre los productos locales que ninguna de las dos conoce.
+
+**D-164 — Navegación del coach: Tablero como inicio y Rutinas y Planes desde el alumno (parte 15)**
+- Estado: CERRADA (2026-11-03).
+- Decisión: el Tablero es la pantalla inicial del coach y la barra inferior tiene dos destinos, Tablero y Alumnos
+  (`GlassBottomNav`, sin cambios en el componente). Rutinas y Planes de alimentación se abren solo desde el detalle del alumno,
+  donde ya se arman hoy: la rutina y el plan son 1:1 con el alumno (D-38 y D-71), así que no existe una lista general que
+  mostrar. Se oculta la barra en el detalle del alumno y en lo que cuelga de él.
+- Se aparta de la preentrega, que decía "Dashboard con Alumnos, Rutinas, Planes y Tablero". Se acepta porque el inicio
+  útil del coach es saber a quién mirar hoy, y porque un acceso general a Rutinas o Planes obligaría al coach a elegir al
+  alumno igual. Si más adelante hubiera plantillas reutilizables, se suma un destino.
+- Detalle de pantallas, estados y textos: `docs/diseno/engagement.md`.

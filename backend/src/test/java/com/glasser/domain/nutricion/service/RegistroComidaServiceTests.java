@@ -9,7 +9,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -30,6 +32,8 @@ import com.glasser.domain.alumno.repository.AlumnoRepository;
 import com.glasser.domain.auth.entity.Coach;
 import com.glasser.domain.auth.entity.Rol;
 import com.glasser.domain.auth.entity.Usuario;
+import com.glasser.domain.engagement.entity.TipoEvento;
+import com.glasser.domain.engagement.service.EventoActividadService;
 import com.glasser.domain.entrenamiento.service.ResultadoDeAlta;
 import com.glasser.domain.nutricion.dto.AlimentoConsumidoRequest;
 import com.glasser.domain.nutricion.dto.LimitesRegistroComida;
@@ -99,6 +103,8 @@ class RegistroComidaServiceTests {
 	private VersionPlanRepository versionRepository;
 	@Mock
 	private DiaPlanRepository diaRepository;
+	@Mock
+	private EventoActividadService eventoService;
 
 	private RegistroComidaService service;
 	private Alumno alumno;
@@ -114,7 +120,7 @@ class RegistroComidaServiceTests {
 	@BeforeEach
 	void setUp() {
 		service = new RegistroComidaService(alumnoRepository, registroRepository, consumidoRepository, libreRepository,
-				comidaRepository, planificadoRepository, alimentoRepository, versionRepository, diaRepository, clock);
+				comidaRepository, planificadoRepository, alimentoRepository, versionRepository, diaRepository, eventoService, clock);
 		Usuario usuario = new Usuario("juan@ejemplo.com", "hash", Rol.ALUMNO, "Juan", clock.instant());
 		ReflectionTestUtils.setField(usuario, "id", UUID.randomUUID());
 		Usuario usuarioCoach = new Usuario("coach@ejemplo.com", "hash", Rol.COACH, "Lucía", clock.instant());
@@ -235,6 +241,7 @@ class RegistroComidaServiceTests {
 				eq(LUNES), eq("PLAN_COMPLETO"), any());
 		verify(consumidoRepository, never()).saveAll(anyCollection());
 		verify(libreRepository, never()).save(any());
+		verify(eventoService, times(1)).registrarEnFecha(alumno.getId(), TipoEvento.COMIDA_REGISTRADA, request.id(), LUNES);
 	}
 
 	@Test
@@ -249,6 +256,7 @@ class RegistroComidaServiceTests {
 		assertThat(resultado.recurso().id()).isEqualTo(request.id());
 		verify(registroRepository, never()).insertarSiNoExiste(any(), any(), any(), any(), anyString(), any());
 		verify(consumidoRepository, never()).saveAll(anyCollection());
+		verifyNoInteractions(eventoService);
 	}
 
 	// ---- aislamiento ----
@@ -332,6 +340,7 @@ class RegistroComidaServiceTests {
 
 		assertThat(resultado.creado()).isFalse();
 		assertThat(resultado.recurso().id()).isEqualTo(request.id());
+		verifyNoInteractions(eventoService);
 	}
 
 	@Test
