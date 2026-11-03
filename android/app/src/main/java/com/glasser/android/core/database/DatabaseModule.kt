@@ -7,6 +7,9 @@ import com.glasser.android.feature.alumnos.data.AlumnoDao
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalDao
 import com.glasser.android.feature.entrenamiento.data.DescansoDao
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
+import com.glasser.android.feature.engagement.data.RachaDao
+import com.glasser.android.feature.engagement.data.ResumenSemanalDao
+import com.glasser.android.feature.engagement.data.TableroDao
 import com.glasser.android.feature.nutricion.data.AlimentoDao
 import com.glasser.android.feature.nutricion.data.PlanAlimentacionDao
 import com.glasser.android.feature.nutricion.data.RegistroComidaDao
@@ -76,5 +79,14 @@ abstract class DatabaseModule {
 
         @Provides
         fun fotoProgresoDao(db: GlasserDatabase): FotoProgresoDao = db.fotoProgresoDao()
+
+        @Provides
+        fun rachaDao(db: GlasserDatabase): RachaDao = db.rachaDao()
+
+        @Provides
+        fun tableroDao(db: GlasserDatabase): TableroDao = db.tableroDao()
+
+        @Provides
+        fun resumenSemanalDao(db: GlasserDatabase): ResumenSemanalDao = db.resumenSemanalDao()
     }
 }

@@ -77,6 +77,7 @@ class LimpiezaAlCerrarSesionTest {
                 TransaccionDirecta(), alumnoDao, rutinaDao, entrenamientoDao, FakeDescansoDao(entrenamientoDao),
             FakePlanAlimentacionDao(), FakeRegistroComidaDao(), FakeAlimentoDao(),
             FakeRegistroPesoDao(), FakeFotoProgresoDao(), almacenDeFotosDePrueba(), limpiadorDeCamara,
+            com.glasser.android.testutil.FakeRachaDao(), com.glasser.android.testutil.FakeTableroDao(), com.glasser.android.testutil.FakeResumenSemanalDao(), com.glasser.android.testutil.FakeZonasInformadas(),
             ),
             programador = programador,
             alarmaDeDescanso = alarma,

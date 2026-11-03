@@ -16,6 +16,16 @@ import com.glasser.android.feature.entrenamiento.data.EjercicioDeSesionEntity
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoDao
 import com.glasser.android.feature.entrenamiento.data.EntrenamientoEntity
 import com.glasser.android.feature.entrenamiento.data.SerieEntity
+import com.glasser.android.feature.engagement.data.AlertaAlumnoEntity
+import com.glasser.android.feature.engagement.data.AlertasDescargadasEntity
+import com.glasser.android.feature.engagement.data.RachaAlumnoEntity
+import com.glasser.android.feature.engagement.data.RachaDao
+import com.glasser.android.feature.engagement.data.ResumenSemanalDao
+import com.glasser.android.feature.engagement.data.ResumenSemanalEntity
+import com.glasser.android.feature.engagement.data.TableroAlertaEntity
+import com.glasser.android.feature.engagement.data.TableroAlumnoEntity
+import com.glasser.android.feature.engagement.data.TableroCoachEntity
+import com.glasser.android.feature.engagement.data.TableroDao
 import com.glasser.android.feature.nutricion.data.AlimentoConsumidoEntity
 import com.glasser.android.feature.nutricion.data.AlimentoDao
 import com.glasser.android.feature.nutricion.data.AlimentoEntity
@@ -52,7 +62,8 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
  * filas de la cola para deshacer, con `outbox.elegibleDesde` (D-77); v6 descanso en curso entre series
  * (D-83); v7 reemplazos y extras de cada sesión (D-96); v8 nutrición del alumno: plan de alimentación vigente
  * (D-102), alimentos y porciones guardados (D-104) y registro de comidas (D-103); v9 macros de la porción en
- * cada alimento planificado (D-106, D-124); v10 peso corporal y fotos de progreso (D-128).
+ * cada alimento planificado (D-106, D-124); v10 peso corporal y fotos de progreso (D-128); v11 caché del engagement: racha, tablero, alertas y
+ * resúmenes semanales (D-165).
  */
 @Database(
     entities = [
@@ -78,8 +89,15 @@ import com.glasser.android.feature.rutinas.data.RutinaVigenteEntity
         AlimentoConsumidoEntity::class,
         RegistroPesoEntity::class,
         FotoProgresoEntity::class,
+        RachaAlumnoEntity::class,
+        TableroCoachEntity::class,
+        TableroAlumnoEntity::class,
+        TableroAlertaEntity::class,
+        AlertasDescargadasEntity::class,
+        AlertaAlumnoEntity::class,
+        ResumenSemanalEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 @TypeConverters(CopiaDiaConverter::class, CopiaComidaConverter::class)
@@ -108,6 +126,12 @@ abstract class GlasserDatabase : RoomDatabase() {
     abstract fun registroPesoDao(): RegistroPesoDao
 
     abstract fun fotoProgresoDao(): FotoProgresoDao
+
+    abstract fun rachaDao(): RachaDao
+
+    abstract fun tableroDao(): TableroDao
+
+    abstract fun resumenSemanalDao(): ResumenSemanalDao
 
     companion object {
         const val NOMBRE = "glasser.db"

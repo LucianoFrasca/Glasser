@@ -7,6 +7,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.Multibinds
 import javax.inject.Singleton
 
 @Module
@@ -15,6 +16,10 @@ abstract class SyncModule {
 
     @Binds
     abstract fun programadorSync(impl: ProgramadorSyncWorkManager): ProgramadorSync
+
+    /** Puede quedar vacío: ninguna funcionalidad está obligada a escuchar el vaciado de la cola (D-170). */
+    @Multibinds
+    abstract fun alVaciarLaCola(): Set<AlVaciarLaCola>
 
     companion object {
 
