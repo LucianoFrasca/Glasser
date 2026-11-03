@@ -333,6 +333,58 @@ object Migraciones {
         }
     }
 
+    /**
+     * v10 -> v11: caché del engagement (D-165), con tablas vacías. Solo agrega tablas e índices; no toca datos.
+     * Cada tabla lleva el alumnoId o el coachId en la clave y guarda los decimales en centésimas. Ninguna tiene
+     * filas en la cola: el logout las borra enteras (D-168).
+     */
+    val DE_10_A_11: Migration = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `racha_alumno` (`alumnoId` TEXT NOT NULL, `rachaActual` INTEGER NOT NULL, " +
+                    "`rachaMaxima` INTEGER NOT NULL, `ultimaActividad` TEXT, `enRiesgoHoy` INTEGER NOT NULL, " +
+                    "`diasActivosEstaSemana` INTEGER NOT NULL, `actualizadaEnMillis` INTEGER NOT NULL, PRIMARY KEY(`alumnoId`))",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `tablero_coach` (`coachId` TEXT NOT NULL, `actualizadoEnMillis` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`coachId`))",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `tablero_alumno` (`coachId` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, " +
+                    "`orden` INTEGER NOT NULL, `nombre` TEXT NOT NULL, `entrenamientosSemana` INTEGER NOT NULL, " +
+                    "`adherenciaCentesimas` INTEGER, `rachaActual` INTEGER NOT NULL, `ultimaActividad` TEXT, " +
+                    "`inactivo` INTEGER NOT NULL, PRIMARY KEY(`coachId`, `alumnoId`))",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `tablero_alerta` (`coachId` TEXT NOT NULL, `id` TEXT NOT NULL, " +
+                    "`alumnoId` TEXT NOT NULL, `orden` INTEGER NOT NULL, `tipo` TEXT NOT NULL, `estado` TEXT NOT NULL, " +
+                    "`semanaInicio` TEXT NOT NULL, `creadaEnMillis` INTEGER NOT NULL, `vistaEnMillis` INTEGER, " +
+                    "`valor` INTEGER, PRIMARY KEY(`coachId`, `id`))",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_tablero_alerta_alumnoId` ON `tablero_alerta` (`alumnoId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `alertas_descargadas` (`coachId` TEXT NOT NULL, `alumnoId` TEXT NOT NULL, " +
+                    "`actualizadoEnMillis` INTEGER NOT NULL, PRIMARY KEY(`coachId`, `alumnoId`))",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `alerta_alumno` (`coachId` TEXT NOT NULL, `id` TEXT NOT NULL, " +
+                    "`alumnoId` TEXT NOT NULL, `orden` INTEGER NOT NULL, `tipo` TEXT NOT NULL, `estado` TEXT NOT NULL, " +
+                    "`semanaInicio` TEXT NOT NULL, `creadaEnMillis` INTEGER NOT NULL, `vistaEnMillis` INTEGER, " +
+                    "`valor` INTEGER, PRIMARY KEY(`coachId`, `id`))",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_alerta_alumno_alumnoId` ON `alerta_alumno` (`alumnoId`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `resumen_semanal` (`alumnoId` TEXT NOT NULL, `semanaInicio` TEXT NOT NULL, " +
+                    "`semanaFin` TEXT NOT NULL, `entrenamientos` INTEGER NOT NULL, `series` INTEGER NOT NULL, " +
+                    "`volumenCentesimasKg` INTEGER NOT NULL, `comidasRegistradas` INTEGER NOT NULL, " +
+                    "`comidasAsignadas` INTEGER NOT NULL, `adherenciaCentesimas` INTEGER, `rachaAlCierre` INTEGER NOT NULL, " +
+                    "`variacionPesoCentesimasKg` INTEGER, `calculadoEnMillis` INTEGER NOT NULL, " +
+                    "`actualizadoEnMillis` INTEGER NOT NULL, PRIMARY KEY(`alumnoId`, `semanaInicio`))",
+            )
+        }
+    }
+
     /** Todas las migraciones, en orden, para registrarlas en el builder de la base. */
-    val TODAS: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6, DE_6_A_7, DE_7_A_8, DE_8_A_9, DE_9_A_10)
+    val TODAS: Array<Migration> =
+        arrayOf(DE_1_A_2, DE_2_A_3, DE_3_A_4, DE_4_A_5, DE_5_A_6, DE_6_A_7, DE_7_A_8, DE_8_A_9, DE_9_A_10, DE_10_A_11)
 }

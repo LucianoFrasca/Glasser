@@ -569,7 +569,7 @@
     <string name="rutinas_carga_reintentar">Reintentar</string>
     <string name="rutinas_alumno_no_disponible_titulo">Este alumno ya no está disponible</string>
     <string name="rutinas_alumno_no_disponible_cuerpo">No está en tu lista o fue dado de baja, así que no se puede ver ni guardar su rutina.</string>
-    <string name="rutinas_alumno_no_disponible_volver">Volver a mis alumnos</string>
+    <string name="rutinas_alumno_no_disponible_volver">Volver</string>
     <string name="rutinas_sin_rutina_titulo">Sin rutina asignada</string>
     <string name="rutinas_sin_rutina_cuerpo">%1$s todavía no tiene rutina. Armá la primera.</string>
     <string name="rutinas_sin_rutina_cuerpo_sin_nombre">Este alumno todavía no tiene rutina. Armá la primera.</string>
@@ -1095,7 +1095,7 @@
     <string name="plan_carga_reintentar">Reintentar</string>
     <string name="plan_alumno_no_disponible_titulo">Alumno no disponible</string>
     <string name="plan_alumno_no_disponible_cuerpo">No está en tu lista o fue dado de baja, así que no se puede guardar su plan.</string>
-    <string name="plan_alumno_no_disponible_volver">Volver a mis alumnos</string>
+    <string name="plan_alumno_no_disponible_volver">Volver</string>
     <string name="plan_version_vigente">Versión %1$d · vigente desde el %2$s</string>
     <string name="plan_version_vigente_cd">Versión %1$d, vigente desde el %2$s</string>
     <string name="plan_dias_vacio_titulo">Todavía no hay días</string>
@@ -1254,4 +1254,196 @@
     <string name="plan_parametros_error_cero">La cantidad tiene que ser mayor que 0.</string>
     <string name="plan_parametros_error_maximo">La cantidad máxima es 9.999,99.</string>
     <string name="plan_parametros_error_formato">Escribí la cantidad con coma, por ejemplo 1,5.</string>
+
+    <!-- Engagement (alumno): tarjeta de racha en Hoy y Tu semana (docs/diseno/engagement.md, parte 15c-1) -->
+    <string name="engagement_racha_etiqueta">Tu racha</string>
+    <plurals name="engagement_racha_dias">
+        <item quantity="one">%1$d día</item>
+        <item quantity="other">%1$d días</item>
+    </plurals>
+    <plurals name="engagement_racha_maxima">
+        <item quantity="one">Tu máxima fue de %1$d día</item>
+        <item quantity="other">Tu máxima fue de %1$d días</item>
+    </plurals>
+    <string name="engagement_racha_activos">%1$d de 7 días activos esta semana</string>
+    <string name="engagement_racha_en_riesgo">Hoy sumás un día si registrás un entrenamiento o una comida.</string>
+    <string name="engagement_racha_en_cero_titulo">Todavía no tenés racha</string>
+    <string name="engagement_racha_en_cero_cuerpo">Registrá un entrenamiento o una comida para empezarla.</string>
+    <string name="engagement_racha_primera_titulo">Empezá tu racha</string>
+    <string name="engagement_racha_primera_cuerpo">Cada día que registrés un entrenamiento o una comida suma.</string>
+    <string name="engagement_racha_pendiente">Lo que registraste sin conexión se suma a tu racha cuando se sincronice.</string>
+    <string name="engagement_actualizado_menos_de_un_minuto">Actualizado hace menos de 1 minuto</string>
+    <string name="engagement_actualizado_minutos">Actualizado hace %1$d min</string>
+    <string name="engagement_actualizado_horas">Actualizado hace %1$d h</string>
+    <string name="engagement_actualizado_ayer">Actualizado ayer</string>
+    <plurals name="engagement_actualizado_dias">
+        <item quantity="one">Actualizado hace %1$d día</item>
+        <item quantity="other">Actualizado hace %1$d días</item>
+    </plurals>
+    <string name="engagement_racha_error_con_cache">No pudimos actualizar tu racha.</string>
+    <string name="engagement_racha_error_sin_cache">No pudimos mostrar tu racha.</string>
+    <string name="engagement_racha_sin_conexion_sin_cache">Sin conexión. No pudimos mostrar tu racha.</string>
+    <string name="engagement_racha_cargando">Cargando tu racha</string>
+    <string name="engagement_reintentar">Reintentar</string>
+    <string name="engagement_ver_tu_semana">Ver tu semana</string>
+
+    <string name="engagement_semana_titulo">Tu semana</string>
+    <string name="engagement_volver_cd">Volver</string>
+    <string name="engagement_semana_rango">%1$s al %2$s</string>
+    <string name="engagement_semana_rango_cd">Semana del %1$s al %2$s, %3$s</string>
+    <string name="engagement_semana_pasada">Semana pasada</string>
+    <plurals name="engagement_semana_hace">
+        <item quantity="one">Hace %1$d semana</item>
+        <item quantity="other">Hace %1$d semanas</item>
+    </plurals>
+    <string name="engagement_semana_entrenaste">Entrenaste</string>
+    <plurals name="engagement_semana_veces">
+        <item quantity="one">%1$d vez</item>
+        <item quantity="other">%1$d veces</item>
+    </plurals>
+    <plurals name="engagement_semana_series">
+        <item quantity="one">%1$d serie</item>
+        <item quantity="other">%1$d series</item>
+    </plurals>
+    <string name="engagement_semana_series_volumen">%1$s · %2$s kg de volumen</string>
+    <string name="engagement_semana_entrenaste_cd">Entrenaste %1$s, %2$s, %3$s kilos de volumen</string>
+    <string name="engagement_semana_sin_registros">Esta semana no hubo registros.</string>
+    <string name="engagement_semana_comidas">Comidas</string>
+    <plurals name="engagement_semana_comidas_registradas">
+        <item quantity="one">%1$d de %2$d asignada registrada</item>
+        <item quantity="other">%1$d de %2$d asignadas registradas</item>
+    </plurals>
+    <string name="engagement_semana_adherencia">%1$d %% de adherencia</string>
+    <string name="engagement_semana_adherencia_cd">%1$d por ciento de adherencia</string>
+    <string name="engagement_semana_sin_comidas">No tenías comidas asignadas esta semana.</string>
+    <string name="engagement_semana_racha_al_cierre">Racha al cierre</string>
+    <string name="engagement_semana_peso">Peso</string>
+    <string name="engagement_semana_peso_bajo">Bajaste %1$s kg</string>
+    <string name="engagement_semana_peso_subio">Subiste %1$s kg</string>
+    <string name="engagement_semana_peso_igual">Sin cambios en el peso</string>
+    <string name="engagement_semana_peso_sin_datos">Sin datos de peso esta semana.</string>
+    <string name="engagement_semana_calculado">Calculado el %1$s a las %2$s.</string>
+    <string name="engagement_semana_foto">Lo que se sincronice después puede no aparecer.</string>
+    <string name="engagement_semana_pendientes">Tenés registros sin enviar: pueden no estar en este resumen.</string>
+    <string name="engagement_semana_anterior">Semana anterior</string>
+    <string name="engagement_semana_siguiente">Semana siguiente</string>
+    <string name="engagement_semana_ir_a_cd">%1$s, del %2$s al %3$s</string>
+    <string name="engagement_semana_limite_siguiente">Es la última semana cerrada.</string>
+    <string name="engagement_semana_limite_anterior">No hay resúmenes más atrás.</string>
+    <string name="engagement_semana_vacio_titulo">Todavía no hay resumen</string>
+    <string name="engagement_semana_vacio_cuerpo">Cuando termine tu primera semana completa vas a ver cómo te fue.</string>
+    <string name="engagement_semana_vacia_esa_semana">No hay resumen de esa semana.</string>
+    <string name="engagement_semana_volver_a_siguiente">Volver a la semana siguiente</string>
+    <string name="engagement_semana_sin_conexion">Sin conexión. No pudimos traer el resumen de esta semana.</string>
+    <string name="engagement_semana_error">No pudimos cargar el resumen. Probá de nuevo.</string>
+    <string name="engagement_semana_sin_consentimiento">Para ver tu resumen necesitás aceptar el uso de tus datos de salud.</string>
+    <string name="engagement_semana_revisar_consentimiento">Revisar consentimiento</string>
+    <string name="engagement_semana_cargando">Cargando tu semana</string>
+
+    <!-- Engagement (coach): barra inferior, resumen semanal del alumno, tablero y alertas (docs/diseno/engagement.md, parte 15c-2) -->
+    <string name="engagement_nav_tablero">Tablero</string>
+    <string name="engagement_nav_alumnos">Alumnos</string>
+    <string name="engagement_coach_este_alumno">este alumno</string>
+    <string name="engagement_coach_resumen_encabezado">Resumen semanal</string>
+    <string name="engagement_coach_entrenaste">Entrenó</string>
+    <string name="engagement_coach_entrenaste_cd">Entrenó %1$s, %2$s, %3$s kilos de volumen</string>
+    <plurals name="engagement_coach_comidas_registradas">
+        <item quantity="one">%1$d de %2$d comida asignada registrada</item>
+        <item quantity="other">%1$d de %2$d comidas asignadas registradas</item>
+    </plurals>
+    <string name="engagement_coach_sin_comidas">No tenía comidas asignadas esta semana.</string>
+    <string name="engagement_coach_peso_bajo">Bajó %1$s kg</string>
+    <string name="engagement_coach_peso_subio">Subió %1$s kg</string>
+    <string name="engagement_coach_resumen_vacio_titulo">Todavía no hay resumen de %1$s</string>
+    <string name="engagement_coach_resumen_vacio_cuerpo">Va a aparecer cuando termine su primera semana completa.</string>
+    <string name="engagement_coach_resumen_cargando">Cargando el resumen</string>
+    <string name="engagement_coach_resumen_sin_consentimiento">%1$s todavía no aceptó el uso de sus datos de salud.</string>
+    <string name="engagement_coach_no_encontrado">No encontramos a este alumno.</string>
+    <string name="engagement_coach_volver">Volver</string>
+
+    <string name="engagement_tablero_titulo">Tablero</string>
+    <string name="engagement_tablero_para_mirar">Para mirar (%1$d)</string>
+    <string name="engagement_tablero_al_dia">Al día (%1$d)</string>
+    <string name="engagement_tablero_todos_al_dia">Todos tus alumnos están al día.</string>
+    <string name="engagement_tablero_chip_sin_actividad">Sin actividad</string>
+    <plurals name="engagement_tablero_chip_alertas">
+        <item quantity="one">%1$d alerta</item>
+        <item quantity="other">%1$d alertas</item>
+    </plurals>
+    <plurals name="engagement_tablero_alertas_abiertas_cd">
+        <item quantity="one">%1$d alerta abierta</item>
+        <item quantity="other">%1$d alertas abiertas</item>
+    </plurals>
+    <string name="engagement_tablero_no_entreno">No entrenó esta semana</string>
+    <plurals name="engagement_tablero_entreno">
+        <item quantity="one">Entrenó %1$d vez esta semana</item>
+        <item quantity="other">Entrenó %1$d veces esta semana</item>
+    </plurals>
+    <string name="engagement_tablero_adherencia">Adherencia %1$d %%</string>
+    <string name="engagement_tablero_adherencia_cd">Adherencia %1$d por ciento</string>
+    <string name="engagement_tablero_sin_plan">Sin plan de alimentación</string>
+    <string name="engagement_tablero_sin_racha">Sin racha</string>
+    <plurals name="engagement_tablero_racha">
+        <item quantity="one">Racha %1$d día</item>
+        <item quantity="other">Racha %1$d días</item>
+    </plurals>
+    <string name="engagement_tablero_ultima_hoy">Última actividad: hoy</string>
+    <string name="engagement_tablero_ultima_ayer">Última actividad: ayer</string>
+    <plurals name="engagement_tablero_ultima_dias">
+        <item quantity="one">Última actividad: hace %1$d día</item>
+        <item quantity="other">Última actividad: hace %1$d días</item>
+    </plurals>
+    <string name="engagement_tablero_ver_detalle_cd">Ver detalle de %1$s</string>
+    <string name="engagement_tablero_ultima_nunca">Todavía no entrenó</string>
+    <string name="engagement_tablero_vacio_titulo">Todavía no tenés alumnos activos con consentimiento</string>
+    <string name="engagement_tablero_vacio_cuerpo">Cuando un alumno acepte el uso de sus datos de salud, vas a ver acá cómo viene.</string>
+    <string name="engagement_tablero_vacio_boton">Ver alumnos</string>
+    <string name="engagement_tablero_sin_conexion_con_copia">Estás sin conexión. Mostrando los últimos datos.</string>
+    <string name="engagement_tablero_sin_conexion_sin_copia">Sin conexión. No pudimos traer tu tablero.</string>
+    <string name="engagement_tablero_error">No pudimos cargar el tablero. Probá de nuevo.</string>
+    <string name="engagement_tablero_cargando">Cargando el tablero</string>
+
+    <string name="engagement_entrada_alertas">Alertas</string>
+    <plurals name="engagement_entrada_alertas_abiertas">
+        <item quantity="one">%1$d abierta</item>
+        <item quantity="other">%1$d abiertas</item>
+    </plurals>
+    <string name="engagement_entrada_resumen">Resumen semanal</string>
+    <string name="engagement_alertas_titulo">Alertas</string>
+    <string name="engagement_alertas_titulo_con_nombre">Alertas · %1$s</string>
+    <string name="engagement_alertas_abiertas">Abiertas (%1$d)</string>
+    <string name="engagement_alertas_vistas">Vistas (%1$d)</string>
+    <string name="engagement_alertas_tipo_sin_entrenar">Sin entrenar</string>
+    <string name="engagement_alertas_tipo_racha">Racha cortada</string>
+    <string name="engagement_alertas_inactividad_sin_dato">No registra actividad.</string>
+    <string name="engagement_alertas_inactividad_ayer">No registra actividad desde ayer.</string>
+    <plurals name="engagement_alertas_inactividad">
+        <item quantity="one">No registra actividad hace %1$d día.</item>
+        <item quantity="other">No registra actividad hace %1$d días.</item>
+    </plurals>
+    <string name="engagement_alertas_sin_entrenar">No registró entrenamientos esta semana.</string>
+    <string name="engagement_alertas_racha_sin_dato">Tuvo una racha que se cortó.</string>
+    <plurals name="engagement_alertas_racha">
+        <item quantity="one">Tuvo una racha de %1$d día que se cortó.</item>
+        <item quantity="other">Tuvo una racha de %1$d días que se cortó.</item>
+    </plurals>
+    <string name="engagement_alertas_semana_del">Semana del %1$s</string>
+    <string name="engagement_alertas_aviso_del">Aviso del %1$s</string>
+    <string name="engagement_alertas_vista_resumen">%1$s · Vista el %2$s</string>
+    <string name="engagement_alertas_fechas">%1$s · %2$s</string>
+    <string name="engagement_alertas_marcar_vista">Marcar vista</string>
+    <string name="engagement_alertas_marcando">Marcando…</string>
+    <string name="engagement_alertas_marcar_vista_cd">Marcar como vista la alerta de %1$s de %2$s</string>
+    <string name="engagement_alertas_marcar_no_disponible">No disponible sin conexión</string>
+    <string name="engagement_alertas_marcada">Alerta marcada como vista.</string>
+    <string name="engagement_alertas_sin_conexion_con_copia">Estás sin conexión. Mostrando los últimos datos.</string>
+    <string name="engagement_alertas_marcar_necesita_conexion">Para marcar una alerta como vista necesitás conexión.</string>
+    <string name="engagement_alertas_vacio_titulo">No hay alertas de %1$s</string>
+    <string name="engagement_alertas_vacio_cuerpo">Cuando haya algo para mirar, aparece acá.</string>
+    <string name="engagement_alertas_solo_vistas">No tenés alertas abiertas de %1$s.</string>
+    <string name="engagement_alertas_error">No pudimos cargar las alertas. Probá de nuevo.</string>
+    <string name="engagement_alertas_sin_conexion_sin_copia">Sin conexión. No pudimos traer las alertas.</string>
+    <string name="engagement_alertas_error_marcar">No pudimos marcar la alerta. Probá de nuevo.</string>
+    <string name="engagement_alertas_ya_no_disponible">Esta alerta ya no está disponible.</string>
+    <string name="engagement_alertas_cargando">Cargando las alertas</string>
 </resources>

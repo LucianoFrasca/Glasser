@@ -148,7 +148,7 @@ class PlanDiasContentTest {
         mostrar(estado(precarga = PrecargaPlan.AlumnoNoDisponible), onVolverAAlumnos = { volvio++ })
 
         rule.onNodeWithText("Alumno no disponible").assertIsDisplayed()
-        rule.onNodeWithText("Volver a mis alumnos").performClick()
+        rule.onNodeWithText("Volver").performClick()
 
         assertEquals(1, volvio)
     }

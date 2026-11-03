@@ -167,6 +167,24 @@ class ContrastTest {
     private val hojaInferior = scheme.surfaceVariant
 
     @Test
+    fun textosDeEngagementCumplenAA() = assertAll(
+        4.5,
+        // Sobre el tope del degradé da 3,93:1 (no llega a AA); la tarjeta de racha va al final de Hoy, donde sí llega.
+        Triple("textSecondary / tarjeta Small (racha) a media altura", colors.textSecondary, colors.glassSmall.compositeOver(at38)),
+        Triple("textSecondary / tarjeta Small (racha) al pie", colors.textSecondary, colors.glassSmall.compositeOver(bottom)),
+        Triple("textPrimary / tarjeta Small (racha)", colors.textPrimary, colors.glassSmall.compositeOver(top)),
+        Triple("chipInfoText / chip Info sobre tarjeta Normal (texto de Sin actividad y tipo de alerta)", colors.chipInfoText, infoChip),
+        Triple("textPrimary / alerta vista (Pending)", colors.textPrimary, pendingCard),
+    )
+
+    @Test
+    fun iconoDeAlertaDelChipInfoCumple3a1() = assertAll(
+        3.0,
+        Triple("chipInfoText (ic_alert) / chip Info sobre tarjeta Normal", colors.chipInfoText, infoChip),
+        Triple("textSecondary (ic_check) / alerta vista (Pending)", colors.textSecondary, pendingCard),
+    )
+
+    @Test
     fun textosDeLaHojaInferiorCumplenAA() = assertAll(
         4.5,
         Triple("textPrimary / hoja inferior (título, porción, cálculo)", colors.textPrimary, hojaInferior),

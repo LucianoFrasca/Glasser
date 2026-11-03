@@ -11,6 +11,14 @@ import com.glasser.android.feature.alumnos.data.AlumnoEntity
 import com.glasser.android.feature.alumnos.data.ConsentimientoLocalEntity
 import com.glasser.android.feature.entrenamiento.data.DescansoEntity
 import com.glasser.android.feature.entrenamiento.data.EstadoEntrenamiento
+import com.glasser.android.feature.engagement.data.AlertaAlumnoEntity
+import com.glasser.android.feature.engagement.data.AlertasDescargadasEntity
+import com.glasser.android.feature.engagement.data.RachaAlumnoEntity
+import com.glasser.android.feature.engagement.data.ResumenSemanalEntity
+import com.glasser.android.feature.engagement.data.TableroAlertaEntity
+import com.glasser.android.feature.engagement.data.TableroAlumnoEntity
+import com.glasser.android.feature.engagement.data.TableroCoachEntity
+import com.glasser.android.feature.engagement.data.ZonasInformadas
 import com.glasser.android.feature.progreso.data.AlmacenDeFotos
 import com.glasser.android.feature.progreso.data.LimpiadorDeFotosEnCache
 import com.glasser.android.feature.progreso.data.FotoProgresoEntity
@@ -57,6 +65,16 @@ class DatosLocalesDeUsuarioTest {
     private lateinit var db: GlasserDatabase
     private lateinit var directorioDeFotos: File
     private lateinit var almacen: AlmacenDeFotos
+
+    /** Las zonas horarias informadas, en memoria: el logout también las olvida (D-168). */
+    private val zonas = object : ZonasInformadas {
+        val guardadas = mutableMapOf<String, String>()
+        override suspend fun ultima(alumnoId: String): String? = guardadas[alumnoId]
+        override suspend fun guardar(alumnoId: String, zona: String) {
+            guardadas[alumnoId] = zona
+        }
+        override suspend fun olvidarTodas() = guardadas.clear()
+    }
 
     @Before
     fun crear() {
@@ -128,6 +146,22 @@ class DatosLocalesDeUsuarioTest {
         // cola se conserva (D-134).
         guardarProgreso("p", "p-enviado", conFila = false)
         guardarProgreso("p", "p-pendiente", conFila = true)
+        // Engagement (D-168): caché del backend, se borra entera.
+        db.rachaDao().guardar(RachaAlumnoEntity("a", 4, 9, "2026-11-01", true, 2, 1_000L))
+        val tableroDao = db.tableroDao()
+        tableroDao.guardarMarcaDelTablero(TableroCoachEntity("coach-1", 1_000L))
+        tableroDao.insertarFilasDelTablero(listOf(TableroAlumnoEntity("coach-1", "a", 0, "Ana", 2, 67L, 3, "2026-11-01", false)))
+        tableroDao.insertarAlertasDelTablero(
+            listOf(TableroAlertaEntity("coach-1", "al-1", "a", 0, "INACTIVIDAD", "ABIERTA", "2026-10-26", 1_000L, null, 3)),
+        )
+        tableroDao.guardarMarcaDeAlertas(AlertasDescargadasEntity("coach-1", "a", 1_000L))
+        tableroDao.insertarAlertas(
+            listOf(AlertaAlumnoEntity("coach-1", "al-1", "a", 0, "INACTIVIDAD", "ABIERTA", "2026-10-26", 1_000L, null, 3)),
+        )
+        db.resumenSemanalDao().guardar(
+            ResumenSemanalEntity("a", "2026-10-26", "2026-11-01", 4, 52, 1_234_550L, 17, 21, 81L, 6, -80L, 1_000L, 1_000L),
+        )
+        zonas.guardar("a", "America/Argentina/Buenos_Aires")
     }
 
     /** Un peso y una foto de [alumnoId] con ids [prefijo] y el archivo de la foto; con [conFila], con su fila pendiente. */
@@ -161,7 +195,7 @@ class DatosLocalesDeUsuarioTest {
         DatosLocalesDeUsuarioRoom(
             RoomTransactionRunner(db), db.alumnoDao(), db.rutinaDao(), db.entrenamientoDao(), db.descansoDao(),
             db.planAlimentacionDao(), db.registroComidaDao(), db.alimentoDao(), db.registroPesoDao(), db.fotoProgresoDao(),
-            almacen, LimpiadorDeFotosEnCache { },
+            almacen, LimpiadorDeFotosEnCache { }, db.rachaDao(), db.tableroDao(), db.resumenSemanalDao(), zonas,
         ).borrar()
     }
 
@@ -214,6 +248,7 @@ class DatosLocalesDeUsuarioTest {
         for (tabla in TABLAS_QUE_SE_CONSERVAN) {
             assertTrue("El logout borró $tabla, que se tiene que conservar (D-57, D-63)", contarFilas(tabla) > 0)
         }
+        assertNull("El logout tiene que olvidar las zonas informadas (D-168)", zonas.ultima("a"))
         for ((tabla, filas) in antesDeLaLimpiezaParcial) {
             val despues = contarFilas(tabla)
             assertTrue("El logout no borró nada de $tabla, que se limpia en parte (D-76)", despues < filas)
@@ -362,7 +397,7 @@ class DatosLocalesDeUsuarioTest {
     }
 
     private companion object {
-        /** Las que vacía [DatosLocalesDeUsuarioRoom] (D-57; `descanso`, D-83). */
+        /** Las que vacía [DatosLocalesDeUsuarioRoom] (D-57; `descanso`, D-83; engagement, D-168). */
         val TABLAS_QUE_BORRA_EL_LOGOUT = setOf(
             "alumno",
             "rutina_vigente",
@@ -373,6 +408,13 @@ class DatosLocalesDeUsuarioTest {
             "dia_plan",
             "comida_planificada",
             "alimento_planificado",
+            "racha_alumno",
+            "tablero_coach",
+            "tablero_alumno",
+            "tablero_alerta",
+            "alertas_descargadas",
+            "alerta_alumno",
+            "resumen_semanal",
         )
 
         /** Las que sobreviven al logout: la cola (D-57), la marca del consentimiento (D-63) y el catálogo público. */

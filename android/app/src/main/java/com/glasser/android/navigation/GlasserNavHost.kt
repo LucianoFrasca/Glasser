@@ -1,6 +1,7 @@
 package com.glasser.android.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -28,6 +29,12 @@ import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.ui.LoginScreen
 import com.glasser.android.feature.entrenamiento.ui.CronometroScreen
 import com.glasser.android.feature.entrenamiento.ui.EntrenarScreen
+import com.glasser.android.feature.engagement.ui.AlertasScreen
+import com.glasser.android.feature.engagement.ui.AlertasViewModel
+import com.glasser.android.feature.engagement.ui.ResumenDeAlumnoScreen
+import com.glasser.android.feature.engagement.ui.ResumenDeAlumnoViewModel
+import com.glasser.android.feature.engagement.ui.TableroScreen
+import com.glasser.android.feature.engagement.ui.TuSemanaScreen
 import com.glasser.android.feature.entrenamiento.ui.HoyScreen
 import com.glasser.android.feature.entrenamiento.ui.RegistrarSerieScreen
 import com.glasser.android.feature.entrenamiento.ui.ResumenScreen
@@ -67,7 +74,7 @@ import com.glasser.android.feature.rutinas.ui.SelectorEjerciciosScreen
  * destino post-login y los mantiene sincronizados con la sesión.
  *
  * [PostLogin] ya no muestra [SessionPlaceholderScreen]: actúa como routing hub que, según el rol
- * del usuario, navega a [ListadoAlumnos] (COACH) o [Consentimiento] (ALUMNO).
+ * del usuario, navega a [CoachTablero] (COACH) o [Consentimiento] (ALUMNO).
  *
  * [SessionPlaceholderScreen] sigue compilando (sus tests siguen pasando); ya no está en el grafo.
  *
@@ -117,7 +124,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
             if (sesion != null) {
                 LaunchedEffect(sesion.rol) {
                     val siguienteDestino = when (sesion.rol) {
-                        Rol.COACH -> ListadoAlumnos
+                        Rol.COACH -> CoachTablero
                         Rol.ALUMNO -> Consentimiento
                     }
                     navController.navigate(siguienteDestino) {
@@ -129,12 +136,41 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
             GlassScreen(modifier = Modifier) {}
         }
 
+        // Tablero y Alumnos: las dos pestañas de la barra inferior del coach (D-164). Alumnos se apila sobre el Tablero: atrás
+        // vuelve al Tablero y desde el Tablero se sale de la app. El detalle y lo que cuelga de él van sin barra.
+        composable<CoachTablero> { entry ->
+            TableroScreen(
+                onAlumnoClick = { alumnoId ->
+                    alumnoSeleccionadoViewModel.seleccionar(alumnoId)
+                    navController.navigate(DetalleAlumno)
+                },
+                onVerAlumnos = { navController.navigate(ListadoAlumnos) { launchSingleTop = true } },
+                barraInferior = {
+                    BarraDeNavegacionCoach(
+                        seleccionado = DestinoCoach.TABLERO,
+                        onIrATablero = {},
+                        onIrAAlumnos = { navController.navigate(ListadoAlumnos) { launchSingleTop = true } },
+                    )
+                },
+                // Al volver de Alertas pudo cambiar algo: ahí el tablero se refresca sin esperar el antirrebote.
+                consumirDesactualizado = { entry.savedStateHandle.remove<Boolean>(CLAVE_TABLERO_DESACTUALIZADO) == true },
+                viewModel = hiltViewModel(entry),
+            )
+        }
+
         composable<ListadoAlumnos> {
             ListadoAlumnosScreen(
                 onAltaClick = { navController.navigate(AltaAlumno) },
                 onAlumnoClick = { alumnoId ->
                     alumnoSeleccionadoViewModel.seleccionar(alumnoId)
                     navController.navigate(DetalleAlumno)
+                },
+                barraInferior = {
+                    BarraDeNavegacionCoach(
+                        seleccionado = DestinoCoach.ALUMNOS,
+                        onIrATablero = { navController.popBackStack(CoachTablero, inclusive = false) },
+                        onIrAAlumnos = {},
+                    )
                 },
             )
         }
@@ -170,7 +206,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                 )
             } else {
                 LaunchedEffect(Unit) {
-                    navController.navigate(ListadoAlumnos) {
+                    navController.navigate(CoachTablero) {
                         popUpTo(0) { inclusive = true }
                     }
                 }
@@ -183,7 +219,38 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                 onVolver = { navController.popBackStack() },
                 onAbrirRutina = { navController.navigate(RutinaGraph) },
                 onAbrirPlanAlimentacion = { navController.navigate(PlanAlimentacionGraph) },
+                onAbrirAlertas = { navController.navigate(CoachAlertas) },
+                onAbrirResumen = { navController.navigate(CoachResumen) },
                 alumnoSeleccionadoViewModel = alumnoSeleccionadoViewModel,
+            )
+        }
+
+        // Alertas y resumen semanal del alumno seleccionado (parte 15c-2): sin barra inferior, atrás vuelve al detalle.
+        composable<CoachAlertas> { entry ->
+            val viewModel: AlertasViewModel = hiltViewModel(entry)
+            val alumnoId by alumnoSeleccionadoViewModel.alumnoId.collectAsStateWithLifecycle()
+            LaunchedEffect(alumnoId) { alumnoId?.let(viewModel::iniciar) }
+            DisposableEffect(Unit) {
+                onDispose {
+                    runCatching {
+                        navController.getBackStackEntry<CoachTablero>().savedStateHandle[CLAVE_TABLERO_DESACTUALIZADO] = true
+                    }
+                }
+            }
+            AlertasScreen(
+                onVolver = { navController.popBackStack() },
+                hayAlumno = alumnoId != null,
+                viewModel = viewModel,
+            )
+        }
+        composable<CoachResumen> { entry ->
+            val viewModel: ResumenDeAlumnoViewModel = hiltViewModel(entry)
+            val alumnoId by alumnoSeleccionadoViewModel.alumnoId.collectAsStateWithLifecycle()
+            LaunchedEffect(alumnoId) { alumnoId?.let(viewModel::iniciar) }
+            ResumenDeAlumnoScreen(
+                onVolver = { navController.popBackStack() },
+                hayAlumno = alumnoId != null,
+                viewModel = viewModel,
             )
         }
 
@@ -197,7 +264,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                 RutinaDiasScreen(
                     onSalir = { navController.popBackStack(RutinaGraph, inclusive = true) },
                     onAbrirDia = { navController.navigate(RutinaDia) },
-                    onVolverAAlumnos = { navController.popBackStack(ListadoAlumnos, inclusive = false) },
+                    onVolverAAlumnos = { navController.popBackStack(DetalleAlumno, inclusive = true) },
                     viewModel = constructor,
                 )
             }
@@ -245,7 +312,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                             popUpTo(PlanDias) { inclusive = true }
                         }
                     },
-                    onVolverAAlumnos = { navController.popBackStack(ListadoAlumnos, inclusive = false) },
+                    onVolverAAlumnos = { navController.popBackStack(DetalleAlumno, inclusive = true) },
                     viewModel = constructor,
                 )
             }
@@ -311,6 +378,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                     onIrAEntrenar = { navController.navigate(AlumnoEntrenar) { launchSingleTop = true } },
                     onIrANutricion = { navController.navigate(AlumnoNutricion) { launchSingleTop = true } },
                     onIrAProgreso = { navController.navigate(AlumnoProgreso) { launchSingleTop = true } },
+                    onIrATuSemana = { navController.navigate(AlumnoTuSemana) { launchSingleTop = true } },
                     onSesionIniciada = navController::abrirSesionConRegistro,
                     onContinuar = navController::abrirSesion,
                     viewModel = hiltViewModel(graphEntry),
@@ -551,6 +619,14 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                             launchSingleTop = true
                         }
                     },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            // Tu semana se apila sobre Hoy sin barra inferior: atrás vuelve a Hoy.
+            composable<AlumnoTuSemana> { entry ->
+                TuSemanaScreen(
+                    onVolver = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    onRevisarConsentimiento = { navController.navigate(Consentimiento) },
                     viewModel = hiltViewModel(entry),
                 )
             }

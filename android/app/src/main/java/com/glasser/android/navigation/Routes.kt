@@ -40,6 +40,21 @@ internal object DetalleAlumno
 @Serializable
 internal object Consentimiento
 
+// Rutas del coach de engagement (parte 15c-2). El tablero es la pantalla inicial del coach (D-164); las alertas y el
+// resumen semanal cuelgan del detalle del alumno y, como el resto de las rutas, leen el alumno seleccionado del NavHost.
+
+/** El tablero del coach: raíz de su navegación y primer destino de la barra inferior. */
+@Serializable
+internal object CoachTablero
+
+/** Las alertas del alumno seleccionado. Va fuera de la barra inferior, sobre el detalle del alumno. */
+@Serializable
+internal object CoachAlertas
+
+/** El resumen semanal del alumno seleccionado. Va fuera de la barra inferior, sobre el detalle del alumno. */
+@Serializable
+internal object CoachResumen
+
 // Rutas de la feature rutinas (parte 8a): constructor del coach. RutinaGraph agrupa las pantallas
 // A a D para que compartan el borrador (un ViewModel por grafo) y se descarte al salir del grafo.
 @Serializable
@@ -200,5 +215,12 @@ internal object AlumnoFotosDeProgreso
 @Serializable
 internal data class AlumnoFotoAmpliada(val fotoId: String)
 
+/** Tu semana: el resumen semanal del alumno, desde la tarjeta de racha de Hoy. Va fuera de la barra inferior y sobre Hoy. */
+@Serializable
+internal object AlumnoTuSemana
+
 /** Clave con la que Registrar peso y Nueva foto le dejan a Progreso el aviso de lo que se guardó. */
 internal const val CLAVE_AVISO_DE_PROGRESO = "avisoDeProgreso"
+
+/** Clave con la que Alertas le avisa al Tablero, que está debajo en la pila, que al volver tiene que refrescarse sin antirrebote. */
+internal const val CLAVE_TABLERO_DESACTUALIZADO = "tableroDesactualizado"

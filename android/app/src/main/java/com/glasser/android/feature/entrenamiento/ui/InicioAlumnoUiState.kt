@@ -1,5 +1,6 @@
 package com.glasser.android.feature.entrenamiento.ui
 
+import com.glasser.android.feature.engagement.ui.RachaUiState
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
 import com.glasser.android.feature.rutinas.domain.DiaDeRutina
 import com.glasser.android.feature.rutinas.domain.Rutina
@@ -73,6 +74,7 @@ data class EntrenamientoEnCurso(
  * @property cerrandoSesion el cierre ya se pidió; evita pedirlo dos veces.
  * @property entrenamiento la sesión en curso, si hay una. Hoy ofrece "Continuar" y Entrenar deshabilita
  * los "Empezá" de los demás días.
+ * @property racha la tarjeta de racha de Hoy (engagement.md 6.1); nunca bloquea el resto de la pantalla.
  * @property empezando se está creando una sesión: los "Empezá" no se pueden volver a tocar.
  */
 data class InicioAlumnoUiState(
@@ -87,6 +89,7 @@ data class InicioAlumnoUiState(
     val cerrandoSesion: Boolean = false,
     val entrenamiento: EntrenamientoEnCurso? = null,
     val empezando: Boolean = false,
+    val racha: RachaUiState = RachaUiState.Cargando,
 ) {
 
     /**

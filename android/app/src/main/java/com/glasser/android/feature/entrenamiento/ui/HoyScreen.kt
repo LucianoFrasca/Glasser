@@ -43,6 +43,7 @@ import com.glasser.android.core.designsystem.components.GlassScreen
 import com.glasser.android.core.designsystem.components.GlassTextButton
 import com.glasser.android.core.designsystem.components.GlassTextButtonTone
 import com.glasser.android.core.designsystem.components.GlassTopBar
+import com.glasser.android.feature.engagement.ui.StreakCard
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
 import com.glasser.android.feature.nutricion.ui.ComidasDeHoy
 import com.glasser.android.feature.nutricion.ui.NutricionViewModel
@@ -51,6 +52,7 @@ import com.glasser.android.feature.nutricion.ui.comidasDeHoy
 import com.glasser.android.feature.rutinas.domain.DiaDeRutina
 import com.glasser.android.feature.rutinas.ui.etiquetaDia
 import com.glasser.android.feature.rutinas.ui.rememberResources
+import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -77,6 +79,7 @@ fun HoyScreen(
     onIrAEntrenar: () -> Unit,
     onIrANutricion: () -> Unit,
     onIrAProgreso: () -> Unit,
+    onIrATuSemana: () -> Unit,
     onSesionIniciada: (entrenamientoId: String, ejercicioRutinaId: String) -> Unit,
     onContinuar: (entrenamientoId: String) -> Unit,
     viewModel: InicioAlumnoViewModel,
@@ -87,7 +90,11 @@ fun HoyScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     // "Tus comidas de hoy" depende de la fecha local: si cambió el día con la app abierta, se recalcula.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { nutricionViewModel.onPantallaVisible() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        nutricionViewModel.onPantallaVisible()
+        // Zona horaria y racha, con antirrebote de 60 s en el ViewModel (engagement.md 0.2).
+        viewModel.onHoyVisible()
+    }
 
     AvisoPorSnackbar(
         eventos = viewModel.sinConexionAlRevisar,
@@ -112,6 +119,8 @@ fun HoyScreen(
         onIrAEntrenar = onIrAEntrenar,
         onIrANutricion = onIrANutricion,
         onIrAProgreso = onIrAProgreso,
+        onVerSemana = onIrATuSemana,
+        onReintentarRacha = viewModel::onReintentarRacha,
         onEmpezar = viewModel::onEmpezar,
         onContinuar = onContinuar,
         onReintentar = viewModel::onReintentar,
@@ -129,6 +138,9 @@ fun HoyContent(
     onIrAEntrenar: () -> Unit,
     onIrANutricion: () -> Unit,
     onIrAProgreso: () -> Unit,
+    onVerSemana: () -> Unit = {},
+    onReintentarRacha: () -> Unit = {},
+    ahora: Instant = Instant.now(),
     onEmpezar: (diaRutinaId: String) -> Unit,
     onContinuar: (entrenamientoId: String) -> Unit,
     onReintentar: () -> Unit,
@@ -213,14 +225,20 @@ fun HoyContent(
             }
             if (fuenteGrande) {
                 // Con fuente grande el botón y "Cerrar sesión" pasan dentro del scroll, para que las barras no se coman la pantalla.
+                // "Empezá" va antes de la racha: la tarjeta es alta y, con fuente grande, lo empujaría una pantalla abajo.
                 Spacer(Modifier.height(GlassSpacing.l))
                 boton()
+                Spacer(Modifier.height(GlassSpacing.m))
+                StreakCard(estado = state.racha, ahora = ahora, onVerSemana = onVerSemana, onReintentar = onReintentarRacha)
                 Spacer(Modifier.height(GlassSpacing.l))
                 BotonCerrarSesion(
                     enabled = !state.cerrandoSesion,
                     onClick = onCerrarSesion,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
+            } else {
+                Spacer(Modifier.height(GlassSpacing.m))
+                StreakCard(estado = state.racha, ahora = ahora, onVerSemana = onVerSemana, onReintentar = onReintentarRacha)
             }
             Spacer(Modifier.height(GlassSpacing.xxl))
         } else {
@@ -233,6 +251,8 @@ fun HoyContent(
                 revisando = state.revisando,
                 onReintentar = onReintentar,
                 alFinal = {
+                    Spacer(Modifier.height(GlassSpacing.l))
+                    StreakCard(estado = state.racha, ahora = ahora, onVerSemana = onVerSemana, onReintentar = onReintentarRacha)
                     if (fuenteGrande) {
                         Spacer(Modifier.height(GlassSpacing.l))
                         BotonCerrarSesion(enabled = !state.cerrandoSesion, onClick = onCerrarSesion)
