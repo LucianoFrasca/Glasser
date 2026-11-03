@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.glasser.domain.alumno.entity.Alumno;
 import com.glasser.domain.alumno.entity.EstadoAlumno;
 import com.glasser.domain.alumno.repository.AlumnoRepository;
 import com.glasser.domain.ejercicio.entity.Ejercicio;
@@ -34,6 +35,7 @@ import com.glasser.domain.rutina.entity.EjercicioRutina;
 import com.glasser.domain.rutina.repository.DiaRutinaRepository;
 import com.glasser.domain.rutina.repository.EjercicioRutinaRepository;
 import com.glasser.shared.error.ConflictoDeConcurrenciaException;
+import com.glasser.shared.error.ConsentimientoRequeridoException;
 import com.glasser.shared.error.EntrenamientoFinalizadoException;
 import com.glasser.shared.error.LimiteDeEntrenamientosException;
 import com.glasser.shared.error.OrdenDeSerieRepetidoException;
@@ -100,7 +102,7 @@ public class EntrenamientoService {
 	 */
 	@Transactional
 	public ResultadoDeAlta<EntrenamientoResponse> iniciar(UUID alumnoId, IniciarEntrenamientoRequest request) {
-		exigirAlumnoNoDadoDeBaja(alumnoId);
+		exigirConsentimiento(alumnoId);
 		validar(request);
 		Instant iniciadoEn = fechaDelCliente(request.iniciadoEn(), "El inicio del entrenamiento");
 
@@ -135,7 +137,7 @@ public class EntrenamientoService {
 	@Transactional
 	public ResultadoDeAlta<SerieResponse> registrarSerie(UUID alumnoId, UUID entrenamientoId,
 			RegistrarSerieRequest request) {
-		exigirAlumnoNoDadoDeBaja(alumnoId);
+		exigirConsentimiento(alumnoId);
 		validar(request);
 		Instant realizadaEn = fechaDelCliente(request.realizadaEn(), "La fecha de la serie");
 
@@ -183,7 +185,7 @@ public class EntrenamientoService {
 	 */
 	@Transactional
 	public EntrenamientoResponse finalizar(UUID alumnoId, UUID entrenamientoId, FinalizarEntrenamientoRequest request) {
-		exigirAlumnoNoDadoDeBaja(alumnoId);
+		exigirConsentimiento(alumnoId);
 		if (request == null || request.finalizadoEn() == null) {
 			throw new ValidacionException("Indicá cuándo terminó el entrenamiento.");
 		}
@@ -240,7 +242,19 @@ public class EntrenamientoService {
 		}
 	}
 
-	/** Un alumno dado de baja se trata como inexistente; INVITADO, ACTIVO y PAUSADO entrenan (D-41). */
+	/**
+	 * Un alumno dado de baja se trata como inexistente (D-41). Registrar un entrenamiento es recolectar datos de
+	 * salud: sin consentimiento aceptado se rechaza con 409 antes de leer el pedido (RNF-27).
+	 */
+	private void exigirConsentimiento(UUID alumnoId) {
+		Alumno alumno = alumnoRepository.findById(alumnoId).filter(a -> a.getEstado() != EstadoAlumno.BAJA)
+				.orElseThrow(RecursoNoEncontradoException::new);
+		if (alumno.getConsentimientoEn() == null) {
+			throw new ConsentimientoRequeridoException();
+		}
+	}
+
+	/** Para leer: un alumno dado de baja se trata como inexistente; INVITADO, ACTIVO y PAUSADO leen su historial (D-41). */
 	private void exigirAlumnoNoDadoDeBaja(UUID alumnoId) {
 		alumnoRepository.findById(alumnoId).filter(a -> a.getEstado() != EstadoAlumno.BAJA)
 				.orElseThrow(RecursoNoEncontradoException::new);

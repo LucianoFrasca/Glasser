@@ -155,7 +155,10 @@ class SelectorDeEjercicioContentTest {
         mostrar(alCambiar)
 
         rule.onNode(
-            SemanticsMatcher("grupo de 3 chips") { it.config.getOrNull(SemanticsProperties.CollectionInfo)?.rowCount == 3 },
+            SemanticsMatcher("grupo de selección única de 3 chips") {
+                SemanticsProperties.SelectableGroup in it.config &&
+                    it.config.getOrNull(SemanticsProperties.CollectionInfo)?.rowCount == 3
+            },
         ).assertExists()
         listOf("Todos" to 0, "Pecho" to 1, "Espalda" to 2).forEach { (nombre, posicion) ->
             val info = chip(nombre).fetchSemanticsNode().config

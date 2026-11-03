@@ -68,7 +68,8 @@ public class RegistroComidaAlumnoController {
 					+ "(código NO_ENCONTRADO, mismo mensaje en todos los casos)",
 			content = @Content(schema = @Schema(implementation = ApiError.class)))
 	@ApiResponse(responseCode = "409",
-			description = "COMIDA_YA_REGISTRADA (esa comida ya tiene un registro en esa fecha con otro id) o "
+			description = "CONSENTIMIENTO_REQUERIDO (el alumno todavía no aceptó el consentimiento de datos de salud), "
+					+ "COMIDA_YA_REGISTRADA (esa comida ya tiene un registro en esa fecha con otro id) o "
 					+ "LIMITE_DE_REGISTROS_DE_COMIDA (ya hay 16 registros en esa fecha)",
 			content = @Content(schema = @Schema(implementation = ApiError.class)))
 	public ResponseEntity<RegistroComidaResponse> registrar(@AuthenticationPrincipal Jwt jwt,

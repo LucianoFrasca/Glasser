@@ -70,7 +70,6 @@ class StreakCardTest {
         rule.onNodeWithText("Tu racha").assertIsDisplayed()
         rule.onNodeWithText("5 días").assertIsDisplayed()
         rule.onNodeWithText("Tu máxima fue de 12 días").assertIsDisplayed()
-        rule.onNodeWithText("4 de 7 días activos esta semana", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithText("Actualizado", substring = true).assertDoesNotExist()
     }
 

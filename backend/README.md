@@ -24,8 +24,32 @@ Spring Boot no lee `.env`: exportá las variables en la terminal antes de correr
 | `SERVER_PORT` | No | 8080 | Puerto HTTP. |
 | `OPEN_FOOD_FACTS_BASE_URL` | No | `https://world.openfoodfacts.org` | Host de Open Food Facts para la búsqueda por código de barras. Tiene que ser `https` (`http` solo para localhost). |
 | `OPEN_FOOD_FACTS_TIMEOUT_MS` | No | 3000 | Timeout de conexión y de lectura de esa consulta. |
+| `PROGRESO_DIRECTORIO` | No | `./datos/fotos-progreso` | Carpeta de las fotos de progreso (datos de salud). En el despliegue, un volumen persistente. |
+| `OPENAPI_ENABLED` | No | `true` | `false` apaga Swagger UI y `/v3/api-docs`. La imagen Docker lo trae en `false`. |
+| `RATE_LIMIT_LOGIN_POR_MINUTO` | No | 10 | Intentos de `POST /api/auth/login` por minuto y por IP (las IPv6 cuentan por su prefijo /64). |
+| `RATE_LIMIT_LOGIN_POR_CUENTA_POR_MINUTO` | No | 30 | Intentos de login por minuto y por cuenta (email normalizado, guardado como hash), sin importar la IP. |
+| `RATE_LIMIT_REGISTRO_COACH_POR_MINUTO` | No | 5 | Pedidos de `POST /api/auth/registro-coach` por minuto y por IP. |
+| `RATE_LIMIT_REFRESH_POR_MINUTO` | No | 20 | Pedidos de `POST /api/auth/refresh` por minuto y por IP. |
+| `RATE_LIMIT_LOGOUT_POR_MINUTO` | No | 20 | Pedidos de `POST /api/auth/logout` por minuto y por IP. |
+| `RATE_LIMIT_ESCRITURAS_POR_MINUTO` | No | 120 | Ritmo sostenido de `POST`, `PUT` y `DELETE` autenticados por usuario. |
+| `RATE_LIMIT_ESCRITURAS_RAFAGA` | No | 300 | Escrituras que un usuario puede acumular y mandar de golpe (sincronización de la cola offline). |
+| `RATE_LIMIT_CODIGO_BARRAS_POR_MINUTO` | No | 30 | Consultas por código de barras por minuto y por usuario (cada una puede salir a Open Food Facts). |
+| `RATE_LIMIT_EXPIRACION_MINUTOS`, `RATE_LIMIT_MAX_CONTADORES` | No | 10 y 100000 | Un contador sin uso se descarta a los N minutos y hay un tope de contadores en memoria. |
+| `RATE_LIMIT_PROXIES_DE_CONFIANZA` | **Sí, detrás de un proxy** | vacío | IPs o rangos CIDR (`10.0.0.0/8`, `fd00::/8`) de tus proxies, separados por coma. Solo desde ellas se lee `X-Forwarded-For`; si queda vacío se ignora (si no, la IP se podría falsear). Sin configurarlo detrás de un proxy, todos los clientes comparten la IP del proxy y se bloquean entre sí. Un valor que no sea IP ni CIDR impide arrancar. |
+| `PROGRESO_HUERFANOS_ANTIGUEDAD_MINUTOS`, `PROGRESO_HUERFANOS_BARRIDO_MINUTOS` | No | 60 y 360 | Barrido de archivos de fotos sin fila en la base: solo se borran los de más de N minutos; corre un minuto después de arrancar y cada M minutos. |
+
+Al pasar un límite la API responde `429` con `Retry-After` (segundos) y el `ApiError` `DEMASIADOS_PEDIDOS`. Los contadores viven en memoria de cada instancia (D-182).
 
 Para generar un secreto: `openssl rand -base64 48`. Nunca lo commitees. En los tests no hace falta: la suite trae el suyo en `src/test/resources`.
+
+## Imagen Docker
+```bash
+docker build -t glasser-backend .      # desde backend/; compila con el wrapper, no corre los tests
+docker run --rm -p 8080:8080   -e JWT_SECRET="<tu secreto>"   -e DB_HOST=<host> -e DB_NAME=<base> -e DB_USER=<usuario> -e DB_PASSWORD="<clave>"   -v glasser-fotos:/data/fotos-progreso glasser-backend
+```
+Las imágenes base están fijadas por digest (`FROM imagen:tag@sha256:...`), así un build no cambia si alguien republica el tag. Para actualizarlas: `docker buildx imagetools inspect eclipse-temurin:21-jdk` (y `21-jre`), copiá el `Digest:` del encabezado (el del índice multi-arquitectura) al `FROM` correspondiente de `Dockerfile` y volvé a correr `docker build`. Revisalo cada tanto para recibir parches de seguridad.
+
+La imagen corre con un usuario sin privilegios y no trae secretos: todo llega por variables de entorno. Termina HTTP, no TLS: poné HTTPS en el proxy o la plataforma.
 
 ## Correr la app
 ```bash

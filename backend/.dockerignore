@@ -1,0 +1,13 @@
+# Fuera del contexto de build: secretos locales, salidas de compilación y datos de salud.
+.env
+.env.*
+!.env.example
+target/
+datos/
+.git
+.idea/
+.vscode/
+*.md
+docker-compose.yml
+Dockerfile
+.dockerignore

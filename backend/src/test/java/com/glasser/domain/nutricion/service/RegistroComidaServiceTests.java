@@ -62,6 +62,7 @@ import com.glasser.domain.nutricion.repository.RegistroLibreComidaRepository;
 import com.glasser.domain.nutricion.repository.VersionPlanRepository;
 import com.glasser.shared.error.ComidaYaRegistradaException;
 import com.glasser.shared.error.ConflictoDeConcurrenciaException;
+import com.glasser.shared.error.ConsentimientoRequeridoException;
 import com.glasser.shared.error.LimiteDeRegistrosDeComidaException;
 import com.glasser.shared.error.RecursoNoEncontradoException;
 import com.glasser.shared.error.ValidacionException;
@@ -127,6 +128,7 @@ class RegistroComidaServiceTests {
 		ReflectionTestUtils.setField(usuarioCoach, "id", UUID.randomUUID());
 		alumno = conId(new Alumno(usuario, conId(new Coach(usuarioCoach)), clock.instant()));
 		ReflectionTestUtils.setField(alumno, "estado", EstadoAlumno.ACTIVO);
+		ReflectionTestUtils.setField(alumno, "consentimientoEn", clock.instant());
 
 		// Por 1 porción: pollo 165 kcal / 31 P / 0 C / 3,6 G; arroz 130 / 2,7 / 28 / 0,3; manzana 52 / 0,3 / 14 / 0,2.
 		pollo = alimento("Pechuga de pollo", "165", "31", "0", "3.6");
@@ -292,6 +294,24 @@ class RegistroComidaServiceTests {
 
 		assertThatThrownBy(() -> registrar(planCompleto())).isInstanceOf(RecursoNoEncontradoException.class);
 		assertThatThrownBy(() -> service.delDia(alumno.getId(), LUNES)).isInstanceOf(RecursoNoEncontradoException.class);
+	}
+
+	@Test
+	void sinConsentimientoNoSeRegistraLaComidaYNoSeEscribeNada() {
+		ReflectionTestUtils.setField(alumno, "consentimientoEn", null);
+
+		assertThatThrownBy(() -> registrar(planCompleto())).isInstanceOf(ConsentimientoRequeridoException.class);
+
+		verify(registroRepository, never()).insertarSiNoExiste(any(), any(), any(), any(), any(), any());
+		verifyNoInteractions(eventoService);
+	}
+
+	@Test
+	void conConsentimientoElAlumnoRegistraSuComida() {
+		RegistrarComidaRequest request = planCompleto();
+		altaNueva(request);
+
+		assertThat(registrar(request).creado()).isTrue();
 	}
 
 	@Test

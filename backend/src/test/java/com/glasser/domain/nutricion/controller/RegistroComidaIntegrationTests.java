@@ -109,7 +109,20 @@ class RegistroComidaIntegrationTests {
 	private record AlumnoCreado(String id, String token) {
 	}
 
+	/** Alumno que ya aceptó el consentimiento de datos de salud (RNF-27): sin eso no puede registrar nada. */
 	private AlumnoCreado alumnoDe(String tokenCoach, String email) throws Exception {
+		AlumnoCreado alumno = alumnoSinConsentimientoDe(tokenCoach, email);
+		aceptarConsentimiento(alumno);
+		return alumno;
+	}
+
+	private void aceptarConsentimiento(AlumnoCreado alumno) throws Exception {
+		mockMvc.perform(post("/api/alumno/consentimiento").contentType(MediaType.APPLICATION_JSON)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + alumno.token()).content("{\"acepto\":true}"))
+				.andExpect(status().isOk());
+	}
+
+	private AlumnoCreado alumnoSinConsentimientoDe(String tokenCoach, String email) throws Exception {
 		MvcResult alta = mockMvc.perform(post("/api/alumnos").contentType(MediaType.APPLICATION_JSON)
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenCoach)
 				.content("{\"nombre\":\"Alumno\",\"email\":\"" + email + "\"}")).andReturn();
@@ -273,6 +286,25 @@ class RegistroComidaIntegrationTests {
 		assertThat(segunda.getResponse().getContentAsString()).isEqualTo(primera.getResponse().getContentAsString());
 		assertThat(cantidad("registro_comida")).isEqualTo(1);
 		assertThat(cantidad("alimento_consumido")).isZero();
+	}
+
+	@Test
+	void sinConsentimientoElRegistroDeComidaDa409ConsentimientoRequeridoYNoGuardaNada() throws Exception {
+		String coach = tokenDeCoachNuevo("coach@ejemplo.com");
+		AlumnoCreado alumno = alumnoSinConsentimientoDe(coach, "juan@ejemplo.com");
+		guardarPlan(coach, alumno.id(),
+				planDelLunes(alimentoGlobal("Avena"), alimentoGlobal("Pollo"), alimentoGlobal("Arroz")));
+		MvcResult plan = mockMvc.perform(get("/api/alumno/plan-alimentacion")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + alumno.token())).andReturn();
+		String pedido = loAsignado(UUID.randomUUID(), json(plan, "$.dias[0].comidas[1].id"));
+
+		registrar(alumno.token(), pedido).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
+		assertThat(cantidad("registro_comida")).isZero();
+
+		aceptarConsentimiento(alumno);
+
+		registrar(alumno.token(), pedido).andExpect(status().isCreated());
 	}
 
 	@Test

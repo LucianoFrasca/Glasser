@@ -681,7 +681,8 @@ class SesionContentTest {
     fun agregarUnEjercicioSigueVisibleCuandoElPieYaDiceFinalizarEntrenamiento() {
         mostrar(todoHecho)
 
-        rule.onNodeWithText("Agregar un ejercicio").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Agregar un ejercicio"))
+        rule.onNodeWithText("Agregar un ejercicio").assertIsDisplayed().assertIsEnabled()
         rule.onAllNodesWithText("Finalizar entrenamiento").assertCountEquals(1)
     }
 
@@ -833,6 +834,7 @@ class SesionContentTest {
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Extra de este entrenamiento. No cambia tu rutina."))
         rule.onNodeWithText("Extra de este entrenamiento. No cambia tu rutina.").assertIsDisplayed()
         rule.onNodeWithContentDescription("Registrar otra serie de Face pull").performScrollTo().assertHeightIsAtLeast(48.dp)
-        rule.onNodeWithText("Agregar un ejercicio").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Agregar un ejercicio"))
+        rule.onNodeWithText("Agregar un ejercicio").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
 }

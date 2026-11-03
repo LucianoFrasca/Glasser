@@ -1,6 +1,7 @@
 package com.glasser.config;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -13,7 +14,11 @@ import com.glasser.domain.auth.entity.Rol;
 import com.glasser.domain.auth.service.AccessTokenService;
 import com.glasser.shared.security.ApiErrorAccessDeniedHandler;
 import com.glasser.shared.security.ApiErrorAuthenticationEntryPoint;
+import com.glasser.shared.security.RateLimitFilter;
+import com.glasser.shared.security.RateLimiter;
+import com.github.benmanes.caffeine.cache.Ticker;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import io.github.bucket4j.TimeMeter;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,14 +41,16 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Seguridad stateless con JWT HS256. Públicos: {@code /api/auth/**} y la documentación OpenAPI;
  * todo lo demás exige un access token válido. El rol se refuerza además en cada servicio.
  */
 @Configuration
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({ JwtProperties.class, RateLimitProperties.class })
 public class SecurityConfig {
 
 	/** Factor de costo de BCrypt (mínimo exigido por el proyecto). */
@@ -57,7 +64,10 @@ public class SecurityConfig {
 			JwtAuthenticationConverter jwtAuthenticationConverter,
 			BearerTokenResolver bearerTokenResolver,
 			ApiErrorAuthenticationEntryPoint entryPoint,
-			ApiErrorAccessDeniedHandler accessDeniedHandler) {
+			ApiErrorAccessDeniedHandler accessDeniedHandler,
+			RateLimiter rateLimiter,
+			RateLimitProperties rateLimitProperties,
+			JsonMapper jsonMapper) {
 		http
 				.csrf(AbstractHttpConfigurer::disable)
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -85,8 +95,19 @@ public class SecurityConfig {
 						.bearerTokenResolver(bearerTokenResolver)
 						.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
 						.authenticationEntryPoint(entryPoint)
-						.accessDeniedHandler(accessDeniedHandler));
+						.accessDeniedHandler(accessDeniedHandler))
+				// Después de leer el token, para tener el sub. No es un @Component: así no se registra también
+				// como filtro del servlet.
+				.addFilterAfter(new RateLimitFilter(rateLimiter, rateLimitProperties, jsonMapper),
+						BearerTokenAuthenticationFilter.class);
 		return http.build();
+	}
+
+	/** Contadores del rate limiting (D-182), con reloj real. */
+	@Bean
+	public RateLimiter rateLimiter(RateLimitProperties properties) {
+		return new RateLimiter(properties.maxContadores(), Duration.ofMinutes(properties.expiracionMinutos()),
+				TimeMeter.SYSTEM_NANOTIME, Ticker.systemTicker());
 	}
 
 	/**
