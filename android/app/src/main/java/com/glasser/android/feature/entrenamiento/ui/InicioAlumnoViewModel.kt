@@ -9,10 +9,16 @@ import com.glasser.android.feature.entrenamiento.domain.ErrorDeRutinaAlumno
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
 import com.glasser.android.feature.entrenamiento.domain.RutinaAlumnoRepository
 import com.glasser.android.feature.entrenamiento.domain.SesionDeEntrenamiento
+import com.glasser.android.feature.engagement.domain.EngagementAlumnoRepository
+import com.glasser.android.feature.engagement.domain.ErrorDeEngagement
+import com.glasser.android.feature.engagement.ui.Actualizacion
+import com.glasser.android.feature.engagement.ui.RachaUiState
 import com.glasser.android.feature.rutinas.domain.DiaDeRutina
 import com.glasser.android.feature.rutinas.domain.EjercicioRepository
 import com.glasser.android.feature.rutinas.domain.Rutina
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Duration
+import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -37,6 +43,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** Mínimo entre dos refrescos de la racha al abrir Hoy. */
+internal val ANTIRREBOTE_DE_RACHA: Duration = Duration.ofSeconds(60)
 
 /** Tiempo máximo de espera cuando el alumno todavía no tiene ninguna rutina en el celular. */
 internal const val TOPE_DE_DESCARGA_MS = 10_000L
@@ -72,12 +81,17 @@ class InicioAlumnoViewModel @Inject constructor(
     private val sesionRepository: SesionRepository,
     private val conectividad: Conectividad,
     private val catalogo: EjercicioRepository,
+    private val engagement: EngagementAlumnoRepository,
+    private val reloj: () -> Instant,
 ) : ViewModel() {
 
     private val sincronizacion = MutableStateFlow(Sincronizacion())
     private val cierreDeSesion = MutableStateFlow<CierreDeSesion>(CierreDeSesion.NoPedido)
     private val empezando = MutableStateFlow(false)
     private var trabajoDeSincronizacion: Job? = null
+    private val refrescoDeRacha = MutableStateFlow(RefrescoDeRacha.SIN_INTENTAR)
+    private var trabajoDeRacha: Job? = null
+    private var ultimoRefrescoDeRacha: Instant? = null
 
     private val _sinConexionAlRevisar = Channel<Unit>(Channel.BUFFERED)
 
@@ -125,13 +139,38 @@ class InicioAlumnoViewModel @Inject constructor(
         )
     }
 
+    /** La tarjeta de racha: de Room, con el resultado del último refresco y si hay registros sin enviar (0.3). */
+    private val racha: Flow<RachaUiState> = combine(
+        engagement.observarRacha(),
+        refrescoDeRacha,
+        envio,
+    ) { copia, refresco, (envioActual, visible) ->
+        val hayPendientes = visible && (envioActual.registrosSinEnviar > 0 || envioActual.hayOtrasOperacionesSinEnviar)
+        when {
+            copia != null -> RachaUiState.Contenido(
+                racha = copia,
+                actualizacion = when (refresco) {
+                    RefrescoDeRacha.SIN_CONEXION -> Actualizacion.SinConexion
+                    RefrescoDeRacha.ERROR -> Actualizacion.ConError
+                    else -> Actualizacion.AlDia
+                },
+                hayPendientes = hayPendientes,
+            )
+            refresco == RefrescoDeRacha.SIN_CONEXION -> RachaUiState.SinDatos(sinConexion = true)
+            refresco == RefrescoDeRacha.ERROR -> RachaUiState.SinDatos(sinConexion = false)
+            else -> RachaUiState.Cargando
+        }
+    }
+
     val uiState: StateFlow<InicioAlumnoUiState> = combine(
         estadoDeLaRutina,
         entrenamientoRepository.observarDiaSugerido(),
         entrenamientoEnCurso(),
         empezando,
-    ) { estado, diaSugerido, entrenamiento, creando ->
+        racha,
+    ) { estado, diaSugerido, entrenamiento, creando, rachaActual ->
         estado.copy(
+            racha = rachaActual,
             rutina = estado.rutina.conDiaSugerido(diaSugerido),
             entrenamiento = entrenamiento,
             empezando = creando,
@@ -144,6 +183,20 @@ class InicioAlumnoViewModel @Inject constructor(
         // estado en la pantalla. Si falla (sin red), se busca en el que ya está en el celular.
         viewModelScope.launch { catalogo.sincronizar() }
     }
+
+    /**
+     * Se abrió (o se volvió a mostrar) Hoy: informa la zona horaria y baja la racha, a lo sumo una vez cada
+     * [ANTIRREBOTE_DE_RACHA] para no martillar al ir y volver de Entrenar (engagement.md 0.2). Nunca bloquea Hoy.
+     */
+    fun onHoyVisible() {
+        val ahora = reloj()
+        val ultimo = ultimoRefrescoDeRacha
+        if (ultimo != null && Duration.between(ultimo, ahora) < ANTIRREBOTE_DE_RACHA) return
+        refrescarRacha(ahora)
+    }
+
+    /** "Reintentar" de la tarjeta de racha sin copia: no espera el antirrebote. */
+    fun onReintentarRacha() = refrescarRacha(reloj())
 
     /** "Volver a revisar" y "Reintentar". */
     fun onReintentar() = sincronizar(avisarSiNoHayConexion = true)
@@ -201,6 +254,25 @@ class InicioAlumnoViewModel @Inject constructor(
         }
     }
 
+    private fun refrescarRacha(ahora: Instant) {
+        if (trabajoDeRacha?.isActive == true) return
+        ultimoRefrescoDeRacha = ahora
+        refrescoDeRacha.value = RefrescoDeRacha.EN_CURSO
+        trabajoDeRacha = viewModelScope.launch {
+            // La zona es mejor esfuerzo: si falla se vuelve a intentar la próxima vez y no cambia lo que se ve.
+            val resultado = withTimeoutOrNull(TOPE_DE_DESCARGA_MS) {
+                engagement.informarZonaHoraria()
+                engagement.refrescarRacha()
+            }
+            refrescoDeRacha.value = resultado?.fold(
+                onSuccess = { RefrescoDeRacha.EXITOSO },
+                onFailure = { error ->
+                    if (error is ErrorDeEngagement.SinConexion) RefrescoDeRacha.SIN_CONEXION else RefrescoDeRacha.ERROR
+                },
+            ) ?: RefrescoDeRacha.ERROR
+        }
+    }
+
     private fun sincronizar(avisarSiNoHayConexion: Boolean) {
         if (trabajoDeSincronizacion?.isActive == true) return
         sincronizacion.update { it.copy(enCurso = true) }
@@ -248,6 +320,8 @@ class InicioAlumnoViewModel @Inject constructor(
     }
 
     private enum class Resultado { EXITOSA, SIN_CONEXION, ERROR }
+
+    private enum class RefrescoDeRacha { SIN_INTENTAR, EN_CURSO, EXITOSO, SIN_CONEXION, ERROR }
 
     private sealed interface CierreDeSesion {
         data object NoPedido : CierreDeSesion

@@ -28,6 +28,7 @@ import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.ui.LoginScreen
 import com.glasser.android.feature.entrenamiento.ui.CronometroScreen
 import com.glasser.android.feature.entrenamiento.ui.EntrenarScreen
+import com.glasser.android.feature.engagement.ui.TuSemanaScreen
 import com.glasser.android.feature.entrenamiento.ui.HoyScreen
 import com.glasser.android.feature.entrenamiento.ui.RegistrarSerieScreen
 import com.glasser.android.feature.entrenamiento.ui.ResumenScreen
@@ -311,6 +312,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                     onIrAEntrenar = { navController.navigate(AlumnoEntrenar) { launchSingleTop = true } },
                     onIrANutricion = { navController.navigate(AlumnoNutricion) { launchSingleTop = true } },
                     onIrAProgreso = { navController.navigate(AlumnoProgreso) { launchSingleTop = true } },
+                    onIrATuSemana = { navController.navigate(AlumnoTuSemana) { launchSingleTop = true } },
                     onSesionIniciada = navController::abrirSesionConRegistro,
                     onContinuar = navController::abrirSesion,
                     viewModel = hiltViewModel(graphEntry),
@@ -551,6 +553,14 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                             launchSingleTop = true
                         }
                     },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            // Tu semana se apila sobre Hoy sin barra inferior: atrás vuelve a Hoy.
+            composable<AlumnoTuSemana> { entry ->
+                TuSemanaScreen(
+                    onVolver = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    onRevisarConsentimiento = { navController.navigate(Consentimiento) },
                     viewModel = hiltViewModel(entry),
                 )
             }

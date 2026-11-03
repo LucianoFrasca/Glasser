@@ -371,7 +371,7 @@ Prohibido en todos los textos: "dieta", "tratamiento", "prescripción"; y, por 0
 - Barra de adherencia: `stateDescription` "81 por ciento de adherencia".
 - Flechas de peso: decorativas; el texto "Bajaste 0,8 kg" lo dice. Los kilos y los números se leen con "kilos" y "coma" (convención de `progreso.md`).
 - **"Marcar vista":** `contentDescription` "Marcar como vista la alerta de {tipo} de {nombre}" (el botón visible es solo "Marcar vista", ambiguo si hay varios). Deshabilitado: `stateDescription` "No disponible sin conexión".
-- "Semana anterior" / "Semana siguiente": `contentDescription` con la semana de destino: "Ir a la semana del 19 al 25 de octubre". Deshabilitados: `stateDescription` con el motivo ("Es la última semana cerrada").
+- "Semana anterior" / "Semana siguiente": `contentDescription` que empieza con el texto visible y suma la semana de destino ("Semana anterior, del 12 de octubre al 18 de octubre"; WCAG 2.5.3, Voice Access). Deshabilitados: el motivo se lee una sola vez, con el texto visible debajo de los botones (sin `stateDescription` en el botón).
 - Chips de tipo y de "Sin actividad": texto, se funden en la fila; `ic_alert` decorativo.
 - Aviso de sin conexión y banners de error: `liveRegion = Polite`. Snackbar "Alerta marcada como vista.": anunciado.
 - Barra inferior: "Tablero, pestaña 1 de 2" / "Alumnos, pestaña 2 de 2".
