@@ -1,5 +1,7 @@
 package com.glasser.domain.progreso.storage;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,4 +20,10 @@ public interface AlmacenDeArchivos {
 
 	/** Borra el archivo; que no exista no es un error. */
 	void borrar(UUID nombre);
+
+	/** Nombres de los archivos de foto cuya última modificación es anterior al límite. */
+	List<UUID> listarAnterioresA(Instant limite);
+
+	/** Borra los temporales de subida que quedaron de una caída y son anteriores al límite; devuelve cuántos. */
+	int borrarTemporalesAnterioresA(Instant limite);
 }

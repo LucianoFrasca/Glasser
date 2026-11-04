@@ -169,7 +169,8 @@ class ContrastTest {
     @Test
     fun textosDeEngagementCumplenAA() = assertAll(
         4.5,
-        // Sobre el tope del degradé da 3,93:1 (no llega a AA); la tarjeta de racha va al final de Hoy, donde sí llega.
+        // glassSmall es #080347 al 30 %: antes era blanco 8 % y daba 3,93:1 sobre el tope (D-183). Se cubre todo el degradé.
+        Triple("textSecondary / tarjeta Small (racha) en el tope", colors.textSecondary, colors.glassSmall.compositeOver(top)),
         Triple("textSecondary / tarjeta Small (racha) a media altura", colors.textSecondary, colors.glassSmall.compositeOver(at38)),
         Triple("textSecondary / tarjeta Small (racha) al pie", colors.textSecondary, colors.glassSmall.compositeOver(bottom)),
         Triple("textPrimary / tarjeta Small (racha)", colors.textPrimary, colors.glassSmall.compositeOver(top)),
@@ -182,6 +183,36 @@ class ContrastTest {
         3.0,
         Triple("chipInfoText (ic_alert) / chip Info sobre tarjeta Normal", colors.chipInfoText, infoChip),
         Triple("textSecondary (ic_check) / alerta vista (Pending)", colors.textSecondary, pendingCard),
+    )
+
+    private val trainingTop = GlassGradient.Training.topColor
+    private val smallOnTop = colors.glassSmall.compositeOver(top)
+    private val smallOnMid = colors.glassSmall.compositeOver(at38)
+    private val smallOnBottom = colors.glassSmall.compositeOver(bottom)
+
+    @Test
+    fun limaSobreLaTarjetaSmallCumpleAAEnTodoElDegrade() = assertAll(
+        4.5,
+        Triple("primary / tarjeta Small en el tope (etiqueta de la racha, cronómetro)", scheme.primary, smallOnTop),
+        Triple("primary / tarjeta Small a media altura", scheme.primary, smallOnMid),
+        Triple("primary / tarjeta Small al pie", scheme.primary, smallOnBottom),
+    )
+
+    @Test
+    fun iconosSecundariosSobreLaTarjetaSmallCumplen3a1() = assertAll(
+        3.0,
+        Triple("textSecondary (ícono) / tarjeta Small en el tope", colors.textSecondary, smallOnTop),
+        Triple("textSecondary (ícono) / tarjeta Small a media altura", colors.textSecondary, smallOnMid),
+        Triple("textSecondary (ícono) / tarjeta Small al pie", colors.textSecondary, smallOnBottom),
+    )
+
+    @Test
+    fun tarjetaSmallSobreElDegradeDeEntrenamientoCumpleAA() = assertAll(
+        4.5,
+        Triple("textSecondary / Small sobre Training tope", colors.textSecondary, colors.glassSmall.compositeOver(trainingTop)),
+        Triple("textPrimary / Small sobre Training tope", colors.textPrimary, colors.glassSmall.compositeOver(trainingTop)),
+        Triple("primary / Small sobre Training tope", scheme.primary, colors.glassSmall.compositeOver(trainingTop)),
+        Triple("textSecondary / Small sobre Training pie", colors.textSecondary, colors.glassSmall.compositeOver(GlassGradient.Training.stops.last().second)),
     )
 
     @Test

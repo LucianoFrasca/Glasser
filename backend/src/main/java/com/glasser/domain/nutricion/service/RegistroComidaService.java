@@ -21,6 +21,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import com.glasser.domain.alumno.entity.Alumno;
 import com.glasser.domain.alumno.entity.EstadoAlumno;
 import com.glasser.domain.alumno.repository.AlumnoRepository;
 import com.glasser.domain.engagement.entity.TipoEvento;
@@ -55,6 +56,7 @@ import com.glasser.domain.nutricion.repository.RegistroLibreComidaRepository;
 import com.glasser.domain.nutricion.repository.VersionPlanRepository;
 import com.glasser.shared.error.ComidaYaRegistradaException;
 import com.glasser.shared.error.ConflictoDeConcurrenciaException;
+import com.glasser.shared.error.ConsentimientoRequeridoException;
 import com.glasser.shared.error.LimiteDeRegistrosDeComidaException;
 import com.glasser.shared.error.RecursoNoEncontradoException;
 import com.glasser.shared.error.ValidacionException;
@@ -121,7 +123,7 @@ public class RegistroComidaService {
 	public ResultadoDeAlta<RegistroComidaResponse> registrar(UUID alumnoId, UUID usuarioId,
 			RegistrarComidaRequest request) {
 		// El lock serializa los registros del alumno: el tope por fecha deja de ser blando.
-		bloquearAlumnoNoDadoDeBaja(alumnoId);
+		bloquearAlumnoConConsentimiento(alumnoId);
 		validar(request);
 		LocalDate fecha = fechaValida(request.fecha());
 		if (fecha.isBefore(LocalDate.now(clock).minusDays(LimitesRegistroComida.DIAS_DE_PASADO_MAX))) {
@@ -321,14 +323,21 @@ public class RegistroComidaService {
 
 	// ---- Reglas de negocio (RF-03) ----
 
-	/** Como {@link #exigirAlumnoNoDadoDeBaja} pero con lock de escritura; un lock vencido responde 409. */
-	private void bloquearAlumnoNoDadoDeBaja(UUID alumnoId) {
+	/**
+	 * Como {@link #exigirAlumnoNoDadoDeBaja} pero con lock de escritura; un lock vencido responde 409. Registrar una
+	 * comida es recolectar datos de alimentación: sin consentimiento aceptado se rechaza con 409 (RNF-27).
+	 */
+	private void bloquearAlumnoConConsentimiento(UUID alumnoId) {
+		Alumno alumno;
 		try {
-			alumnoRepository.buscarParaRegistrar(alumnoId).filter(a -> a.getEstado() != EstadoAlumno.BAJA)
+			alumno = alumnoRepository.buscarParaRegistrar(alumnoId).filter(a -> a.getEstado() != EstadoAlumno.BAJA)
 					.orElseThrow(RecursoNoEncontradoException::new);
 		}
 		catch (PessimisticLockingFailureException e) {
 			throw new ConflictoDeConcurrenciaException();
+		}
+		if (alumno.getConsentimientoEn() == null) {
+			throw new ConsentimientoRequeridoException();
 		}
 	}
 

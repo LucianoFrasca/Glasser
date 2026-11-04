@@ -48,6 +48,7 @@ import com.glasser.domain.rutina.entity.VersionRutina;
 import com.glasser.domain.rutina.repository.DiaRutinaRepository;
 import com.glasser.domain.rutina.repository.EjercicioRutinaRepository;
 import com.glasser.shared.error.ConflictoDeConcurrenciaException;
+import com.glasser.shared.error.ConsentimientoRequeridoException;
 import com.glasser.shared.error.EntrenamientoFinalizadoException;
 import com.glasser.shared.error.LimiteDeEntrenamientosException;
 import com.glasser.shared.error.OrdenDeSerieRepetidoException;
@@ -150,6 +151,7 @@ class EntrenamientoServiceTests {
 		ReflectionTestUtils.setField(usuario, "id", UUID.randomUUID());
 		Alumno nuevo = conId(new Alumno(usuario, duenio, clock.instant()));
 		ReflectionTestUtils.setField(nuevo, "estado", estado);
+		ReflectionTestUtils.setField(nuevo, "consentimientoEn", clock.instant());
 		return nuevo;
 	}
 
@@ -339,6 +341,36 @@ class EntrenamientoServiceTests {
 		verify(entrenamientoRepository, never()).insertarSiNoExiste(any(), any(), any(), any(), any(), any());
 		verify(entrenamientoRepository, never()).buscarParaEscribir(any(), any());
 		verify(serieRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void sinConsentimientoNoSeRegistraNingunEntrenamientoNiSerieNiFinalizacion() {
+		ReflectionTestUtils.setField(alumno, "consentimientoEn", null);
+		UUID id = UUID.randomUUID();
+
+		assertThatThrownBy(() -> service.iniciar(alumno.getId(), iniciar(id)))
+				.isInstanceOf(ConsentimientoRequeridoException.class);
+		assertThatThrownBy(() -> service.registrarSerie(alumno.getId(), id, serieRequest(UUID.randomUUID())))
+				.isInstanceOf(ConsentimientoRequeridoException.class);
+		assertThatThrownBy(() -> service.finalizar(alumno.getId(), id,
+				new FinalizarEntrenamientoRequest(Instant.parse("2026-10-21T14:50:00Z"))))
+				.isInstanceOf(ConsentimientoRequeridoException.class);
+
+		verify(entrenamientoRepository, never()).insertarSiNoExiste(any(), any(), any(), any(), any(), any());
+		verify(entrenamientoRepository, never()).buscarParaEscribir(any(), any());
+		verify(serieRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void conConsentimientoElAlumnoRegistraSuEntrenamiento() {
+		when(entrenamientoRepository.insertarSiNoExiste(any(), any(), any(), any(), any(), any())).thenReturn(1);
+		UUID id = UUID.randomUUID();
+		EntrenamientoRealizado creado = entrenamiento(alumno, EstadoEntrenamiento.EN_CURSO, null);
+		ReflectionTestUtils.setField(creado, "id", id);
+		when(entrenamientoRepository.findByIdAndAlumnoId(id, alumno.getId())).thenReturn(Optional.empty(),
+				Optional.of(creado));
+
+		assertThat(service.iniciar(alumno.getId(), iniciar(id)).creado()).isTrue();
 	}
 
 	@Test

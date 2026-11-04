@@ -45,6 +45,27 @@ glasser:
   # que apuntar a un volumen persistente.
   progreso:
     directorio: ${PROGRESO_DIRECTORIO:./datos/fotos-progreso}
+    # Barrido de archivos sin fila en la base (restos de un rollback o de una caída). Solo borra los de más
+    # de `huerfanos-antiguedad-minutos`; corre cada `huerfanos-barrido-minutos`.
+    huerfanos-antiguedad-minutos: ${PROGRESO_HUERFANOS_ANTIGUEDAD_MINUTOS:60}
+    huerfanos-barrido-minutos: ${PROGRESO_HUERFANOS_BARRIDO_MINUTOS:360}
+
+  # Rate limiting en memoria, por instancia (D-182). Todo por minuto. Públicas por IP; escrituras y código
+  # de barras por usuario. La ráfaga de escrituras absorbe la sincronización de la cola offline de Android.
+  rate-limit:
+    login-por-minuto: ${RATE_LIMIT_LOGIN_POR_MINUTO:10}
+    registro-coach-por-minuto: ${RATE_LIMIT_REGISTRO_COACH_POR_MINUTO:5}
+    login-por-cuenta-por-minuto: ${RATE_LIMIT_LOGIN_POR_CUENTA_POR_MINUTO:30}
+    refresh-por-minuto: ${RATE_LIMIT_REFRESH_POR_MINUTO:20}
+    logout-por-minuto: ${RATE_LIMIT_LOGOUT_POR_MINUTO:20}
+    escrituras-por-minuto: ${RATE_LIMIT_ESCRITURAS_POR_MINUTO:120}
+    escrituras-rafaga: ${RATE_LIMIT_ESCRITURAS_RAFAGA:300}
+    codigo-barras-por-minuto: ${RATE_LIMIT_CODIGO_BARRAS_POR_MINUTO:30}
+    expiracion-minutos: ${RATE_LIMIT_EXPIRACION_MINUTOS:10}
+    max-contadores: ${RATE_LIMIT_MAX_CONTADORES:100000}
+    # IPs o rangos CIDR (10.0.0.0/8) de los proxies que pueden mandar X-Forwarded-For, separados por coma.
+    # Vacío: el header se ignora. Detrás de un proxy es obligatorio; un valor inválido impide arrancar.
+    proxies-de-confianza: ${RATE_LIMIT_PROXIES_DE_CONFIANZA:}
 
 # Swagger UI y /v3/api-docs quedan prendidos por default (desarrollo). Se apagan en el despliegue
 # con OPENAPI_ENABLED=false.

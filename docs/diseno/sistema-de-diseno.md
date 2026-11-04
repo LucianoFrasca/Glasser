@@ -68,7 +68,7 @@ El error es un rojo saturado (decisión del usuario, 2026-10-19). Un rojo fuerte
 | `glassActive` / `glassActiveBorder` | `#080342` al 91 % / lima 44 % | Tarjeta activa |
 | `glassCompleted` / `glassCompletedBorder` | lima 14 % **sobre `glassNormal`** / lima 44 % | Tarjeta completada |
 | `glassPending` / `glassPendingBorder` | `#080347` al 44 % / blanco 14 % | Tarjeta pendiente |
-| `glassSmall` / `glassSmallBorder` | blanco 8 % / blanco 14 % | Tarjeta chica (racha) |
+| `glassSmall` / `glassSmallBorder` | `#080347` al 30 % / blanco 22 % (era blanco 8 %: `textSecondary` daba 3,93:1 en el tope del degradé, D-183; el borde sube de 14 a 22 % para separar la tarjeta del fondo, pero sigue < 3:1 contra el degradé: 1,26:1 en el tope y 1,87:1 al pie) | Tarjeta chica (racha) |
 | `controlFill` / `controlBorder` | blanco 9 % / blanco 22 % | Stepper, botón secundario (12 %), botón ícono (10 %/24 %) |
 | `fieldFill` | blanco 8 % | Campo numérico |
 | `formFieldFill` / `formFieldText` / `formFieldHint` | `#F1EFEC` / `#1B1840` / `#5C5880` | Campo de texto de formulario |
@@ -262,7 +262,7 @@ Convenciones:
   - `Active`: `glassActive` y borde lima 44 %.
   - `Completed`: lima 14 % sobre `glassNormal` y borde lima 44 % (el Figma no aclara si va sobre el vidrio; se apila para sostener 4.5:1).
   - `Pending`: `glassPending` y borde blanco 14 %, **sin opacidad en el contenido**.
-  - `Small` (racha): blanco 8 % y borde blanco 14 %, alto mín. 48.
+  - `Small` (racha): `#080347` al 30 % y borde blanco 22 %, alto mín. 48.
 - **Estados:** normal, presionado (solo si es clickeable), foco (solo si es clickeable), deshabilitado (solo si es clickeable).
 - **Interactivo:** si recibe `onClick`, `Role.Button` y alto >= 48 (siempre se cumple por padding).
 - **Semántica:** el parámetro `state` publica `stateDescription`: `Active` -> "En curso", `Completed` -> "Completada", `Pending` -> "Pendiente".

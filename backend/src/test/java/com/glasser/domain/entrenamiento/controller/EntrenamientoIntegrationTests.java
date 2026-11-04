@@ -104,7 +104,20 @@ class EntrenamientoIntegrationTests {
 	private record AlumnoCreado(String id, String token) {
 	}
 
+	/** Alumno que ya aceptó el consentimiento de datos de salud (RNF-27): sin eso no puede registrar nada. */
 	private AlumnoCreado alumnoDe(String tokenCoach, String email) throws Exception {
+		AlumnoCreado alumno = alumnoSinConsentimientoDe(tokenCoach, email);
+		aceptarConsentimiento(alumno);
+		return alumno;
+	}
+
+	private void aceptarConsentimiento(AlumnoCreado alumno) throws Exception {
+		mockMvc.perform(post("/api/alumno/consentimiento").contentType(MediaType.APPLICATION_JSON)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + alumno.token()).content("{\"acepto\":true}"))
+				.andExpect(status().isOk());
+	}
+
+	private AlumnoCreado alumnoSinConsentimientoDe(String tokenCoach, String email) throws Exception {
 		MvcResult alta = mockMvc.perform(post("/api/alumnos").contentType(MediaType.APPLICATION_JSON)
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenCoach)
 				.content("{\"nombre\":\"Alumno\",\"email\":\"" + email + "\"}")).andReturn();
@@ -250,6 +263,42 @@ class EntrenamientoIntegrationTests {
 
 		assertThat(segunda.getResponse().getContentAsString()).isEqualTo(primera.getResponse().getContentAsString());
 		assertThat(cantidad("entrenamiento_realizado")).isEqualTo(1);
+	}
+
+	@Test
+	void sinConsentimientoElEntrenamientoLaSerieYLaFinalizacionDan409ConsentimientoRequeridoYNoGuardanNada()
+			throws Exception {
+		String coach = tokenDeCoachNuevo("coach@ejemplo.com");
+		AlumnoCreado alumno = alumnoSinConsentimientoDe(coach, "juan@ejemplo.com");
+		Rutina rutina = rutinaDe(coach, alumno);
+		UUID id = UUID.randomUUID();
+
+		iniciar(alumno.token(), iniciarJson(id, rutina.dia1(), haceUnaHora())).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
+		mockMvc.perform(post(BASE + "/" + id + "/series").contentType(MediaType.APPLICATION_JSON)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + alumno.token())
+				.content(serieJson(UUID.randomUUID(), rutina, 1)))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
+		mockMvc.perform(post(BASE + "/" + id + "/finalizar").contentType(MediaType.APPLICATION_JSON)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + alumno.token())
+				.content("{\"finalizadoEn\":\"" + haceUnaHora() + "\"}"))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
+
+		assertThat(cantidad("entrenamiento_realizado")).isZero();
+		assertThat(cantidad("serie_realizada")).isZero();
+	}
+
+	@Test
+	void despuesDeAceptarElConsentimientoElMismoEntrenamientoSeRegistra() throws Exception {
+		String coach = tokenDeCoachNuevo("coach@ejemplo.com");
+		AlumnoCreado alumno = alumnoSinConsentimientoDe(coach, "juan@ejemplo.com");
+		Rutina rutina = rutinaDe(coach, alumno);
+		String cuerpo = iniciarJson(UUID.randomUUID(), rutina.dia1(), haceUnaHora());
+		iniciar(alumno.token(), cuerpo).andExpect(status().isConflict());
+
+		aceptarConsentimiento(alumno);
+
+		iniciar(alumno.token(), cuerpo).andExpect(status().isCreated());
 	}
 
 	@Test

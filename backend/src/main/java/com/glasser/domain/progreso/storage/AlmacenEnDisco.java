@@ -6,8 +6,12 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import com.glasser.config.ProgresoProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -22,6 +26,8 @@ import org.springframework.stereotype.Component;
 public class AlmacenEnDisco implements AlmacenDeArchivos {
 
 	private static final String EXTENSION = ".jpg";
+	private static final String PREFIJO_TEMPORAL = "subida-";
+	private static final String SUFIJO_TEMPORAL = ".tmp";
 
 	private final Path base;
 
@@ -35,7 +41,7 @@ public class AlmacenEnDisco implements AlmacenDeArchivos {
 		Path temporal = null;
 		try {
 			Files.createDirectories(base);
-			temporal = Files.createTempFile(base, "subida-", ".tmp");
+			temporal = Files.createTempFile(base, PREFIJO_TEMPORAL, SUFIJO_TEMPORAL);
 			Files.write(temporal, contenido);
 			Files.move(temporal, destino, StandardCopyOption.ATOMIC_MOVE);
 		}
@@ -65,6 +71,64 @@ public class AlmacenEnDisco implements AlmacenDeArchivos {
 		}
 		catch (IOException e) {
 			throw falla("No se pudo borrar la foto.", e);
+		}
+	}
+
+	@Override
+	public List<UUID> listarAnterioresA(Instant limite) {
+		List<UUID> nombres = new ArrayList<>();
+		for (Path archivo : archivosAnterioresA(limite)) {
+			String nombre = archivo.getFileName().toString();
+			if (nombre.endsWith(EXTENSION)) {
+				try {
+					nombres.add(UUID.fromString(nombre.substring(0, nombre.length() - EXTENSION.length())));
+				}
+				catch (IllegalArgumentException ajeno) {
+					// No es una foto nuestra (el nombre no es un UUID): nunca se toca.
+				}
+			}
+		}
+		return nombres;
+	}
+
+	@Override
+	public int borrarTemporalesAnterioresA(Instant limite) {
+		int borrados = 0;
+		for (Path archivo : archivosAnterioresA(limite)) {
+			String nombre = archivo.getFileName().toString();
+			if (nombre.startsWith(PREFIJO_TEMPORAL) && nombre.endsWith(SUFIJO_TEMPORAL)) {
+				try {
+					if (Files.deleteIfExists(archivo)) {
+						borrados++;
+					}
+				}
+				catch (IOException e) {
+					throw falla("No se pudo borrar un temporal de subida.", e);
+				}
+			}
+		}
+		return borrados;
+	}
+
+	/** Archivos regulares del directorio base, sin recorrer subcarpetas, anteriores al límite; sin directorio, ninguno. */
+	private List<Path> archivosAnterioresA(Instant limite) {
+		if (!Files.isDirectory(base)) {
+			return List.of();
+		}
+		try (Stream<Path> archivos = Files.list(base)) {
+			return archivos.filter(Files::isRegularFile).filter(a -> modificadoAntesDe(a, limite)).toList();
+		}
+		catch (IOException e) {
+			throw falla("No se pudo listar el directorio de fotos.", e);
+		}
+	}
+
+	private static boolean modificadoAntesDe(Path archivo, Instant limite) {
+		try {
+			return Files.getLastModifiedTime(archivo).toInstant().isBefore(limite);
+		}
+		catch (IOException e) {
+			return false; // desapareció mientras se listaba: no hay nada que barrer
 		}
 	}
 

@@ -67,7 +67,8 @@ public class EntrenamientoAlumnoController {
 					+ "(código NO_ENCONTRADO, mismo mensaje en todos los casos)",
 			content = @Content(schema = @Schema(implementation = ApiError.class)))
 	@ApiResponse(responseCode = "409",
-			description = "LIMITE_DE_ENTRENAMIENTOS: ya hay 20 sesiones que empiezan a menos de 24 horas de esta",
+			description = "CONSENTIMIENTO_REQUERIDO (el alumno todavía no aceptó el consentimiento de datos de salud) o "
+					+ "LIMITE_DE_ENTRENAMIENTOS: ya hay 20 sesiones que empiezan a menos de 24 horas de esta",
 			content = @Content(schema = @Schema(implementation = ApiError.class)))
 	public ResponseEntity<EntrenamientoResponse> iniciar(@AuthenticationPrincipal Jwt jwt,
 			@Valid @RequestBody IniciarEntrenamientoRequest request) {
@@ -94,7 +95,8 @@ public class EntrenamientoAlumnoController {
 					+ "o la cuenta está dada de baja (código NO_ENCONTRADO)",
 			content = @Content(schema = @Schema(implementation = ApiError.class)))
 	@ApiResponse(responseCode = "409",
-			description = "ENTRENAMIENTO_FINALIZADO (la sesión ya terminó y la serie es nueva), ORDEN_REPETIDO (otra "
+			description = "CONSENTIMIENTO_REQUERIDO (falta aceptar el consentimiento de datos de salud), "
+					+ "ENTRENAMIENTO_FINALIZADO (la sesión ya terminó y la serie es nueva), ORDEN_REPETIDO (otra "
 					+ "serie ya tiene ese orden en el entrenamiento) o CONFLICTO_CONCURRENCIA (otro pedido sobre la "
 					+ "misma sesión no terminó a tiempo: reintentá)",
 			content = @Content(schema = @Schema(implementation = ApiError.class)))
@@ -116,7 +118,8 @@ public class EntrenamientoAlumnoController {
 			description = "El entrenamiento no existe o es de otro alumno, o la cuenta está dada de baja (código NO_ENCONTRADO)",
 			content = @Content(schema = @Schema(implementation = ApiError.class)))
 	@ApiResponse(responseCode = "409",
-			description = "CONFLICTO_CONCURRENCIA: otro pedido sobre la misma sesión no terminó a tiempo; reintentá",
+			description = "CONSENTIMIENTO_REQUERIDO (falta aceptar el consentimiento de datos de salud) o "
+					+ "CONFLICTO_CONCURRENCIA (otro pedido sobre la misma sesión no terminó a tiempo; reintentá)",
 			content = @Content(schema = @Schema(implementation = ApiError.class)))
 	public EntrenamientoResponse finalizar(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID entrenamientoId,
 			@Valid @RequestBody FinalizarEntrenamientoRequest request) {

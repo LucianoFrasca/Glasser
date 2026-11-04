@@ -21,7 +21,7 @@ class ProgresoAlmacenTests {
 	Path temporal;
 
 	private AlmacenEnDisco almacen(Path directorio) {
-		return new AlmacenEnDisco(new ProgresoProperties(directorio));
+		return new AlmacenEnDisco(new ProgresoProperties(directorio, 60, 360));
 	}
 
 	@Test

@@ -2,6 +2,7 @@ package com.glasser.domain.progreso.repository;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,6 +33,10 @@ public interface FotoProgresoRepository extends JpaRepository<FotoProgreso, UUID
 	Optional<FotoProgreso> findByIdAndAlumnoId(UUID id, UUID alumnoId);
 
 	long countByAlumnoId(UUID alumnoId);
+
+	/** De los archivos recibidos, los que tienen una fila de foto: el resto no tiene dueño. */
+	@Query("select f.archivo from FotoProgreso f where f.archivo in :archivos")
+	List<UUID> archivosConFila(@Param("archivos") Collection<UUID> archivos);
 
 	/** Fotos del alumno, la más reciente primero; usa el índice por alumno y fecha. */
 	List<FotoProgreso> findByAlumnoIdOrderByFechaDescCreadoEnDesc(UUID alumnoId);
