@@ -40,10 +40,13 @@ sealed interface ContenidoDeTablero {
 /**
  * Estado del tablero. [actualizadoEn] es cuándo se bajó la copia que se ve (`null` sin copia) y [actualizando] indica
  * que hay un pedido en curso: con la copia vieja (más de 1 minuto) se avisa "Actualizado hace…" (engagement.md 0.4).
+ * [confirmandoCierre] muestra el diálogo de cierre de sesión y [cerrandoSesion] deshabilita el botón mientras corre.
  */
 data class TableroUiState(
     val contenido: ContenidoDeTablero = ContenidoDeTablero.Cargando,
     val aviso: AvisoDeTablero = AvisoDeTablero.Ninguno,
     val actualizadoEn: Instant? = null,
     val actualizando: Boolean = true,
+    val confirmandoCierre: Boolean = false,
+    val cerrandoSesion: Boolean = false,
 )

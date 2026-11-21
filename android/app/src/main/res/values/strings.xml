@@ -1362,6 +1362,7 @@
     <string name="engagement_coach_volver">Volver</string>
 
     <string name="engagement_tablero_titulo">Tablero</string>
+    <string name="engagement_tablero_cerrar_sesion">Cerrar sesión</string>
     <string name="engagement_tablero_para_mirar">Para mirar (%1$d)</string>
     <string name="engagement_tablero_al_dia">Al día (%1$d)</string>
     <string name="engagement_tablero_todos_al_dia">Todos tus alumnos están al día.</string>

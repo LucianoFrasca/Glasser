@@ -3,6 +3,7 @@ package com.glasser.android.feature.engagement.ui
 import com.glasser.android.feature.engagement.domain.ErrorDeEngagement
 import com.glasser.android.feature.entrenamiento.ui.TOPE_DE_DESCARGA_MS
 import com.glasser.android.testutil.FakeEngagementCoachRepository
+import com.glasser.android.testutil.FakeSesionRepository
 import com.glasser.android.testutil.MainDispatcherRule
 import com.glasser.android.testutil.alertaDePrueba
 import com.glasser.android.testutil.alumnoEnTableroDePrueba
@@ -28,7 +29,9 @@ class TableroViewModelTest {
     private val coach = FakeEngagementCoachRepository()
     private var ahora = Instant.parse("2026-11-03T12:00:00Z")
 
-    private fun crearViewModel() = TableroViewModel(coach) { ahora }
+    private val sesion = FakeSesionRepository()
+
+    private fun crearViewModel() = TableroViewModel(coach, sesion) { ahora }
 
     private val julia = alumnoEnTableroDePrueba("a-1", "Julia Pérez", inactivo = true)
     private val tomas = alumnoEnTableroDePrueba("a-2", "Tomás Medina")
@@ -212,5 +215,50 @@ class TableroViewModelTest {
         runCurrent()
 
         assertEquals(ContenidoDeTablero.Error, viewModel.uiState.value.contenido)
+    }
+
+    @Test
+    fun `cerrar sesion solo abre el dialogo y cancelar lo cierra sin salir`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = crearViewModel()
+        runCurrent()
+
+        viewModel.onCerrarSesion()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.confirmandoCierre)
+        assertEquals(0, sesion.llamadasLogout)
+
+        viewModel.onCancelarCierreDeSesion()
+        runCurrent()
+        assertFalse(viewModel.uiState.value.confirmandoCierre)
+        assertEquals(0, sesion.llamadasLogout)
+    }
+
+    @Test
+    fun `confirmar el cierre llama al logout una sola vez`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = crearViewModel()
+        viewModel.onConfirmarCierreDeSesion()
+        runCurrent()
+        assertEquals("sin diálogo abierto no hace nada", 0, sesion.llamadasLogout)
+
+        viewModel.onCerrarSesion()
+        viewModel.onConfirmarCierreDeSesion()
+        viewModel.onConfirmarCierreDeSesion()
+        runCurrent()
+
+        assertEquals(1, sesion.llamadasLogout)
+    }
+
+    @Test
+    fun `si el logout falla el boton vuelve a estar disponible`() = runTest(mainDispatcherRule.dispatcher) {
+        sesion.alLogout = { error("falló") }
+        val viewModel = crearViewModel()
+
+        viewModel.onCerrarSesion()
+        viewModel.onConfirmarCierreDeSesion()
+        runCurrent()
+
+        val estado = viewModel.uiState.value
+        assertFalse(estado.cerrandoSesion)
+        assertFalse(estado.confirmandoCierre)
     }
 }

@@ -9,8 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -21,10 +25,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.glasser.android.R
 import com.glasser.android.core.designsystem.GlassSpacing
 import com.glasser.android.core.designsystem.GlasserTheme
+import com.glasser.android.core.designsystem.components.GlassDialog
 import com.glasser.android.core.designsystem.components.GlassErrorBanner
+import com.glasser.android.core.designsystem.components.GlassIconButton
 import com.glasser.android.core.designsystem.components.GlassPrimaryButton
 import com.glasser.android.core.designsystem.components.GlassScreen
 import com.glasser.android.core.designsystem.components.GlassTextButton
+import com.glasser.android.core.designsystem.components.GlassTextButtonTone
 import com.glasser.android.core.designsystem.components.GlassTopBar
 import com.glasser.android.feature.engagement.domain.AlumnoEnTablero
 import java.time.Duration
@@ -60,6 +67,9 @@ fun TableroScreen(
         onReintentar = viewModel::onReintentar,
         ahora = Instant.now(),
         barraInferior = barraInferior,
+        onCerrarSesion = viewModel::onCerrarSesion,
+        onCancelarCierre = viewModel::onCancelarCierreDeSesion,
+        onConfirmarCierre = viewModel::onConfirmarCierreDeSesion,
     )
 }
 
@@ -71,10 +81,25 @@ fun TableroContent(
     onReintentar: () -> Unit,
     ahora: Instant,
     barraInferior: @Composable () -> Unit,
+    onCerrarSesion: () -> Unit,
+    onCancelarCierre: () -> Unit,
+    onConfirmarCierre: () -> Unit,
 ) {
     val colors = GlasserTheme.colors
     GlassScreen(
-        topBar = { GlassTopBar(title = stringResource(R.string.engagement_tablero_titulo)) },
+        topBar = {
+            GlassTopBar(
+                title = stringResource(R.string.engagement_tablero_titulo),
+                action = {
+                    GlassIconButton(
+                        icon = R.drawable.ic_log_out,
+                        contentDescription = stringResource(R.string.engagement_tablero_cerrar_sesion),
+                        onClick = onCerrarSesion,
+                        enabled = !state.cerrandoSesion,
+                    )
+                },
+            )
+        },
         bottomBar = barraInferior,
     ) {
         val copiaVieja = state.actualizadoEn != null &&
@@ -116,6 +141,39 @@ fun TableroContent(
         }
         Spacer(Modifier.height(GlassSpacing.xxl))
     }
+    if (state.confirmandoCierre) {
+        DialogoCerrarSesion(onCancelar = onCancelarCierre, onConfirmar = onConfirmarCierre)
+    }
+}
+
+/** Confirmación de cierre de sesión: siempre se pregunta, porque volver a entrar necesita red. "Cancelar" recibe el foco. */
+@Composable
+private fun DialogoCerrarSesion(onCancelar: () -> Unit, onConfirmar: () -> Unit) {
+    val foco = remember { FocusRequester() }
+    GlassDialog(
+        onDismiss = onCancelar,
+        titulo = stringResource(R.string.entrenamiento_logout_titulo),
+        contenido = {
+            Text(
+                text = stringResource(R.string.entrenamiento_logout_siempre),
+                style = MaterialTheme.typography.bodyMedium,
+                color = GlasserTheme.colors.textSecondary,
+            )
+        },
+        acciones = {
+            LaunchedEffect(Unit) { foco.requestFocus() }
+            GlassTextButton(
+                text = stringResource(R.string.entrenamiento_logout_cancelar),
+                onClick = onCancelar,
+                tone = GlassTextButtonTone.Accent,
+                modifier = Modifier.focusRequester(foco),
+            )
+            GlassTextButton(
+                text = stringResource(R.string.entrenamiento_logout_confirmar),
+                onClick = onConfirmar,
+            )
+        },
+    )
 }
 
 @Composable
@@ -226,6 +284,9 @@ private fun TableroPreview() {
             onReintentar = {},
             ahora = Instant.parse("2026-11-03T12:00:00Z"),
             barraInferior = {},
+            onCerrarSesion = {},
+            onCancelarCierre = {},
+            onConfirmarCierre = {},
         )
     }
 }
@@ -246,6 +307,9 @@ private fun TableroFuenteGrandePreview() {
             onReintentar = {},
             ahora = Instant.parse("2026-11-03T12:00:00Z"),
             barraInferior = {},
+            onCerrarSesion = {},
+            onCancelarCierre = {},
+            onConfirmarCierre = {},
         )
     }
 }
