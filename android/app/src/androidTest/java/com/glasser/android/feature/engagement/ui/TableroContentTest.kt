@@ -80,11 +80,17 @@ class TableroContentTest {
         onAlumnoClick: (String) -> Unit = {},
         onVerAlumnos: () -> Unit = {},
         onReintentar: () -> Unit = {},
+        onCerrarSesion: () -> Unit = {},
+        onCancelarCierre: () -> Unit = {},
+        onConfirmarCierre: () -> Unit = {},
     ) {
         rule.setContent {
             Tema(fontScale) {
                 Box(if (anchoDp != null) Modifier.requiredWidth(anchoDp.dp) else Modifier) {
-                    TableroContent(state, onAlumnoClick, onVerAlumnos, onReintentar, ahora, barraInferior = {})
+                    TableroContent(
+                        state, onAlumnoClick, onVerAlumnos, onReintentar, ahora, barraInferior = {},
+                        onCerrarSesion = onCerrarSesion, onCancelarCierre = onCancelarCierre, onConfirmarCierre = onConfirmarCierre,
+                    )
                 }
             }
         }
