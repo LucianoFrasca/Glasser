@@ -183,6 +183,7 @@
     <!-- Alumnos: Pantalla 4 — Consentimiento (docs/diseno/alumnos.md §6.8) -->
     <string name="alumnos_consentimiento_titulo">Antes de empezar</string>
     <string name="alumnos_consentimiento_cuerpo">Para armarte la rutina y el plan de alimentación necesitamos guardar algunos datos tuyos de salud: lesiones, restricciones y lo que vas registrando. Los ve únicamente tu coach, %1$s, y vos. Nunca reemplazan una consulta profesional.</string>
+    <string name="alumnos_consentimiento_cuerpo_sin_nombre">Para armarte la rutina y el plan de alimentación necesitamos guardar algunos datos tuyos de salud: lesiones, restricciones y lo que vas registrando. Los ve únicamente tu coach y vos. Nunca reemplazan una consulta profesional.</string>
     <string name="alumnos_consentimiento_leer_mas">leer el texto completo</string>
     <string name="alumnos_consentimiento_aceptar">acepto y continúo</string>
     <string name="alumnos_consentimiento_cerrar_sesion">cerrar sesión</string>
