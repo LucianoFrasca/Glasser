@@ -417,7 +417,7 @@ Ver sección 2. Verificado por test automático. Además: nada depende solo del 
 Resuelto por el usuario el 2026-10-19: tope del degradé `#6B25CF`; error en rojo fuerte con banner (`GlassErrorBanner`); íconos como vectores propios (`VectorDrawable`) estilo Lucide, solo los que se usan y reemplazables cuando haya set de íconos y logo propios (sin `material-icons-extended`).
 
 1. Los ratios de este documento se calcularon a mano. El `ContrastTest` de la parte 3 los confirma. Si alguno difiere, se corrige el documento o el token según el test.
-2. Navegación: la preentrega dice "Perfil" y el Figma muestra un ícono de chat ("message-circle") con la etiqueta "Chat". ¿Cuál es el cuarto o quinto destino correcto?
+2. Navegación: la preentrega dice "Perfil" y el Figma muestra un ícono de chat ("message-circle") con la etiqueta "Chat". ¿Cuál es el cuarto o quinto destino correcto? **Resuelto (D-188):** el 5.º destino es Perfil, con exportar mis datos, eliminar mi cuenta y cerrar sesión; ver `perfil.md`.
 3. Valor del stepper: ¿tocar el número abre el teclado numérico para tipear? Se propone que sí.
 4. Texto de botones en minúscula ("iniciar entrenamiento"), según el Figma. ¿Se mantiene también en errores y diálogos, o solo en botones?
 5. Raya lima en el destino activo de la navegación: propuesta de diseño, no está en el Figma.

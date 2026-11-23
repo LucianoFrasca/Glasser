@@ -196,6 +196,10 @@ internal data class AlumnoCargarAlimento(val codigo: String? = null, val reempla
 @Serializable
 internal object AlumnoProgreso
 
+/** Perfil: exportar los datos, cerrar sesión y eliminar la cuenta. Quinto y último destino de la barra inferior del alumno (RNF-29). */
+@Serializable
+internal object AlumnoPerfil
+
 /**
  * Registrar peso, fuera de la barra inferior y sobre Progreso. Con [fecha] (ISO) cambia el peso de ese día; sin ella registra uno
  * nuevo. El ViewModel valida que sea uno de los 7 días permitidos: una fecha armada desde afuera no abre otra cosa.

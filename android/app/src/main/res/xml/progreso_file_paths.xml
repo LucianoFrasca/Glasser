@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Solo el subdirectorio de la camara de Progreso; el resto del cache no se comparte. -->
+    <!-- Solo estos subdirectorios del cache; el resto no se comparte. -->
     <cache-path
         name="progreso_camara"
         path="progreso_camara/" />
+    <!-- Solo el subdirectorio de la exportacion de datos de Perfil (RNF-29); se comparte con la hoja del sistema. -->
+    <cache-path
+        name="exportaciones"
+        path="exportaciones/" />
 </paths>

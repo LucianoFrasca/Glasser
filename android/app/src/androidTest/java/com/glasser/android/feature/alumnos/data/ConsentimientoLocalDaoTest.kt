@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.turbine.test
 import com.glasser.android.core.database.GlasserDatabase
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,5 +61,16 @@ class ConsentimientoLocalDaoTest {
             cursor.moveToFirst()
             assertEquals(1_000L, cursor.getLong(0))
         }
+    }
+
+    @Test
+    fun borrarQuitaSoloLaMarcaDeEseAlumno() = runTest {
+        dao.insertarSiNoExiste(ConsentimientoLocalEntity("a", 1_000L))
+        dao.insertarSiNoExiste(ConsentimientoLocalEntity("b", 1_000L))
+
+        dao.borrar("a")
+
+        assertFalse(dao.observarAceptado("a").first())
+        assertTrue(dao.observarAceptado("b").first())
     }
 }

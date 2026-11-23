@@ -189,7 +189,7 @@
     <string name="alumnos_consentimiento_cerrar_sesion">cerrar sesión</string>
     <string name="alumnos_consentimiento_error">No pudimos guardar tu aceptación. Probá de nuevo.</string>
     <string name="alumnos_consentimiento_dialogo_titulo">Consentimiento de datos de salud</string>
-    <string name="alumnos_consentimiento_dialogo_cuerpo">Usamos tus datos de salud y alimentación (restricciones, peso, fotos de progreso y lo que registrás en Nutrición) solo para que tu coach te arme la rutina y el plan de alimentación. No los compartimos con nadie más. Podés pedir que te exportemos o eliminemos tus datos cuando quieras, escribiéndole a tu coach. Esto no reemplaza una consulta profesional.</string>
+    <string name="alumnos_consentimiento_dialogo_cuerpo">Usamos tus datos de salud y alimentación (restricciones, peso, fotos de progreso y lo que registrás en Nutrición) solo para que tu coach te arme la rutina y el plan de alimentación. No los compartimos con nadie más. Podés exportar o eliminar tus datos cuando quieras desde Perfil. Esto no reemplaza una consulta profesional.</string>
     <string name="alumnos_consentimiento_dialogo_cerrar">cerrar</string>
 
     <!-- Aviso de fin del descanso (D-85). Sin datos de la serie ni de salud: se ve en la barra de notificaciones. -->
@@ -202,7 +202,6 @@
     <string name="alumno_nav_hoy">Hoy</string>
     <string name="alumno_nav_entrenar">Entrenar</string>
     <string name="entrenamiento_hoy_titulo">Hoy</string>
-    <string name="entrenamiento_hoy_cerrar_sesion">Cerrar sesión</string>
     <string name="entrenamiento_hoy_saludo">Hola, %1$s.</string>
     <string name="entrenamiento_te_toca">Te toca</string>
     <string name="entrenamiento_hoy_ejercicio">%1$s · %2$d x %3$s</string>
@@ -1448,4 +1447,40 @@
     <string name="engagement_alertas_error_marcar">No pudimos marcar la alerta. Probá de nuevo.</string>
     <string name="engagement_alertas_ya_no_disponible">Esta alerta ya no está disponible.</string>
     <string name="engagement_alertas_cargando">Cargando las alertas</string>
+
+    <!-- Perfil del alumno: cerrar sesión, exportar datos y eliminar la cuenta (RNF-29, docs/diseno/perfil.md) -->
+    <string name="perfil_titulo">Perfil</string>
+    <string name="perfil_nav_etiqueta">Perfil</string>
+    <string name="perfil_exportar_titulo">Exportar mis datos</string>
+    <string name="perfil_exportar_detalle">Te llevás una copia de tu información en un archivo.</string>
+    <string name="perfil_exportar_pendientes">Los registros sin enviar no se incluyen hasta que se sincronicen.</string>
+    <string name="perfil_exportar_cargando">Preparando tus datos…</string>
+    <string name="perfil_exportar_error">No pudimos preparar tus datos. Probá de nuevo.</string>
+    <string name="perfil_exportar_sin_conexion">Necesitás conexión para exportar tus datos. Conectate y probá de nuevo.</string>
+    <string name="perfil_exportar_compartir_titulo">Compartir mis datos</string>
+    <string name="perfil_reintentar">Reintentar</string>
+    <string name="perfil_cerrar_sesion_titulo">Cerrar sesión</string>
+    <string name="perfil_eliminar_titulo">Eliminar mi cuenta</string>
+    <string name="perfil_eliminar_detalle">Borra tu cuenta y tus datos para siempre.</string>
+    <string name="perfil_eliminar_dialogo_titulo">¿Eliminar tu cuenta?</string>
+    <string name="perfil_eliminar_dialogo_intro">Vas a borrar para siempre tu cuenta y todo lo que cargaste o te asignaron:</string>
+    <string name="perfil_eliminar_item_entrenamientos">Tus entrenamientos y series</string>
+    <string name="perfil_eliminar_item_comidas">Tus comidas</string>
+    <string name="perfil_eliminar_item_peso_fotos">Tu peso y tus fotos de progreso</string>
+    <string name="perfil_eliminar_item_plan">Tu rutina y tu plan de alimentación</string>
+    <string name="perfil_eliminar_item_salud">Tus restricciones de salud</string>
+    <string name="perfil_eliminar_dialogo_cierre">Tu coach deja de ver tus datos. No se puede deshacer. Si querés una copia, exportala antes.</string>
+    <plurals name="perfil_eliminar_pendientes">
+        <item quantity="one">Tenés %d registro sin enviar en este celular. Si eliminás tu cuenta, se pierde.</item>
+        <item quantity="other">Tenés %d registros sin enviar en este celular. Si eliminás tu cuenta, se pierden.</item>
+    </plurals>
+    <string name="perfil_eliminar_pendientes_otras">Tenés datos de tu entrenamiento sin enviar en este celular. Si eliminás tu cuenta, se pierden.</string>
+    <string name="perfil_eliminar_sin_conexion_aviso">Estás sin conexión. Para eliminar tu cuenta necesitás conexión.</string>
+    <string name="perfil_eliminar_confirmar">Eliminar mi cuenta</string>
+    <string name="perfil_eliminar_confirmar_descripcion">Eliminar mi cuenta y todos mis datos para siempre</string>
+    <string name="perfil_eliminar_cancelar">Cancelar</string>
+    <string name="perfil_eliminar_cargando">Eliminando tu cuenta…</string>
+    <string name="perfil_eliminar_error">No pudimos eliminar tu cuenta. No se borró nada. Probá de nuevo.</string>
+    <string name="perfil_eliminar_sin_conexion">Sin conexión no podemos eliminar tu cuenta. No se borró nada. Conectate y probá de nuevo.</string>
+    <string name="perfil_eliminar_exito">Eliminamos tu cuenta y tus datos.</string>
 </resources>

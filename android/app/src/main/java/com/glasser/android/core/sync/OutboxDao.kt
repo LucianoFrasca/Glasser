@@ -86,6 +86,13 @@ interface OutboxDao {
      */
     @Query("DELETE FROM outbox WHERE alumnoId = :alumnoId AND tipoOperacion = :tipoOperacion AND entidadId = :entidadId")
     suspend fun borrarDeEntidad(alumnoId: String, tipoOperacion: String, entidadId: String): Int
+
+    /**
+     * Eliminar la cuenta (RNF-29): borra todas las filas del alumno [alumnoId], en cualquier estado. La cuenta ya
+     * no existe en el backend, así que no hay a quién enviarlas. Las de otras cuentas no se tocan (D-57).
+     */
+    @Query("DELETE FROM outbox WHERE alumnoId = :alumnoId")
+    suspend fun borrarDelAlumno(alumnoId: String)
 }
 
 /** Resultado de [OutboxDao.observarConteoPorTipo]. No es una tabla. */

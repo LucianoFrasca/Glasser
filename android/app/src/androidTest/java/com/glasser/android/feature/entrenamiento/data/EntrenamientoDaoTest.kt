@@ -354,4 +354,28 @@ class EntrenamientoDaoTest {
         assertEquals(listOf("x-con-cola"), dao.ejerciciosDeSesion("con-cola", alumno).map { it.id })
         assertEquals(listOf("x-en-curso"), dao.ejerciciosDeSesion("en-curso", alumno).map { it.id })
     }
+
+    @Test
+    fun borrarLoDelAlumnoBorraSusSesionesSeriesYEjerciciosTambienEnCursoYNoLosDeOtro() = runTest {
+        dao.insertarEntrenamiento(entrenamientoDePrueba("en-curso", alumno))
+        dao.insertarEntrenamiento(entrenamientoDePrueba("finalizada", alumno, finalizado, iniciadoEnMillis = 2_000L))
+        dao.insertarEntrenamiento(entrenamientoDePrueba("de-otro", otroAlumno))
+        dao.insertarSerie(serieDePrueba("s-1", "en-curso", alumno, orden = 1))
+        dao.insertarSerie(serieDePrueba("s-2", "finalizada", alumno, orden = 1))
+        dao.insertarSerie(serieDePrueba("s-3", "de-otro", otroAlumno, orden = 1))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-1", "en-curso", alumno))
+        dao.insertarEjercicioDeSesion(ejercicioDeSesionDePrueba("x-2", "de-otro", otroAlumno))
+
+        // En este orden, por las claves foráneas sin cascada.
+        dao.borrarSeriesDelAlumno(alumno)
+        dao.borrarEjerciciosDeSesionDelAlumno(alumno)
+        dao.borrarEntrenamientosDelAlumno(alumno)
+
+        assertNull(dao.entrenamiento("en-curso", alumno))
+        assertNull(dao.entrenamiento("finalizada", alumno))
+        assertNull(dao.serie("s-1", alumno))
+        assertEquals("de-otro", dao.enCurso(otroAlumno)?.id)
+        assertEquals(serieDePrueba("s-3", "de-otro", otroAlumno, orden = 1), dao.serie("s-3", otroAlumno))
+        assertEquals(listOf("x-2"), dao.ejerciciosDeSesion("de-otro", otroAlumno).map { it.id })
+    }
 }

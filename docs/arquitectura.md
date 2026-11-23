@@ -75,6 +75,7 @@ Arrancamos con **un solo módulo Gradle** (`app`), separado en paquetes. Partirl
    - **Resto de los 4xx:** se marca `ERROR` y se avisa al usuario. No se reintenta y la cola sigue.
 6. Además de la cola, la sincronización se dispara al abrir la app, al recuperar conectividad y periódicamente.
 7. Al cerrar sesión se borran los datos locales de usuario, pero no la outbox: lo pendiente se envía cuando ese alumno vuelve a entrar (D-57). Tampoco se borra la marca local del consentimiento (`consentimiento_local`: solo alumnoId y fecha), para que ese alumno no lo vuelva a ver al entrar (D-63).
+8. Al **eliminar la cuenta** (RNF-29, D-188) pasa lo contrario: esa cuenta ya no existe, así que se borran también la outbox del alumno, `consentimiento_local` y el entrenamiento en curso, y se cancela WorkManager. Solo ocurre después de que el backend confirma el borrado; sin conexión o con un error no se toca nada local.
 
 ### Decisiones
 - **Idempotencia:** el UUID del cliente es la clave. Si el backend recibe un id que ya existe, responde OK con el recurso existente y no duplica nada.

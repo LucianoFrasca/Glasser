@@ -45,9 +45,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /** Destinos de la barra inferior del alumno, en el orden en que se muestran. */
-internal enum class DestinoAlumno { HOY, ENTRENAR, NUTRICION, PROGRESO }
+internal enum class DestinoAlumno { HOY, ENTRENAR, NUTRICION, PROGRESO, PERFIL }
 
-/** La barra inferior del alumno. Hoy, Entrenar, Nutrición y Progreso la comparten. */
+/** La barra inferior del alumno. Hoy, Entrenar, Nutrición, Progreso y Perfil la comparten. */
 @Composable
 internal fun BarraDeNavegacionAlumno(
     seleccionado: DestinoAlumno,
@@ -55,12 +55,14 @@ internal fun BarraDeNavegacionAlumno(
     onIrAEntrenar: () -> Unit,
     onIrANutricion: () -> Unit,
     onIrAProgreso: () -> Unit,
+    onIrAPerfil: () -> Unit,
 ) {
     val destinos = listOf(
         GlassNavDestination(stringResource(R.string.alumno_nav_hoy), R.drawable.ic_house),
         GlassNavDestination(stringResource(R.string.alumno_nav_entrenar), R.drawable.ic_dumbbell),
         GlassNavDestination(stringResource(R.string.alumno_nav_nutricion), R.drawable.ic_utensils),
         GlassNavDestination(stringResource(R.string.alumno_nav_progreso), R.drawable.ic_chart),
+        GlassNavDestination(stringResource(R.string.perfil_nav_etiqueta), R.drawable.ic_user),
     )
     GlassBottomNav(
         destinations = destinos,
@@ -71,6 +73,7 @@ internal fun BarraDeNavegacionAlumno(
                 DestinoAlumno.ENTRENAR -> onIrAEntrenar()
                 DestinoAlumno.NUTRICION -> onIrANutricion()
                 DestinoAlumno.PROGRESO -> onIrAProgreso()
+                DestinoAlumno.PERFIL -> onIrAPerfil()
             }
         },
     )
@@ -82,7 +85,7 @@ internal fun BarraDeNavegacionAlumno(
  *
  * Los tres casos sin rutina ocupan el resto de la pantalla (`weight(1f)`), con el bloque centrado y la
  * acción como [GlassPrimaryButton] a ancho completo: es la única salida de la pantalla. [alFinal] se
- * dibuja debajo del botón, dentro de la zona que scrollea (en Hoy, "Cerrar sesión" con fuente grande).
+ * dibuja debajo del botón, dentro de la zona que scrollea (en Hoy, la tarjeta de racha).
  */
 @Composable
 internal fun ColumnScope.EstadoSinRutina(

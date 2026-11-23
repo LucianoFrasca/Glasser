@@ -17,11 +17,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -48,8 +46,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Hoy: todos sus estados, "Empezá" y "Continuar", el indicador de sincronización y el cierre de sesión con
- * confirmación.
+ * Hoy: todos sus estados, "Empezá" y "Continuar" y el indicador de sincronización. El cierre de sesión vive en Perfil.
  */
 @RunWith(AndroidJUnit4::class)
 class HoyContentTest {
@@ -72,9 +69,6 @@ class HoyContentTest {
         onEmpezar: (String) -> Unit = {},
         onContinuar: (String) -> Unit = {},
         onReintentar: () -> Unit = {},
-        onCerrarSesion: () -> Unit = {},
-        onCancelarCierre: () -> Unit = {},
-        onConfirmarCierre: () -> Unit = {},
     ) {
         rule.setContent {
             Tema(fontScale) {
@@ -86,12 +80,10 @@ class HoyContentTest {
                         onIrAEntrenar = onIrAEntrenar,
                         onIrANutricion = onIrANutricion,
                         onIrAProgreso = {},
+                        onIrAPerfil = {},
                         onEmpezar = onEmpezar,
                         onContinuar = onContinuar,
                         onReintentar = onReintentar,
-                        onCerrarSesion = onCerrarSesion,
-                        onCancelarCierreDeSesion = onCancelarCierre,
-                        onConfirmarCierreDeSesion = onConfirmarCierre,
                     )
                 }
             }
@@ -335,8 +327,8 @@ class HoyContentTest {
         var fueAEntrenar = 0
         mostrar(conRutina, onIrAEntrenar = { fueAEntrenar++ })
 
-        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 4").assertIsSelected()
-        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 4").performClick()
+        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 5").assertIsSelected()
+        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 5").performClick()
 
         assertEquals(1, fueAEntrenar)
     }
@@ -436,12 +428,12 @@ class HoyContentTest {
         conRutina.copy(envio = envio, pendienteVisible = true, sinConexion = sinConexion)
 
     @Test
-    fun laBarraInferiorTieneCuatroPestanasYLlevaANutricion() {
+    fun laBarraInferiorTieneCincoPestanasYLlevaANutricion() {
         var fueANutricion = 0
         mostrar(conRutina, onIrANutricion = { fueANutricion++ })
 
-        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 4").assertIsDisplayed().assertAreaTactilDe48dp()
-        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 4").performClick()
+        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 5").assertIsDisplayed().assertAreaTactilDe48dp()
+        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 5").performClick()
 
         assertEquals(1, fueANutricion)
     }
@@ -644,153 +636,10 @@ class HoyContentTest {
     }
 
     @Test
-    fun cerrarSesionDeLaBarraSuperiorPideLaConfirmacion() {
-        var pedidos = 0
-        mostrar(conRutina, onCerrarSesion = { pedidos++ })
+    fun hoyNoTieneCerrarSesionNiAccionesEnLaBarraSuperior() {
+        mostrar(conRutina)
 
-        rule.onNodeWithText("Cerrar sesión").performClick()
-
-        assertEquals(1, pedidos)
-    }
-
-    @Test
-    fun elDialogoSinPendientesSoloAvisaQueHayQueVolverAIngresar() {
-        mostrar(conRutina.copy(confirmandoCierre = true))
-
-        rule.onNodeWithText("¿Cerrar sesión?").assertIsDisplayed()
-        rule.onNodeWithText("Vas a tener que volver a ingresar con tu email y tu contraseña.").assertIsDisplayed()
-        rule.onNodeWithText("Cancelar").assertIsDisplayed()
-        rule.onNode(hasText("Cerrar sesión") and hasAnyAncestor(isDialog())).assertIsDisplayed()
-    }
-
-    private val parrafoSiempre = "Vas a tener que volver a ingresar con tu email y tu contraseña."
-    private val parrafoSinConexion =
-        "Estás sin conexión. Para volver a entrar vas a necesitar conexión y, hasta entonces, no vas a poder entrenar."
-    private val parrafoEnCurso = "Tenés un entrenamiento sin terminar. Lo vas a poder continuar cuando vuelvas a entrar."
-    private val parrafoVarios =
-        "Tenés 3 registros sin enviar. No se pierden: quedan guardados en este celular y se envían " +
-            "cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían."
-    private val parrafoUno =
-        "Tenés 1 registro sin enviar. No se pierde: queda guardado en este celular y se envía " +
-            "cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no lo ve ni se le envía."
-    private val parrafoOtras =
-        "Tenés datos de tu entrenamiento sin enviar. No se pierden: quedan guardados en este celular y se envían " +
-            "cuando vuelvas a entrar con tu cuenta. Si entra otra persona, no los ve ni se le envían."
-
-    @Test
-    fun elDialogoConVariasSeriesPendientesDiceCuantasSonYQueSeEnvianAlVolverAEntrarConLaMismaCuenta() {
-        mostrar(conRutina.copy(confirmandoCierre = true, envio = envio(series = 3)))
-
-        rule.onNodeWithText(parrafoVarios).assertIsDisplayed()
-        rule.onNodeWithText("Descartar").assertDoesNotExist()
-    }
-
-    @Test
-    fun elDialogoConUnaSeriePendienteUsaElSingular() {
-        mostrar(conRutina.copy(confirmandoCierre = true, envio = envio(series = 1)))
-
-        rule.onNodeWithText(parrafoUno).assertIsDisplayed()
-    }
-
-    @Test
-    fun elDialogoConSoloOperacionesDeLaSesionNoDiceUnNumero() {
-        mostrar(conRutina.copy(confirmandoCierre = true, envio = envio(otras = true)))
-
-        rule.onNodeWithText(parrafoOtras).assertIsDisplayed()
-    }
-
-    @Test
-    fun elDialogoCuentaLasSeriesAunqueLaFilaDeHoyTodaviaNoLasMuestre() {
-        mostrar(conRutina.copy(confirmandoCierre = true, envio = envio(series = 3), pendienteVisible = false))
-
-        rule.onNodeWithText(parrafoVarios).assertIsDisplayed()
-    }
-
-    @Test
-    fun elDialogoSinPendientesNiEntrenamientoEnCursoNoTieneEsosParrafos() {
-        mostrar(conRutina.copy(confirmandoCierre = true, envio = envio(rechazadas = 2)))
-
-        rule.onNodeWithText(parrafoSiempre).assertIsDisplayed()
-        rule.onNodeWithText(parrafoEnCurso).assertDoesNotExist()
-        rule.onNodeWithText("registros sin enviar", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("datos de tu entrenamiento", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun elDialogoConUnEntrenamientoEnCursoAvisaQueSePuedeContinuarAlVolverAEntrar() {
-        mostrar(conRutina.copy(confirmandoCierre = true, entrenamiento = enCurso))
-
-        rule.onNodeWithText(parrafoEnCurso).assertIsDisplayed()
-    }
-
-    @Test
-    fun losParrafosDelDialogoVanEnElOrdenDeLaSpec() {
-        mostrar(
-            conRutina.copy(
-                confirmandoCierre = true,
-                cierreSinConexion = true,
-                entrenamiento = enCurso,
-                envio = envio(series = 3),
-            ),
-        )
-
-        val parrafos = listOf(parrafoSiempre, parrafoSinConexion, parrafoEnCurso, parrafoVarios)
-        val arriba = parrafos.map { rule.onNodeWithText(it).assertIsDisplayed().getBoundsInRoot().top }
-        assertEquals(arriba.sorted(), arriba)
-        assertEquals(parrafos.size, arriba.distinct().size)
-    }
-
-    @Test
-    fun conFuenteAl200ElDialogoConTodosLosParrafosSeAlcanzaYSusBotonesTienenAreaTactil() {
-        mostrar(
-            conRutina.copy(
-                confirmandoCierre = true,
-                cierreSinConexion = true,
-                entrenamiento = enCurso,
-                envio = envio(series = 3),
-            ),
-            fontScale = 2f,
-            anchoDp = 320,
-        )
-
-        rule.onNodeWithText(parrafoVarios).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Cancelar").assertIsDisplayed().assertAreaTactilDe48dp()
-        rule.onNode(hasText("Cerrar sesión") and hasAnyAncestor(isDialog())).assertIsDisplayed().assertAreaTactilDe48dp()
-    }
-
-    @Test
-    fun elDialogoSinConexionAvisaQueVolverAEntrarNecesitaRed() {
-        mostrar(conRutina.copy(confirmandoCierre = true, cierreSinConexion = true))
-
-        rule.onNodeWithText(
-            "Estás sin conexión. Para volver a entrar vas a necesitar conexión y, hasta entonces, no vas a poder entrenar.",
-        ).assertIsDisplayed()
-    }
-
-    @Test
-    fun elParrafoSinConexionDelDialogoSaleDeLaConsultaAlAbrirYNoDeLaFilaDeSincronizacion() {
-        mostrar(conRutina.copy(confirmandoCierre = true, sinConexion = true, cierreSinConexion = false))
-
-        rule.onNodeWithText(
-            "Estás sin conexión. Para volver a entrar vas a necesitar conexión y, hasta entonces, no vas a poder entrenar.",
-        ).assertDoesNotExist()
-    }
-
-    @Test
-    fun cancelarYConfirmarLlamanASuCallback() {
-        var cancelados = 0
-        var confirmados = 0
-        mostrar(
-            conRutina.copy(confirmandoCierre = true),
-            onCancelarCierre = { cancelados++ },
-            onConfirmarCierre = { confirmados++ },
-        )
-
-        rule.onNodeWithText("Cancelar").performClick()
-        rule.onNode(hasText("Cerrar sesión") and hasAnyAncestor(isDialog())).performClick()
-
-        assertEquals(1, cancelados)
-        assertEquals(1, confirmados)
+        rule.onNodeWithText("Cerrar sesión").assertDoesNotExist()
     }
 
     @Test
@@ -802,33 +651,24 @@ class HoyContentTest {
     }
 
     @Test
-    fun conFuenteAl200ACientoVeinteDpElTituloNoSeParteYCerrarSesionPasaAlFinalDelContenido() {
-        var pedidos = 0
-        mostrar(conRutina, fontScale = 2f, anchoDp = 320, onCerrarSesion = { pedidos++ })
+    fun conFuenteAl200ACientoVeinteDpElTituloNoSeParte() {
+        mostrar(conRutina, fontScale = 2f, anchoDp = 320)
 
         val titulo = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText("Hoy")
         val resultados = mutableListOf<TextLayoutResult>()
         rule.onNode(titulo).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
             ?.invoke(resultados)
         assertEquals(1, resultados.single().lineCount)
-
-        // Una sola vez: ya no está en la barra y se llega a él al final del scroll.
-        rule.onNodeWithText("Cerrar sesión").performScrollTo().assertIsDisplayed().performClick()
-        assertEquals(1, pedidos)
     }
 
     @Test
-    fun conFuenteAl200SinRutinaCerrarSesionQuedaAlcanzable() {
-        var pedidos = 0
+    fun conFuenteAl200SinRutinaVolverARevisarQuedaAlcanzable() {
         mostrar(
             InicioAlumnoUiState(nombre = "Tomás", rutina = EstadoRutinaAlumno.SinRutina),
             fontScale = 2f,
             anchoDp = 320,
-            onCerrarSesion = { pedidos++ },
         )
 
         rule.onNodeWithText("Volver a revisar").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Cerrar sesión").performScrollTo().assertIsDisplayed().performClick()
-        assertEquals(1, pedidos)
     }
 }

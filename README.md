@@ -28,6 +28,7 @@ El alumno la usa en el gimnasio, en ratos de 60 a 180 segundos, con una sola man
 - **Nutrición:** plan del día, registro de comidas en 4 modalidades (plan completo, editado, reemplazado y libre), búsqueda de alimentos, escaneo de código de barras con carga manual como alternativa y comparativa de macros.
 - **Progreso:** peso corporal y fotos, con subida diferida cuando vuelve la red.
 - **Consentimiento** previo a guardar datos de salud.
+- **Perfil:** exportar mis datos (JSON), eliminar mi cuenta con todos sus datos y cerrar sesión (RNF-29).
 
 **Coach**
 - **Tablero y alertas:** adherencia, racha y última actividad de cada alumno, con tres tipos de alerta (sin actividad, sin entrenar y racha cortada). Cada tipo se distingue por texto e ícono propios, para no leer la falta de registros como incumplimiento.
@@ -131,7 +132,7 @@ cd android && ./gradlew connectedDebugAndroidTest     # con emulador abierto
 Están registradas y justificadas en [docs/decisiones.md](docs/decisiones.md). Las dejamos a la vista:
 
 - **Sin notificaciones push (D-05).** RF-04 pide avisar al coach cuando aparece una alerta nueva. Hoy la alerta se ve al abrir el tablero. Un push requiere un servicio externo (por ejemplo FCM) que no estaba en la preentrega.
-- **Exportar y eliminar datos (RNF-29).** No hay endpoint ni pantalla. Hoy se pide al coach, que es un proceso manual.
+- **Eliminación de cuenta pendiente de verificar (RNF-29, D-188).** La migración V14 y los endpoints de exportar y eliminar los datos no se ejecutaron nunca contra PostgreSQL: los 6 tests de integración con Testcontainers compilan pero faltan correrlos en una máquina con Docker, y **la V14 no se mergea hasta entonces**.
 - **Sin emuladores x86 en release (D-187).** El APK de release lleva solo arm64 y armeabi-v7a para cumplir RNF-22 (13,4 MB); los emuladores x86 usan el build debug.
 - **Rendimiento sin medir.** No hay macrobenchmark: el arranque en frío (RNF-01) no está medido.
 - **Aviso de red en vivo solo en Hoy (D-186).** Entrenar, Progreso y el coach revisan la conectividad al abrir la pantalla.

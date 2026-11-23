@@ -65,13 +65,8 @@ data class EntrenamientoEnCurso(
  * @property revisando hay una nueva descarga en curso pedida por el alumno ("Volver a revisar",
  * "Reintentar"): el botón pasa a mostrar un spinner y no se puede tocar, sin cambiar lo que se ve.
  * @property envio lo que el alumno guardó y todavía no llegó al servidor, por serie, y las series que el
- * servidor rechazó. Cuenta todo, también lo que la cola retiene para deshacer: es lo que usa el diálogo de
- * cierre de sesión. La fila de Hoy usa [indicadorDeEnvio].
+ * servidor rechazó. Cuenta todo, también lo que la cola retiene para deshacer. La fila de Hoy usa [indicadorDeEnvio].
  * @property pendienteVisible ya pasó el retraso para mostrar la fila de "sin enviar" (spec 0.5).
- * @property confirmandoCierre el diálogo de "¿Cerrar sesión?" está abierto.
- * @property cierreSinConexion el celular no tenía conexión cuando se abrió el diálogo (D-64): decide el
- * párrafo "Estás sin conexión...". No sale de [sinConexion], que puede estar vencido.
- * @property cerrandoSesion el cierre ya se pidió; evita pedirlo dos veces.
  * @property entrenamiento la sesión en curso, si hay una. Hoy ofrece "Continuar" y Entrenar deshabilita
  * los "Empezá" de los demás días.
  * @property racha la tarjeta de racha de Hoy (engagement.md 6.1); nunca bloquea el resto de la pantalla.
@@ -84,9 +79,6 @@ data class InicioAlumnoUiState(
     val revisando: Boolean = false,
     val envio: EstadoDeEnvio = EstadoDeEnvio.TODO_ENVIADO,
     val pendienteVisible: Boolean = false,
-    val confirmandoCierre: Boolean = false,
-    val cierreSinConexion: Boolean = false,
-    val cerrandoSesion: Boolean = false,
     val entrenamiento: EntrenamientoEnCurso? = null,
     val empezando: Boolean = false,
     val racha: RachaUiState = RachaUiState.Cargando,

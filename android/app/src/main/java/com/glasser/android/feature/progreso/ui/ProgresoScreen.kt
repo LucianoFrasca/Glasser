@@ -81,7 +81,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Pantalla Progreso del alumno (docs/diseno/progreso.md 4.1 y 6.1): el peso actual y cuánto cambió, el historial con su
- * línea, las fotos y las dos acciones. Lee siempre de Room y nunca espera a la red. [onIrAHoy], [onIrAEntrenar] y
+ * línea, las fotos y las dos acciones. Lee siempre de Room y nunca espera a la red. [onIrAHoy], [onIrAEntrenar], [onIrAPerfil] y
  * [onIrANutricion] cambian de pestaña; [onRegistrarPeso] abre Registrar peso (con el día a cambiar, o `null` para uno nuevo);
  * [aviso] es lo que dejó Registrar peso o Nueva foto al volver, y [onAvisoMostrado] lo da por leído.
  */
@@ -90,6 +90,7 @@ fun ProgresoScreen(
     onIrAHoy: () -> Unit,
     onIrAEntrenar: () -> Unit,
     onIrANutricion: () -> Unit,
+    onIrAPerfil: () -> Unit,
     onRegistrarPeso: (dia: LocalDate?) -> Unit,
     onSacarFoto: () -> Unit,
     onVerTodas: () -> Unit,
@@ -147,6 +148,7 @@ fun ProgresoScreen(
         onIrAHoy = onIrAHoy,
         onIrAEntrenar = onIrAEntrenar,
         onIrANutricion = onIrANutricion,
+        onIrAPerfil = onIrAPerfil,
         onRegistrarPeso = onRegistrarPeso,
         onSacarFoto = onSacarFoto,
         onVerTodas = onVerTodas,
@@ -164,6 +166,7 @@ fun ProgresoContent(
     onIrAHoy: () -> Unit,
     onIrAEntrenar: () -> Unit,
     onIrANutricion: () -> Unit,
+    onIrAPerfil: () -> Unit,
     onRegistrarPeso: (dia: LocalDate?) -> Unit,
     onSacarFoto: () -> Unit,
     onVerTodas: () -> Unit,
@@ -194,6 +197,7 @@ fun ProgresoContent(
                     onIrAEntrenar = onIrAEntrenar,
                     onIrANutricion = onIrANutricion,
                     onIrAProgreso = {},
+                    onIrAPerfil = onIrAPerfil,
                 )
             }
         },
@@ -760,6 +764,7 @@ private fun ProgresoConDatosPreview() {
             onIrAHoy = {},
             onIrAEntrenar = {},
             onIrANutricion = {},
+            onIrAPerfil = {},
             onRegistrarPeso = {},
             onSacarFoto = {},
             onVerTodas = {},
@@ -781,6 +786,7 @@ private fun ProgresoVacioPreview() {
             onIrAHoy = {},
             onIrAEntrenar = {},
             onIrANutricion = {},
+            onIrAPerfil = {},
             onRegistrarPeso = {},
             onSacarFoto = {},
             onVerTodas = {},
