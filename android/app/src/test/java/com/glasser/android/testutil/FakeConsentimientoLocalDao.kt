@@ -21,4 +21,8 @@ class FakeConsentimientoLocalDao : ConsentimientoLocalDao {
     }
 
     override fun observarAceptado(alumnoId: String): Flow<Boolean> = filas.map { alumnoId in it }
+
+    override suspend fun borrar(alumnoId: String) {
+        filas.value = filas.value - alumnoId
+    }
 }

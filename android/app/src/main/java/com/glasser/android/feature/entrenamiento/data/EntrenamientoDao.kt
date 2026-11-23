@@ -188,4 +188,22 @@ interface EntrenamientoDao {
             "AND NOT EXISTS (SELECT 1 FROM serie WHERE serie.entrenamientoId = entrenamiento.id)",
     )
     suspend fun borrarSesionesFinalizadasEnviadas()
+
+    /**
+     * Eliminar la cuenta (RNF-29): borra las series del alumno [alumnoId], también las de la sesión en curso, que el
+     * logout conserva (D-76). Va antes de [borrarEntrenamientosDelAlumno], por la clave foránea sin cascada.
+     */
+    @Query("DELETE FROM serie WHERE alumnoId = :alumnoId")
+    suspend fun borrarSeriesDelAlumno(alumnoId: String)
+
+    /** Eliminar la cuenta (RNF-29): los reemplazos y extras del alumno [alumnoId]. Antes de borrar sus sesiones. */
+    @Query("DELETE FROM ejercicio_de_sesion WHERE alumnoId = :alumnoId")
+    suspend fun borrarEjerciciosDeSesionDelAlumno(alumnoId: String)
+
+    /**
+     * Eliminar la cuenta (RNF-29): todas las sesiones del alumno [alumnoId], en curso o finalizadas. Corre después de
+     * borrar sus series, sus reemplazos y extras, y el descanso, por las claves foráneas sin cascada.
+     */
+    @Query("DELETE FROM entrenamiento WHERE alumnoId = :alumnoId")
+    suspend fun borrarEntrenamientosDelAlumno(alumnoId: String)
 }

@@ -218,6 +218,25 @@ class FakeEntrenamientoDao(private val outboxDao: FakeOutboxDao) : Entrenamiento
         tablas.value = t.copy(entrenamientos = t.entrenamientos.filterNot { it.id in borrables })
     }
 
+    override suspend fun borrarSeriesDelAlumno(alumnoId: String) {
+        val t = tablas.value
+        tablas.value = t.copy(series = t.series.filterNot { it.alumnoId == alumnoId })
+    }
+
+    override suspend fun borrarEjerciciosDeSesionDelAlumno(alumnoId: String) {
+        val t = tablas.value
+        tablas.value = t.copy(ejerciciosDeSesion = t.ejerciciosDeSesion.filterNot { it.alumnoId == alumnoId })
+    }
+
+    override suspend fun borrarEntrenamientosDelAlumno(alumnoId: String) {
+        val t = tablas.value
+        val borrables = t.entrenamientos.filter { it.alumnoId == alumnoId }.map { it.id }.toSet()
+        // Las claves foráneas sin cascada: ni series ni reemplazos o extras pueden quedar sin su sesión.
+        check(t.series.none { it.entrenamientoId in borrables }) { "FOREIGN KEY constraint failed" }
+        check(t.ejerciciosDeSesion.none { it.entrenamientoId in borrables }) { "FOREIGN KEY constraint failed" }
+        tablas.value = t.copy(entrenamientos = t.entrenamientos.filterNot { it.id in borrables })
+    }
+
     /** Las sesiones FINALIZADAS sin filas en la cola y sin series: las que borra el logout. */
     private fun sesionesBorrables(t: Tablas): Set<String> {
         val idsCola = outboxDao.filas().map { it.entidadId }.toSet()

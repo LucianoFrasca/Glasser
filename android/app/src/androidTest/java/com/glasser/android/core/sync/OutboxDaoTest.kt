@@ -288,6 +288,18 @@ class OutboxDaoTest {
         assertEquals(1, dao.borrarDeEntidad(otroAlumno, "CONSENTIMIENTO_ACEPTADO", "peso-1"))
     }
 
+    @Test
+    fun borrarDelAlumnoBorraTodasSusFilasEnCualquierEstadoYNoLasDeOtro() = runTest {
+        dao.insertar(fila("serie-1"))
+        dao.insertar(fila("serie-2").copy(estado = EstadoOutbox.ERROR))
+        dao.insertar(retenida("serie-3"))
+        dao.insertar(fila("serie-4", alumnoId = otroAlumno))
+
+        dao.borrarDelAlumno(alumno)
+
+        assertEquals(listOf("serie-4"), entidadesEnLaCola())
+    }
+
     private companion object {
         /** Desde cuándo se pueden enviar las filas retenidas de estos tests, en epoch millis. */
         const val ELEGIBLE_DESDE = 1_000_000L
