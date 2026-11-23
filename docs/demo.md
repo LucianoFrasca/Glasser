@@ -6,10 +6,20 @@ Verificado el 2026-11-23 contra una base vacía con las migraciones V1 a V14. Lo
 
 ## Antes de empezar
 
-1. Levantá la base y el backend como dice el [README](../README.md#1-backend).
-2. Si ya tenés un PostgreSQL local en el puerto 5432, cambiá el puerto de la base con `DB_PORT` (por ejemplo `5433`) tanto para `docker compose` como para `./mvnw spring-boot:run`.
-3. Con `curl` en Windows, mandá el cuerpo desde un archivo UTF-8 con `--data-binary @archivo.json`. Con `-d` en la línea de comandos, un nombre con tilde ("Lucía") llega mal codificado y el backend responde `400 JSON_INVALIDO`.
-4. Los endpoints protegidos llevan `Authorization: Bearer <accessToken>`. El token dura 15 minutos (`expiraEnSegundos: 900`): si vence, volvé a hacer login.
+1. Levantá la base y el backend como dice el [README](../README.md#1-backend):
+
+   ```bash
+   cd backend
+   docker compose up -d                    # PostgreSQL local
+   export JWT_SECRET="$(openssl rand -base64 48)"
+   ./mvnw spring-boot:run                  # PowerShell: .\mvnw.cmd spring-boot:run
+   ```
+
+   Cuando en el log aparece `Started GlasserApplication`, el backend ya responde en `http://localhost:8080`.
+2. Si ya tenés un PostgreSQL local en el puerto 5432, el compose no puede usar ese puerto: cambialo con `DB_PORT` (por ejemplo `5433`) tanto para `docker compose up -d` como para `./mvnw spring-boot:run` (PowerShell: `$env:DB_PORT = "5433"`).
+3. Si ya levantaste este compose antes, vuelve a usar su volumen con los datos de esa corrida y la base no arranca vacía. Para empezar con una base vacía, seguí los pasos de "Empezar de cero" al final.
+4. Con `curl` en Windows, mandá el cuerpo desde un archivo UTF-8 con `--data-binary @archivo.json`. Con `-d` en la línea de comandos, un nombre con tilde ("Lucía") llega mal codificado y el backend responde `400 JSON_INVALIDO`.
+5. Los endpoints protegidos llevan `Authorization: Bearer <accessToken>`. El token dura 15 minutos (`expiraEnSegundos: 900`): si vence, volvé a hacer login.
 
 Variables que usan los pasos:
 
@@ -234,10 +244,10 @@ Para las dos últimas filas hace falta un segundo coach: repetí el paso 1 con o
 
 ## Empezar de cero
 
-Para repetir la demo con una base vacía, borrá el volumen de la base que usás para la demo. Con el compose del repo, y si lo levantaste con un nombre de proyecto propio:
+Para repetir la demo con una base vacía, parar el backend (Ctrl+C) y borrar el volumen de la base, desde `backend/`:
 
 ```bash
-docker compose -p <nombre-del-proyecto> down -v
+docker compose down -v
 ```
 
-`-v` borra el volumen y con él todos los datos de esa base. No lo uses sobre una base con datos que quieras conservar.
+`-v` borra el contenedor y el volumen de la base y con él **todos los datos** del compose, incluido lo que hayas cargado antes. No lo uses si tenés datos que quieras conservar. Después volvé al paso 1 de "Antes de empezar".
