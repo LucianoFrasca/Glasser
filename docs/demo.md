@@ -1,0 +1,241 @@
+# Datos de la demo
+
+Pasos para dejar el backend con un coach, un alumno, una rutina y un plan de alimentación usando solo la API. Se puede hacer desde Swagger UI (`http://localhost:8080/swagger-ui/index.html`) o con `curl`.
+
+Verificado el 2026-11-23 contra una base vacía con las migraciones V1 a V14. Los ids, los tokens y las contraseñas de este documento son placeholders: reemplazalos por los de tu corrida.
+
+## Antes de empezar
+
+1. Levantá la base y el backend como dice el [README](../README.md#1-backend).
+2. Si ya tenés un PostgreSQL local en el puerto 5432, cambiá el puerto de la base con `DB_PORT` (por ejemplo `5433`) tanto para `docker compose` como para `./mvnw spring-boot:run`.
+3. Con `curl` en Windows, mandá el cuerpo desde un archivo UTF-8 con `--data-binary @archivo.json`. Con `-d` en la línea de comandos, un nombre con tilde ("Lucía") llega mal codificado y el backend responde `400 JSON_INVALIDO`.
+4. Los endpoints protegidos llevan `Authorization: Bearer <accessToken>`. El token dura 15 minutos (`expiraEnSegundos: 900`): si vence, volvé a hacer login.
+
+Variables que usan los pasos:
+
+| Placeholder | De dónde sale |
+|---|---|
+| `<PASSWORD_COACH>` | La elegís vos al registrar al coach (entre 8 y 72 caracteres). |
+| `<TOKEN_COACH>` | `accessToken` del login del coach. |
+| `<ALUMNO_ID>` | `id` de la respuesta del alta del alumno (paso 3). |
+| `<PASSWORD_PROVISORIA>` | `passwordProvisoria` de la respuesta del alta. Se muestra una sola vez. |
+| `<TOKEN_ALUMNO>` | `accessToken` del login del alumno. |
+
+## 1. Registrar un coach
+
+`POST /api/auth/registro-coach` (público)
+
+```json
+{
+  "nombre": "Lucía Fernández",
+  "email": "coach.demo@ejemplo.com",
+  "password": "<PASSWORD_COACH>"
+}
+```
+
+Respuesta esperada: `201` con `accessToken`, `refreshToken`, `tipo: "Bearer"`, `expiraEnSegundos: 900` y `usuario` con `rol: "COACH"`, `coachId` y `alumnoId: null`. Un email repetido responde `409 EMAIL_EN_USO`. El registro tiene rate limiting (5 por minuto por IP).
+
+## 2. Hacer login con el coach
+
+`POST /api/auth/login` (público)
+
+```json
+{
+  "email": "coach.demo@ejemplo.com",
+  "password": "<PASSWORD_COACH>"
+}
+```
+
+Respuesta esperada: `200` con la misma forma que el registro. Guardá el `accessToken` como `<TOKEN_COACH>`. Con `GET /api/me` se comprueba el rol. Credenciales incorrectas responden `401 CREDENCIALES_INVALIDAS`.
+
+## 3. Dar de alta e invitar a un alumno
+
+`POST /api/alumnos` (rol COACH)
+
+```json
+{
+  "nombre": "Juan Pérez",
+  "email": "alumno.demo@ejemplo.com",
+  "restriccionesSalud": "Hernia de disco L4-L5"
+}
+```
+
+`restriccionesSalud` es opcional.
+
+Respuesta esperada: `201`.
+
+```json
+{
+  "id": "<ALUMNO_ID>",
+  "nombre": "Juan Pérez",
+  "email": "alumno.demo@ejemplo.com",
+  "estado": "INVITADO",
+  "passwordProvisoria": "<PASSWORD_PROVISORIA>"
+}
+```
+
+La invitación no manda un email: el coach le pasa al alumno la contraseña provisoria (D-24). Se muestra una única vez en esta respuesta. El backend no tiene un endpoint para cambiarla.
+
+## 4. Cargar los alimentos del plan
+
+El catálogo de alimentos arranca **vacío**: las migraciones cargan 40 ejercicios, pero ningún alimento. Para armar un plan hay que crear antes los alimentos que lleva (o buscarlos en Open Food Facts por código de barras, que necesita internet).
+
+`POST /api/alimentos` (rol COACH). Cada alimento es privado de quien lo crea.
+
+```json
+{
+  "nombre": "Pechuga de pollo grillada",
+  "marca": null,
+  "codigoBarras": null,
+  "porcion": {
+    "descripcion": "1 filet (150 g)",
+    "gramos": 150,
+    "kcal": 248,
+    "proteinas": 46.5,
+    "carbohidratos": 0,
+    "grasas": 5.4
+  }
+}
+```
+
+Los macros son los de la porción entera, no por 100 g. Repetí el paso con un segundo alimento, por ejemplo "Arroz integral cocido", porción "1 taza (180 g)", 216 kcal, 5 g de proteínas, 44,8 g de carbohidratos y 1,8 g de grasas.
+
+Respuesta esperada: `201` con `fuente: "MANUAL"` y una lista `porciones` con el `id` de la porción. Anotá `<ALIMENTO_ID>` y `<PORCION_ID>` de cada alimento.
+
+## 5. Crear la rutina
+
+Los ejercicios salen del catálogo. Buscá los ids con `GET /api/ejercicios?q=press` (paginado; también `grupoMuscularId`, `page` y `size`). Los nombres que usa este ejemplo existen en el catálogo cargado por la migración V4: "Press de banca plano con barra", "Remo a un brazo con mancuerna" y "Sentadilla libre con barra".
+
+`PUT /api/alumnos/<ALUMNO_ID>/rutina` (rol COACH)
+
+```json
+{
+  "dias": [
+    {
+      "nombre": "Día 1 - Pecho y espalda",
+      "ejercicios": [
+        {
+          "ejercicioId": "<ID_PRESS_DE_BANCA>",
+          "series": 4,
+          "repeticionesMin": 8,
+          "repeticionesMax": 12,
+          "descansoSegundos": 90,
+          "cargaSugeridaKg": 40,
+          "pideRir": true,
+          "nota": "Pausa de un segundo abajo"
+        },
+        {
+          "ejercicioId": "<ID_REMO_A_UN_BRAZO>",
+          "series": 3,
+          "repeticionesMin": 10,
+          "repeticionesMax": 12,
+          "descansoSegundos": 60,
+          "cargaSugeridaKg": null,
+          "pideRir": false,
+          "nota": null
+        }
+      ]
+    },
+    {
+      "nombre": "Día 2 - Piernas",
+      "ejercicios": [
+        {
+          "ejercicioId": "<ID_SENTADILLA>",
+          "series": 4,
+          "repeticionesMin": 6,
+          "repeticionesMax": 8,
+          "descansoSegundos": 120,
+          "cargaSugeridaKg": 60,
+          "pideRir": true,
+          "nota": null
+        }
+      ]
+    }
+  ]
+}
+```
+
+Respuesta esperada: `200` con `version: 1`, `fechaInicio` y los días con los ejercicios (cada uno con su `id` estable dentro de la versión). Un segundo `PUT` crea la versión 2 y deja cerrada la 1 (D-38).
+
+## 6. Crear el plan de alimentación
+
+`PUT /api/alumnos/<ALUMNO_ID>/plan-alimentacion` (rol COACH)
+
+```json
+{
+  "dias": [
+    {
+      "diaSemana": "LUNES",
+      "comidas": [
+        {
+          "nombre": "Almuerzo",
+          "alimentos": [
+            { "alimentoId": "<ALIMENTO_ID_POLLO>", "porcionId": "<PORCION_ID_POLLO>", "cantidad": 1 },
+            { "alimentoId": "<ALIMENTO_ID_ARROZ>", "porcionId": "<PORCION_ID_ARROZ>", "cantidad": 1.5 }
+          ]
+        }
+      ]
+    },
+    { "diaSemana": "MARTES", "comidas": [] }
+  ]
+}
+```
+
+Un día con `comidas: []` queda como descanso. Tiene que haber al menos un día con al menos una comida.
+
+Respuesta esperada: `200` con `version: 1` y, por día, `totales` calculados como cantidad por macros de la porción. Con los datos de este ejemplo, el lunes da 572 kcal (248 + 1,5 × 216), 54 g de proteínas, 67,2 g de carbohidratos y 8,1 g de grasas.
+
+## 7. Hacer login con el alumno
+
+`POST /api/auth/login` (público)
+
+```json
+{
+  "email": "alumno.demo@ejemplo.com",
+  "password": "<PASSWORD_PROVISORIA>"
+}
+```
+
+Respuesta esperada: `200` con `usuario.rol: "ALUMNO"`, `coachId: null` y el `alumnoId`. Guardá el `accessToken` como `<TOKEN_ALUMNO>`.
+
+## 8. Aceptar el consentimiento
+
+`POST /api/alumno/consentimiento` (rol ALUMNO)
+
+```json
+{ "acepto": true }
+```
+
+Respuesta esperada: `200` con el alumno en `estado: "ACTIVO"` y `consentimientoEn`. En la app, el alumno ve esta pantalla al entrar por primera vez. Cuando el alumno acepta, el consentimiento habilita que su coach vea las restricciones de salud (D-25).
+
+## 9. Comprobar lo asignado, como alumno
+
+Con `<TOKEN_ALUMNO>`:
+
+| Llamada | Respuesta esperada |
+|---|---|
+| `GET /api/alumno/rutina` | `200` con la versión 1 de la rutina |
+| `GET /api/alumno/plan-alimentacion` | `200` con la versión 1 del plan |
+
+En la corrida de verificación, la rutina se pudo leer antes de aceptar el consentimiento (el plan se leyó después de aceptarlo).
+
+## Comprobaciones de aislamiento
+
+Útiles si en la demo te preguntan por la seguridad de los datos:
+
+| Quién | Llamada | Respuesta |
+|---|---|---|
+| Sin token | `GET /api/alumnos` | `401` |
+| Alumno | `GET /api/alumnos/<ALUMNO_ID>/rutina` (ruta de coach) | `403` |
+| Otro coach, con su propio login | `GET /api/alumnos/<ALUMNO_ID>/rutina` | `404 NO_ENCONTRADO` |
+| Otro coach, con su propio login | `GET /api/alumnos/<ALUMNO_ID>` | `404 NO_ENCONTRADO` |
+
+## Empezar de cero
+
+Para repetir la demo con una base vacía, borrá el volumen de la base que usás para la demo. Con el compose del repo, y si lo levantaste con un nombre de proyecto propio:
+
+```bash
+docker compose -p <nombre-del-proyecto> down -v
+```
+
+`-v` borra el volumen y con él todos los datos de esa base. No lo uses sobre una base con datos que quieras conservar.
