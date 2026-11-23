@@ -793,4 +793,71 @@ class InicioAlumnoViewModelTest {
         assertEquals(2, sesiones.llamadasLogout)
         assertTrue(viewModel.uiState.value.cerrandoSesion)
     }
+
+    @Test
+    fun `el aviso de sin conexion sigue a la red en vivo y volver la red no repite una descarga que ya salio bien`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel = crearViewModel()
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.sinConexion)
+
+            conectividad.conectado = false
+            runCurrent()
+            assertTrue(viewModel.uiState.value.sinConexion)
+
+            conectividad.conectado = true
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.sinConexion)
+            assertEquals(1, rutinas.sincronizaciones)
+        }
+
+    @Test
+    fun `si el ultimo intento fallo por falta de conexion al volver la red se vuelve a sincronizar y el aviso se va`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            conectividad.conectado = false
+            rutinas.alSincronizar = { Result.failure(ErrorDeRutinaAlumno.SinConexion()) }
+            val viewModel = crearViewModel()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.sinConexion)
+            assertEquals(1, rutinas.sincronizaciones)
+
+            rutinas.alSincronizar = { Result.success(Unit) }
+            conectividad.conectado = true
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.sinConexion)
+            assertEquals(2, rutinas.sincronizaciones)
+        }
+
+    @Test
+    fun `con red pero sin llegar al servidor el aviso sigue hasta que un intento sale bien`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            rutinas.alSincronizar = { Result.failure(ErrorDeRutinaAlumno.SinConexion()) }
+            val viewModel = crearViewModel()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.sinConexion)
+
+            rutinas.alSincronizar = { Result.success(Unit) }
+            viewModel.onReintentar()
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.sinConexion)
+        }
+
+    @Test
+    fun `un intento que arranco sin red se cancela y se reintenta cuando vuelve la red`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            conectividad.conectado = false
+            rutinas.alSincronizar = { awaitCancellation() }
+            val viewModel = crearViewModel()
+            runCurrent()
+            assertTrue(viewModel.uiState.value.sinConexion)
+
+            rutinas.alSincronizar = { Result.success(Unit) }
+            conectividad.conectado = true
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.sinConexion)
+            assertEquals(2, rutinas.sincronizaciones)
+        }
 }

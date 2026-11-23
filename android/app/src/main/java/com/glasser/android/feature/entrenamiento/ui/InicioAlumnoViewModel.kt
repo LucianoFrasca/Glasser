@@ -72,7 +72,9 @@ internal const val TOPE_DE_DESCARGA_MS = 10_000L
  *
  * También concentra el cierre de sesión provisorio de Hoy. El logout nunca se bloquea y conserva los
  * registros sin enviar (D-57); la navegación a Login la dispara el cambio de sesión, no este
- * ViewModel. La conectividad se consulta al abrir el diálogo de cierre, no al crear el ViewModel (D-64).
+ * ViewModel. La conectividad se consulta al abrir el diálogo de cierre, no al crear el ViewModel (D-64), y además
+ * se sigue en vivo para el aviso de sin conexión de Hoy: aparece al perder la red y, al recuperarla, se vuelve a
+ * sincronizar para que el aviso no quede pegado al último intento (D-186).
  */
 @HiltViewModel
 class InicioAlumnoViewModel @Inject constructor(
@@ -119,17 +121,24 @@ class InicioAlumnoViewModel @Inject constructor(
 
     private val envio: Flow<Pair<EstadoDeEnvio, Boolean>> = combine(estadoDeEnvio, pendienteVisible, ::Pair)
 
+    /** La red del celular en vivo. Compartida para registrar un solo callback y no perder ningún cambio. */
+    private val hayRed: Flow<Boolean> = conectividad.observarConexion()
+        .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+
+    private val sincronizacionYRed: Flow<Pair<Sincronizacion, Boolean>> = combine(sincronizacion, hayRed, ::Pair)
+
     private val estadoDeLaRutina: Flow<InicioAlumnoUiState> = combine(
         rutinaRepository.observar(),
         sesionRepository.sesionActual().map { it?.primerNombre },
         envio,
-        sincronizacion,
+        sincronizacionYRed,
         cierreDeSesion,
-    ) { rutina, nombre, (envioActual, visible), sync, cierre ->
+    ) { rutina, nombre, (envioActual, visible), (sync, conRed), cierre ->
         InicioAlumnoUiState(
             nombre = nombre,
             rutina = estadoDeRutina(rutina?.takeIf { it.dias.isNotEmpty() }, sync),
-            sinConexion = sync.resultado == Resultado.SIN_CONEXION,
+            // Sin red ahora, o el último intento no llegó al servidor: el aviso sigue hasta que un intento salga bien.
+            sinConexion = !conRed || sync.resultado == Resultado.SIN_CONEXION,
             revisando = sync.enCurso && sync.resultado != null,
             envio = envioActual,
             pendienteVisible = visible,
@@ -182,6 +191,32 @@ class InicioAlumnoViewModel @Inject constructor(
         // El catálogo para reemplazar o sumar ejercicios en la sesión (D-97): se refresca en segundo plano, sin
         // estado en la pantalla. Si falla (sin red), se busca en el que ya está en el celular.
         viewModelScope.launch { catalogo.sincronizar() }
+        viewModelScope.launch {
+            var habiaRed: Boolean? = null
+            hayRed.collect { hay ->
+                if (hay && habiaRed == false) alRecuperarLaRed()
+                habiaRed = hay
+            }
+        }
+    }
+
+    /**
+     * Volvió la red: lo que falló o quedó a medio hacer sin conexión se reintenta, así el aviso refleja la
+     * situación de ahora y no la del último intento. Un intento en curso se cancela porque arrancó sin red y
+     * terminaría marcando sin conexión cuando ya la hay. Los registros del alumno no pasan por acá: los envía
+     * la cola de salida (WorkManager).
+     */
+    private fun alRecuperarLaRed() {
+        val sync = sincronizacion.value
+        if (sync.enCurso || sync.resultado == Resultado.SIN_CONEXION) {
+            trabajoDeSincronizacion?.cancel()
+            sincronizar(avisarSiNoHayConexion = false)
+        }
+        val refresco = refrescoDeRacha.value
+        if (refresco == RefrescoDeRacha.EN_CURSO || refresco == RefrescoDeRacha.SIN_CONEXION) {
+            trabajoDeRacha?.cancel()
+            refrescarRacha(reloj())
+        }
     }
 
     /**

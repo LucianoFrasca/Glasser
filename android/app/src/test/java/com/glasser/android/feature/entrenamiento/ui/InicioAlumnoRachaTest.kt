@@ -35,6 +35,7 @@ class InicioAlumnoRachaTest {
     private val engagement = FakeEngagementAlumnoRepository()
     private val entrenamientos = FakeEntrenamientoRepository()
     private var ahora = Instant.parse("2026-11-03T12:00:00Z")
+    private val conectividad = FakeConectividad()
 
     private fun crearViewModel() = InicioAlumnoViewModel(
         FakeRutinaAlumnoRepository(),
@@ -42,7 +43,7 @@ class InicioAlumnoRachaTest {
         FakeSesionRepository(
             sesionInicial = Sesion(id = "a-1", nombre = "Tomás Medina", email = "t@mail.com", rol = Rol.ALUMNO, coachId = "c-1"),
         ),
-        FakeConectividad(),
+        conectividad,
         FakeEjercicioRepository(),
         engagement,
     ) { ahora }
@@ -177,5 +178,26 @@ class InicioAlumnoRachaTest {
             advanceTimeBy(RETARDO_DE_PENDIENTE_EN_HOY.toMillis() + 1)
             runCurrent()
             assertTrue((viewModel.uiState.value.racha as RachaUiState.Contenido).hayPendientes)
+        }
+
+    @Test
+    fun `si la racha no se pudo actualizar sin conexion al volver la red se pide de nuevo y el aviso se va`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            conectividad.conectado = false
+            engagement.racha.value = rachaDePrueba()
+            engagement.alRefrescarRacha = { Result.failure(ErrorDeEngagement.SinConexion()) }
+            val viewModel = crearViewModel()
+            viewModel.onHoyVisible()
+            runCurrent()
+            assertEquals(
+                RachaUiState.Contenido(rachaDePrueba(), Actualizacion.SinConexion),
+                viewModel.uiState.value.racha,
+            )
+
+            engagement.alRefrescarRacha = { Result.success(Unit) }
+            conectividad.conectado = true
+            runCurrent()
+
+            assertEquals(RachaUiState.Contenido(rachaDePrueba()), viewModel.uiState.value.racha)
         }
 }

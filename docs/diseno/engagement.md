@@ -19,7 +19,7 @@ Contratos que consume la UI (ver pedido de la parte): `GET /api/alumno/engagemen
 
 ### 0.2 Qué sale de Room y qué de la red
 - **Alumno (racha y Tu semana):** la UI lee de Room (regla 1). La racha y los resúmenes semanales se **cachean** en Room con su marca `actualizadoEn` (cuándo se bajaron). La red solo los actualiza. Se pinta al instante con lo que haya.
-- **Refresco de la racha:** al abrir Hoy (cada `ON_RESUME` de Hoy, con antirrebote de 60 s para no martillar al ir y volver de Entrenar) y **cuando la cola de salida se vacía** (el sincronizador avisa; la racha se vuelve a pedir). No hay polling ni monitor de red en vivo (igual que Hoy y Entrenar).
+- **Refresco de la racha:** al abrir Hoy (cada `ON_RESUME` de Hoy, con antirrebote de 60 s para no martillar al ir y volver de Entrenar) y **cuando la cola de salida se vacía** (el sincronizador avisa; la racha se vuelve a pedir). No hay polling. Hoy sí sigue la red en vivo (D-186): si la racha no pudo actualizarse sin conexión, se vuelve a pedir al volver la red.
 - **Coach (Tablero, Alertas, Resumen del alumno):** de solo lectura salvo "Marcar vista". Se muestra la **última copia local** si existe (igual que `alumnos.md` 0.3) y se refresca al abrir. "Marcar vista" es una **llamada directa en línea** (no pasa por Room ni por la outbox: la regla 2 es del alumno).
 - El tablero **genera** las alertas al leerse (D-159): abrirlo es lo que las crea. Por eso se refresca siempre al abrir, no solo con la caché.
 
