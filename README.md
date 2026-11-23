@@ -133,7 +133,7 @@ cd android && ./gradlew connectedDebugAndroidTest     # con emulador abierto
 - Tests unitarios en Android con JUnit, MockK y Turbine, tests de UI con Compose UI Test y tests de servicios e integración en el backend con JUnit 5, Mockito y Testcontainers.
 - Revisiones de seguridad por parte, y rate limiting en login, refresh y escrituras (D-182 y D-185).
 - Nunca se loguean tokens, contraseñas ni datos de salud.
-- Accesibilidad: áreas táctiles de al menos 48 dp, contraste WCAG AA, compatibilidad con TalkBack y con el escalado de fuente.
+- Accesibilidad: las áreas táctiles de al menos 48 dp y el escalado de fuente al 200 % están verificados con tests de Compose, y el contraste WCAG AA con un test unitario sobre los colores del tema. La compatibilidad con TalkBack es un criterio de diseño, sin probar en dispositivo (D-151 a D-155).
 - Textos en español rioplatense con voseo.
 
 ## Limitaciones conocidas
@@ -169,4 +169,4 @@ El diseño en Figma, los diagramas de flujo de pantallas y de infraestructura y 
 | Manuel Oliver | Android, datos y sincronización: Room, Retrofit, repositorios, outbox, WorkManager y tests de dominio y datos |
 | Luciano Frasca | Android, UI y UX: Compose, sistema de diseño, navegación, ViewModels, cámara y tests instrumentados |
 
-**Forma de trabajo:** `main` estable, ramas `feature/...` y `fix/...`, commits con Conventional Commits y pull request revisado por alguien distinto del autor. El desarrollo avanza por partes chicas que compilan, tienen tests y se pueden revisar.
+**Forma de trabajo:** `main` estable, ramas `feature/...` y `fix/...`, commits con Conventional Commits y todo cambio entra por pull request. El desarrollo avanza por partes chicas que compilan, tienen tests y se pueden revisar.
