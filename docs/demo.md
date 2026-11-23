@@ -206,7 +206,7 @@ Respuesta esperada: `200` con `usuario.rol: "ALUMNO"`, `coachId: null` y el `alu
 { "acepto": true }
 ```
 
-Respuesta esperada: `200` con el alumno en `estado: "ACTIVO"` y `consentimientoEn`. En la app, el alumno ve esta pantalla al entrar por primera vez. Cuando el alumno acepta, el consentimiento habilita que su coach vea las restricciones de salud (D-25).
+Respuesta esperada: `200` con el alumno en `estado: "ACTIVO"` y `consentimientoEn`. En la app, el destino que sigue al login del alumno es la pantalla de Consentimiento (`GlasserNavHost.kt:129`, `Rol.ALUMNO -> Consentimiento`). Cuando el alumno acepta, el consentimiento habilita que su coach vea las restricciones de salud (D-25).
 
 ## 9. Comprobar lo asignado, como alumno
 
@@ -221,14 +221,16 @@ En la corrida de verificación, la rutina se pudo leer antes de aceptar el conse
 
 ## Comprobaciones de aislamiento
 
-Útiles si en la demo te preguntan por la seguridad de los datos:
+Útiles si en la demo te preguntan por la seguridad de los datos.
+
+Para las dos últimas filas hace falta un segundo coach: repetí el paso 1 con otro email (por ejemplo `otro.coach@ejemplo.com`) y el paso 2 con ese email. Su `accessToken` es `<TOKEN_OTRO_COACH>`.
 
 | Quién | Llamada | Respuesta |
 |---|---|---|
 | Sin token | `GET /api/alumnos` | `401` |
-| Alumno | `GET /api/alumnos/<ALUMNO_ID>/rutina` (ruta de coach) | `403` |
-| Otro coach, con su propio login | `GET /api/alumnos/<ALUMNO_ID>/rutina` | `404 NO_ENCONTRADO` |
-| Otro coach, con su propio login | `GET /api/alumnos/<ALUMNO_ID>` | `404 NO_ENCONTRADO` |
+| Alumno (`<TOKEN_ALUMNO>`) | `GET /api/alumnos/<ALUMNO_ID>/rutina` (ruta de coach) | `403` |
+| Otro coach (`<TOKEN_OTRO_COACH>`) | `GET /api/alumnos/<ALUMNO_ID>/rutina` | `404 NO_ENCONTRADO` |
+| Otro coach (`<TOKEN_OTRO_COACH>`) | `GET /api/alumnos/<ALUMNO_ID>` | `404 NO_ENCONTRADO` |
 
 ## Empezar de cero
 
