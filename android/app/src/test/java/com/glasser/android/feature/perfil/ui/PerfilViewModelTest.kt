@@ -1,7 +1,6 @@
 package com.glasser.android.feature.perfil.ui
 
 import app.cash.turbine.test
-import com.glasser.android.feature.auth.domain.AvisoDeCuentaEliminada
 import com.glasser.android.feature.auth.domain.Rol
 import com.glasser.android.feature.auth.domain.Sesion
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
@@ -44,10 +43,9 @@ class PerfilViewModelTest {
         ),
     )
     private val conectividad = FakeConectividad()
-    private val aviso = AvisoDeCuentaEliminada()
 
     // El ViewModel se crea dentro del runTest para que el dispatcher ya esté instalado.
-    private fun crearViewModel() = PerfilViewModel(perfil, entrenamientos, sesiones, conectividad, aviso)
+    private fun crearViewModel() = PerfilViewModel(perfil, entrenamientos, sesiones, conectividad)
 
     private fun estadoDeEnvio(series: Int = 0, otras: Boolean = false) =
         EstadoDeEnvio(seriesSinEnviar = series, hayOtrasOperacionesSinEnviar = otras, seriesRechazadas = 0)
@@ -230,18 +228,14 @@ class PerfilViewModelTest {
     }
 
     @Test
-    fun `eliminar con exito cierra el dialogo y deja el aviso para Login`() = runTest(mainDispatcherRule.dispatcher) {
+    fun `eliminar con exito cierra el dialogo`() = runTest(mainDispatcherRule.dispatcher) {
         val viewModel = crearViewModel()
         advanceUntilIdle()
 
-        aviso.avisos.test {
-            viewModel.onEliminarCuenta()
-            viewModel.onConfirmarEliminacion()
-            advanceUntilIdle()
+        viewModel.onEliminarCuenta()
+        viewModel.onConfirmarEliminacion()
+        advanceUntilIdle()
 
-            assertEquals(Unit, awaitItem())
-            expectNoEvents()
-        }
         assertEquals(EstadoDeEliminacion.Cerrada, viewModel.uiState.value.eliminacion)
         assertEquals(1, perfil.eliminaciones)
     }
@@ -269,19 +263,16 @@ class PerfilViewModelTest {
         }
 
     @Test
-    fun `si eliminar falla el dialogo sigue abierto con el error y no hay aviso para Login`() =
+    fun `si eliminar falla el dialogo sigue abierto con el error`() =
         runTest(mainDispatcherRule.dispatcher) {
             perfil.alEliminar = { Result.failure(ErrorDePerfil.Servidor()) }
             val viewModel = crearViewModel()
             advanceUntilIdle()
 
-            aviso.avisos.test {
-                viewModel.onEliminarCuenta()
-                viewModel.onConfirmarEliminacion()
-                advanceUntilIdle()
+            viewModel.onEliminarCuenta()
+            viewModel.onConfirmarEliminacion()
+            advanceUntilIdle()
 
-                expectNoEvents()
-            }
             assertEquals(
                 EstadoDeEliminacion.Abierta(sinConexion = false, error = ErrorAlEliminar.Otro),
                 viewModel.uiState.value.eliminacion,
@@ -483,7 +474,7 @@ class PerfilViewModelTest {
 
     @Test
     fun `sin sesion no hay nombre ni email`() = runTest(mainDispatcherRule.dispatcher) {
-        val sinSesion = PerfilViewModel(perfil, entrenamientos, FakeSesionRepository(), conectividad, aviso)
+        val sinSesion = PerfilViewModel(perfil, entrenamientos, FakeSesionRepository(), conectividad)
         advanceUntilIdle()
 
         assertNull(sinSesion.uiState.value.nombre)

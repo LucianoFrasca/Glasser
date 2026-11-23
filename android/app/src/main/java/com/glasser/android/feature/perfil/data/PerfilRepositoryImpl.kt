@@ -1,5 +1,6 @@
 package com.glasser.android.feature.perfil.data
 
+import com.glasser.android.feature.auth.domain.AvisoDeCuentaEliminada
 import com.glasser.android.core.common.IoDispatcher
 import com.glasser.android.core.datastore.SesionActual
 import com.glasser.android.feature.auth.data.LimpiezaAlEliminarCuenta
@@ -33,6 +34,7 @@ class PerfilRepositoryImpl @Inject constructor(
     private val sesion: SesionActual,
     private val archivos: ArchivosDeExportacion,
     private val limpieza: LimpiezaAlEliminarCuenta,
+    private val aviso: AvisoDeCuentaEliminada,
     private val reloj: () -> Instant,
     @IoDispatcher private val io: CoroutineDispatcher,
 ) : PerfilRepository {
@@ -68,6 +70,9 @@ class PerfilRepositoryImpl @Inject constructor(
         } catch (_: IOException) {
             return@withContext fallo(ErrorDePerfil.SinConexion())
         }
+        // Antes de cerrar la sesión: al cerrarla la navegación vuelve a Login y el ViewModel de Perfil se cancela,
+        // así que avisar después podría no llegar nunca.
+        aviso.avisar()
         limpieza.limpiar(alumnoId)
         Result.success(Unit)
     }

@@ -178,20 +178,6 @@ internal fun DialogoEliminarCuenta(
                 if (estado.sinConexion) {
                     Parrafo(stringResource(R.string.perfil_eliminar_sin_conexion_aviso), colors.textSecondary)
                 }
-                if (estado.eliminando) {
-                    EliminandoLaCuenta()
-                } else if (estado.error != null) {
-                    GlassErrorBanner(
-                        message = stringResource(
-                            when (estado.error) {
-                                ErrorAlEliminar.SinConexion -> R.string.perfil_eliminar_sin_conexion
-                                ErrorAlEliminar.Otro -> R.string.perfil_eliminar_error
-                            },
-                        ),
-                        assertive = true,
-                        icon = if (estado.error == ErrorAlEliminar.SinConexion) R.drawable.ic_cloud_off else R.drawable.ic_alert,
-                    )
-                }
             }
         },
         acciones = {
@@ -214,18 +200,44 @@ internal fun DialogoEliminarCuenta(
                     modifier = Modifier.semantics { contentDescription = descripcion },
                 )
             }
-            if (botonesApilados) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(GlassSpacing.s),
-                ) {
-                    confirmar()
-                    cancelar()
+            // El estado va acá y no en el contenido: el contenido scrollea y con fuente grande el aviso quedaba
+            // fuera de pantalla, así que el alumno tocaba "Eliminar" y no veía que pasaba algo.
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(GlassSpacing.m),
+            ) {
+                if (estado.eliminando) {
+                    EliminandoLaCuenta()
+                } else if (estado.error != null) {
+                    GlassErrorBanner(
+                        message = stringResource(
+                            when (estado.error) {
+                                ErrorAlEliminar.SinConexion -> R.string.perfil_eliminar_sin_conexion
+                                ErrorAlEliminar.Otro -> R.string.perfil_eliminar_error
+                            },
+                        ),
+                        assertive = true,
+                        icon = if (estado.error == ErrorAlEliminar.SinConexion) R.drawable.ic_cloud_off else R.drawable.ic_alert,
+                    )
                 }
-            } else {
-                cancelar()
-                confirmar()
+                if (botonesApilados) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(GlassSpacing.s),
+                    ) {
+                        confirmar()
+                        cancelar()
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(GlassSpacing.s, Alignment.End),
+                    ) {
+                        cancelar()
+                        confirmar()
+                    }
+                }
             }
         },
     )

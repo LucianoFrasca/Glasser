@@ -2,7 +2,6 @@ package com.glasser.android.feature.perfil.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.glasser.android.feature.auth.domain.AvisoDeCuentaEliminada
 import com.glasser.android.feature.auth.domain.Conectividad
 import com.glasser.android.feature.auth.domain.SesionRepository
 import com.glasser.android.feature.entrenamiento.domain.EntrenamientoRepository
@@ -28,10 +27,10 @@ import kotlinx.coroutines.launch
  * operaciones en línea, fuera de la cola de salida: se chequea la red al tocar y, sin ella, no se hace el pedido.
  * Cada una admite un solo intento a la vez.
  *
- * Eliminar solo borra lo local cuando el backend lo confirma, y eso lo hace el repositorio: al terminar bien la
- * sesión cambia y la navegación vuelve a Login sola; este ViewModel solo deja el aviso para Login
- * ([AvisoDeCuentaEliminada]). Cerrar sesión no se bloquea y conserva los registros sin enviar (D-57). La
- * conectividad se consulta al abrir cada diálogo, no al crear el ViewModel (D-64).
+ * Eliminar solo borra lo local cuando el backend lo confirma, y eso lo hace el repositorio, que también deja el
+ * aviso para Login: al terminar bien la sesión cambia y la navegación vuelve a Login sola, y este ViewModel
+ * deja de existir. Cerrar sesión no se bloquea y conserva los registros sin enviar (D-57). La conectividad se
+ * consulta al abrir cada diálogo, no al crear el ViewModel (D-64).
  */
 @HiltViewModel
 class PerfilViewModel @Inject constructor(
@@ -39,7 +38,6 @@ class PerfilViewModel @Inject constructor(
     entrenamientoRepository: EntrenamientoRepository,
     private val sesionRepository: SesionRepository,
     private val conectividad: Conectividad,
-    private val avisoDeCuentaEliminada: AvisoDeCuentaEliminada,
 ) : ViewModel() {
 
     private val exportacion = MutableStateFlow<EstadoDeExportacion>(EstadoDeExportacion.Reposo)
@@ -126,7 +124,6 @@ class PerfilViewModel @Inject constructor(
             }
             resultado.fold(
                 onSuccess = {
-                    avisoDeCuentaEliminada.avisar()
                     eliminacion.value = EstadoDeEliminacion.Cerrada
                 },
                 onFailure = { error ->

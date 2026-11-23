@@ -1,6 +1,8 @@
 package com.glasser.android.feature.perfil.data
 
+import app.cash.turbine.test
 import com.glasser.android.core.datastore.SesionActualDataStore
+import com.glasser.android.feature.auth.domain.AvisoDeCuentaEliminada
 import com.glasser.android.feature.perfil.domain.ErrorDePerfil
 import com.glasser.android.testutil.CelularConCuentaDeAlumno
 import com.glasser.android.testutil.FakePerfilApi
@@ -40,12 +42,14 @@ class PerfilRepositoryImplTest {
     private val celular by lazy { CelularConCuentaDeAlumno(carpeta.root, scope, dispatcher) }
     private val api = FakePerfilApi()
     private val ahora = Instant.parse("2026-11-23T15:00:00Z")
+    private val aviso = AvisoDeCuentaEliminada()
     private val repositorio by lazy {
         PerfilRepositoryImpl(
             api = api,
             sesion = SesionActualDataStore(celular.sesionLocal),
             archivos = celular.exportaciones,
             limpieza = celular.limpieza,
+            aviso = aviso,
             reloj = { ahora },
             io = dispatcher,
         )
@@ -125,6 +129,31 @@ class PerfilRepositoryImplTest {
         assertEquals(1, api.eliminaciones)
         assertNull(celular.sesionLocal.leer())
         assertFalse(celular.quedaAlgoDelAlumno())
+    }
+
+    @Test
+    fun `eliminar con exito deja el aviso para Login y cierra la sesion`() = runTest(dispatcher) {
+        celular.cargar()
+        aviso.avisos.test {
+            val resultado = repositorio.eliminarCuenta()
+
+            assertTrue(resultado.isSuccess)
+            assertEquals(Unit, awaitItem())
+            expectNoEvents()
+        }
+        assertNull(celular.sesionLocal.leer())
+    }
+
+    @Test
+    fun `si eliminar falla no hay aviso para Login`() = runTest(dispatcher) {
+        celular.cargar()
+        api.alEliminar = { throw errorHttp(503) }
+
+        aviso.avisos.test {
+            repositorio.eliminarCuenta()
+
+            expectNoEvents()
+        }
     }
 
     @Test
