@@ -2497,3 +2497,10 @@ Formato: `D-NN — Título` · Estado · Decisión o propuesta · Motivo.
 - Al pasar de sin red a con red: si el último intento fue sin conexión, o hay uno en curso, se cancela y se vuelve a sincronizar la rutina (un intento que arrancó sin red terminaría marcando sin conexión con la red ya de vuelta); y si el refresco de la racha estaba en curso o falló por falta de conexión, se vuelve a pedir. Con red desde el arranque, o con un intento que ya salió bien, no se repite nada. Los registros del alumno no cambian: los envía la cola de salida con WorkManager.
 - Alcance: solo Hoy. Entrenar, Progreso y las pantallas del coach siguen sin monitor en vivo (D-147, `engagement.md` 0.2, `progreso.md` 6.1); pueden pasar a usar `observarConexion` más adelante si hace falta.
 - Sin test automático de `ConectividadAndroid`: es un adaptador fino del framework. La lógica que decide qué hacer con cada cambio está cubierta en `InicioAlumnoViewModelTest` e `InicioAlumnoRachaTest` con `FakeConectividad`.
+
+**D-187 — El APK de release incluye solo las ABI de celulares reales (cumple RNF-22; ajusta D-184)**
+- Estado: CERRADA (2026-11-23).
+- Problema: el APK universal sin firmar pesaba 25.643.571 bytes (25,6 MB) y RNF-22 pide menos de 25 MB. Casi todo el peso eran las librerías nativas de ML Kit y CameraX, que se empaquetan una vez por cada ABI.
+- Decisión: el tipo `release` filtra con `ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }`. Se quitan `x86` y `x86_64`, que solo existen en emuladores. El build `debug` conserva todas las ABI.
+- Medición con la misma URL de prueba: **13.386.074 bytes (13,4 MB)**; `unzip -l` muestra solo `lib/arm64-v8a` y `lib/armeabi-v7a`. Verificado con `assembleRelease`; no se probó la instalación del release en un dispositivo.
+- Costo asumido: un emulador x86 o x86_64 no corre el release. Se prueba con `debug`, y los emuladores de Mac con Apple Silicon y los de Google actuales son arm64. El AAB para Play no cambia de criterio: Play ya entrega por ABI.

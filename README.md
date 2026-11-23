@@ -132,7 +132,7 @@ Están registradas y justificadas en [docs/decisiones.md](docs/decisiones.md). L
 
 - **Sin notificaciones push (D-05).** RF-04 pide avisar al coach cuando aparece una alerta nueva. Hoy la alerta se ve al abrir el tablero. Un push requiere un servicio externo (por ejemplo FCM) que no estaba en la preentrega.
 - **Exportar y eliminar datos (RNF-29).** No hay endpoint ni pantalla. Hoy se pide al coach, que es un proceso manual.
-- **Tamaño del APK (RNF-22).** El APK universal sin firmar pesa 25,6 MB y el objetivo es menos de 25 MB, por las librerías nativas de ML Kit y CameraX para todas las ABI (D-184). Lo que descarga cada dispositivo desde Play es menor.
+- **Sin emuladores x86 en release (D-187).** El APK de release lleva solo arm64 y armeabi-v7a para cumplir RNF-22 (13,4 MB); los emuladores x86 usan el build debug.
 - **Rendimiento sin medir.** No hay macrobenchmark: el arranque en frío (RNF-01) no está medido.
 - **Aviso de red en vivo solo en Hoy (D-186).** Entrenar, Progreso y el coach revisan la conectividad al abrir la pantalla.
 - **Rate limiting en memoria (D-182).** Los contadores viven en cada instancia del backend.

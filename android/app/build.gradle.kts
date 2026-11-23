@@ -36,6 +36,11 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrlRelease.get()}\"")
+            // RNF-22: las librerías nativas de ML Kit y CameraX pesan por cada ABI. Los celulares reales son
+            // arm64 o armeabi-v7a; x86 y x86_64 son solo de emuladores y se prueban con el build debug (D-187).
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
         }
     }
 
