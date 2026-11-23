@@ -90,15 +90,6 @@
     <!-- Galería: navegación inferior (parte 10a) -->
     <string name="gallery_section_bottom_nav">Navegación inferior</string>
 
-    <!-- Auth: pantalla transitoria post-login (docs/diseno/auth.md) -->
-    <string name="auth_session_title">Sesión iniciada</string>
-    <string name="auth_session_greeting">Hola, %1$s</string>
-    <string name="auth_session_role_coach">Coach</string>
-    <string name="auth_session_role_alumno">Alumno</string>
-    <string name="auth_session_sin_datos">No pudimos leer tu usuario.</string>
-    <string name="auth_session_nota_provisoria">Esta pantalla es provisoria. En la próxima parte vas a ver tu panel de alumnos.</string>
-    <string name="auth_session_logout_button">cerrar sesión</string>
-
     <!-- Alumnos: Pantalla 1 — Listado (docs/diseno/alumnos.md §2.8) -->
     <string name="alumnos_listado_titulo">Alumnos</string>
     <string name="alumnos_listado_agregar_cd">Agregar alumno</string>
