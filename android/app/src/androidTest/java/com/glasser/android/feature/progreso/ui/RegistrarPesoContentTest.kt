@@ -127,6 +127,7 @@ class RegistrarPesoContentTest {
                         onIrAHoy = {},
                         onIrAEntrenar = {},
                         onIrANutricion = {},
+                        onIrAPerfil = {},
                         onRegistrarPeso = { registrando = true },
                         onSacarFoto = {},
                         onVerTodas = {},

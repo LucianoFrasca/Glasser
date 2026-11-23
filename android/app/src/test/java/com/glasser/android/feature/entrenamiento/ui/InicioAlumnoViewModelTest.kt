@@ -629,170 +629,18 @@ class InicioAlumnoViewModelTest {
     }
 
     @Test
-    fun `cerrar sesion pregunta primero y cancelar no la cierra`() = runTest(mainDispatcherRule.dispatcher) {
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-
-        viewModel.onCerrarSesion()
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.confirmandoCierre)
-        assertEquals(0, sesiones.llamadasLogout)
-
-        viewModel.onCancelarCierreDeSesion()
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.confirmandoCierre)
-        assertEquals(0, sesiones.llamadasLogout)
-    }
-
-    @Test
-    fun `confirmar cierra la sesion una sola vez aunque se toque dos veces`() = runTest(mainDispatcherRule.dispatcher) {
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-
-        viewModel.onCerrarSesion()
-        viewModel.onConfirmarCierreDeSesion()
-        viewModel.onConfirmarCierreDeSesion()
-        advanceUntilIdle()
-
-        assertEquals(1, sesiones.llamadasLogout)
-        assertFalse(viewModel.uiState.value.confirmandoCierre)
-        assertTrue(viewModel.uiState.value.cerrandoSesion)
-    }
-
-    @Test
-    fun `confirmar sin haber preguntado no cierra la sesion`() = runTest(mainDispatcherRule.dispatcher) {
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-
-        viewModel.onConfirmarCierreDeSesion()
-        advanceUntilIdle()
-
-        assertEquals(0, sesiones.llamadasLogout)
-    }
-
-    @Test
-    fun `cerrar sesion con registros sin enviar no se bloquea`() = runTest(mainDispatcherRule.dispatcher) {
-        entrenamientos.ponerEstadoDeEnvio(estadoDeEnvio(series = 3))
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-
-        viewModel.onCerrarSesion()
-        viewModel.onConfirmarCierreDeSesion()
-        advanceUntilIdle()
-
-        assertEquals(1, sesiones.llamadasLogout)
-    }
-
-    @Test
-    fun `el dialogo de cierre cuenta todo lo pendiente aunque la fila de Hoy todavia no lo muestre`() =
+    fun `el estado de envio cuenta todo lo pendiente aunque la fila de Hoy todavia no lo muestre`() =
         runTest(mainDispatcherRule.dispatcher) {
             val viewModel = crearViewModel()
             advanceUntilIdle()
 
             entrenamientos.ponerEstadoDeEnvio(estadoDeEnvio(series = 2, rechazadas = 1))
             runCurrent()
-            viewModel.onCerrarSesion()
-            runCurrent()
 
             val estado = viewModel.uiState.value
-            assertTrue(estado.confirmandoCierre)
             assertEquals(2, estado.envio.seriesSinEnviar)
             assertEquals(0, estado.indicadorDeEnvio.seriesSinEnviar)
         }
-
-    @Test
-    fun `el dialogo de cierre sabe si hay un entrenamiento en curso`() = runTest(mainDispatcherRule.dispatcher) {
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-        assertNull(viewModel.uiState.value.entrenamiento)
-
-        entrenamientos.ponerSesion(sesionDePrueba(id = "e1", ejercicios = listOf(ejercicioDeSesionDePrueba("er1"))))
-        advanceUntilIdle()
-        viewModel.onCerrarSesion()
-        advanceUntilIdle()
-
-        assertTrue(viewModel.uiState.value.confirmandoCierre)
-        assertEquals("e1", viewModel.uiState.value.entrenamiento?.id)
-    }
-
-    @Test
-    fun `la conectividad se consulta al abrir el dialogo y no al crear el ViewModel`() = runTest(mainDispatcherRule.dispatcher) {
-        conectividad.conectado = false
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-        assertEquals(0, conectividad.consultas)
-        assertFalse(viewModel.uiState.value.cierreSinConexion)
-
-        viewModel.onCerrarSesion()
-        advanceUntilIdle()
-
-        assertEquals(1, conectividad.consultas)
-        assertTrue(viewModel.uiState.value.confirmandoCierre)
-        assertTrue(viewModel.uiState.value.cierreSinConexion)
-    }
-
-    @Test
-    fun `el aviso de falta de conexion cambia si la conectividad cambia entre aperturas`() = runTest(mainDispatcherRule.dispatcher) {
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-
-        viewModel.onCerrarSesion()
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.cierreSinConexion)
-        viewModel.onCancelarCierreDeSesion()
-
-        conectividad.conectado = false
-        viewModel.onCerrarSesion()
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.cierreSinConexion)
-        viewModel.onCancelarCierreDeSesion()
-
-        conectividad.conectado = true
-        viewModel.onCerrarSesion()
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.cierreSinConexion)
-        assertEquals(3, conectividad.consultas)
-    }
-
-    @Test
-    fun `con el dialogo abierto un segundo pedido no vuelve a consultar ni cambia el aviso`() = runTest(mainDispatcherRule.dispatcher) {
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-
-        viewModel.onCerrarSesion()
-        conectividad.conectado = false
-        viewModel.onCerrarSesion()
-        advanceUntilIdle()
-
-        assertEquals(1, conectividad.consultas)
-        assertFalse(viewModel.uiState.value.cierreSinConexion)
-    }
-
-    @Test
-    fun `si el logout falla el boton vuelve a estar disponible y se avisa`() = runTest(mainDispatcherRule.dispatcher) {
-        sesiones.alLogout = { throw IllegalStateException("sin disco") }
-        val viewModel = crearViewModel()
-        advanceUntilIdle()
-
-        viewModel.errorAlCerrarSesion.test {
-            viewModel.onCerrarSesion()
-            viewModel.onConfirmarCierreDeSesion()
-            advanceUntilIdle()
-
-            awaitItem()
-            expectNoEvents()
-        }
-        assertFalse(viewModel.uiState.value.cerrandoSesion)
-        assertFalse(viewModel.uiState.value.confirmandoCierre)
-
-        // Se puede volver a intentar.
-        sesiones.alLogout = {}
-        viewModel.onCerrarSesion()
-        viewModel.onConfirmarCierreDeSesion()
-        advanceUntilIdle()
-        assertEquals(2, sesiones.llamadasLogout)
-        assertTrue(viewModel.uiState.value.cerrandoSesion)
-    }
 
     @Test
     fun `el aviso de sin conexion sigue a la red en vivo y volver la red no repite una descarga que ya salio bien`() =

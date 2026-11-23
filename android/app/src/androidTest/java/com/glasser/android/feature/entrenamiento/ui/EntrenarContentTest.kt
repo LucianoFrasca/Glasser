@@ -82,6 +82,7 @@ class EntrenarContentTest {
                     onIrAHoy = onIrAHoy,
                     onIrANutricion = onIrANutricion,
                     onIrAProgreso = {},
+                    onIrAPerfil = {},
                     onEmpezar = onEmpezar,
                     onContinuar = onContinuar,
                     onReintentar = onReintentar,
@@ -251,8 +252,8 @@ class EntrenarContentTest {
         var fueAHoy = 0
         mostrar(conRutina, onIrAHoy = { fueAHoy++ })
 
-        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 4").assertIsSelected()
-        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 4").performClick()
+        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 5").assertIsSelected()
+        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 5").performClick()
 
         assertEquals(1, fueAHoy)
     }
@@ -270,6 +271,7 @@ class EntrenarContentTest {
                             onIrAHoy = {},
                             onIrANutricion = {},
                             onIrAProgreso = {},
+                            onIrAPerfil = {},
                             onEmpezar = {},
                             onContinuar = { llamados += it },
                             onReintentar = {},

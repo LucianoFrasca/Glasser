@@ -1,5 +1,6 @@
 package com.glasser.android.core.designsystem.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,7 @@ import com.glasser.android.core.designsystem.GlasserTheme
  * ícono de aviso. Un rojo fuerte no llega a 4,5:1 como texto sobre el violeta, así que nunca se
  * escribe texto en el color `error`. [compact] es la variante que va debajo de un campo.
  * Con [assertive] el aviso interrumpe a TalkBack (un error que aparece mientras se tipea); por defecto es `Polite`.
+ * [icon] es decorativo; cambia el de aviso por otro cuando el motivo lo pide (por ejemplo, sin conexión).
  */
 @Composable
 fun GlassErrorBanner(
@@ -43,6 +45,7 @@ fun GlassErrorBanner(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     assertive: Boolean = false,
+    @DrawableRes icon: Int = R.drawable.ic_alert,
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -57,7 +60,7 @@ fun GlassErrorBanner(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Decorativo: el texto ya dice el error.
-        GlassIcon(icon = R.drawable.ic_alert, tint = scheme.onErrorContainer, size = 20.dp)
+        GlassIcon(icon = icon, tint = scheme.onErrorContainer, size = 20.dp)
         Spacer(Modifier.width(8.dp))
         Text(
             text = message,

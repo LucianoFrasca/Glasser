@@ -21,7 +21,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -67,14 +66,11 @@ internal const val TOPE_DE_DESCARGA_MS = 10_000L
  *
  * El estado de envío sale de [EntrenamientoRepository.observarEstadoDeEnvio]: series sin enviar, otras
  * operaciones sin enviar y series rechazadas. La fila de "sin enviar" de Hoy aparece con retraso
- * ([RETARDO_DE_PENDIENTE_EN_HOY]) para que con señal no parpadee; el diálogo de cierre de sesión cuenta todo
+ * ([RETARDO_DE_PENDIENTE_EN_HOY]) para que con señal no parpadee; el estado de envío en sí cuenta todo
  * lo pendiente, también lo retenido para deshacer, y los rechazos se muestran sin retraso.
  *
- * También concentra el cierre de sesión provisorio de Hoy. El logout nunca se bloquea y conserva los
- * registros sin enviar (D-57); la navegación a Login la dispara el cambio de sesión, no este
- * ViewModel. La conectividad se consulta al abrir el diálogo de cierre, no al crear el ViewModel (D-64), y además
- * se sigue en vivo para el aviso de sin conexión de Hoy: aparece al perder la red y, al recuperarla, se vuelve a
- * sincronizar para que el aviso no quede pegado al último intento (D-186).
+ * La conectividad se sigue en vivo para el aviso de sin conexión de Hoy: aparece al perder la red y, al recuperarla,
+ * se vuelve a sincronizar para que el aviso no quede pegado al último intento (D-186).
  */
 @HiltViewModel
 class InicioAlumnoViewModel @Inject constructor(
@@ -88,7 +84,6 @@ class InicioAlumnoViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val sincronizacion = MutableStateFlow(Sincronizacion())
-    private val cierreDeSesion = MutableStateFlow<CierreDeSesion>(CierreDeSesion.NoPedido)
     private val empezando = MutableStateFlow(false)
     private var trabajoDeSincronizacion: Job? = null
     private val refrescoDeRacha = MutableStateFlow(RefrescoDeRacha.SIN_INTENTAR)
@@ -99,11 +94,6 @@ class InicioAlumnoViewModel @Inject constructor(
 
     /** Una sola vez por cada intento pedido por el alumno que falla por falta de conexión. */
     val sinConexionAlRevisar: Flow<Unit> = _sinConexionAlRevisar.receiveAsFlow()
-
-    private val _errorAlCerrarSesion = Channel<Unit>(Channel.BUFFERED)
-
-    /** Una sola vez por cada cierre de sesión que falló: el botón vuelve a estar disponible. */
-    val errorAlCerrarSesion: Flow<Unit> = _errorAlCerrarSesion.receiveAsFlow()
 
     private val _eventosDeInicio = Channel<EventoDeInicio>(Channel.BUFFERED)
 
@@ -132,8 +122,7 @@ class InicioAlumnoViewModel @Inject constructor(
         sesionRepository.sesionActual().map { it?.primerNombre },
         envio,
         sincronizacionYRed,
-        cierreDeSesion,
-    ) { rutina, nombre, (envioActual, visible), (sync, conRed), cierre ->
+    ) { rutina, nombre, (envioActual, visible), (sync, conRed) ->
         InicioAlumnoUiState(
             nombre = nombre,
             rutina = estadoDeRutina(rutina?.takeIf { it.dias.isNotEmpty() }, sync),
@@ -142,9 +131,6 @@ class InicioAlumnoViewModel @Inject constructor(
             revisando = sync.enCurso && sync.resultado != null,
             envio = envioActual,
             pendienteVisible = visible,
-            confirmandoCierre = cierre is CierreDeSesion.Preguntando,
-            cierreSinConexion = (cierre as? CierreDeSesion.Preguntando)?.sinConexion == true,
-            cerrandoSesion = cierre == CierreDeSesion.Cerrando,
         )
     }
 
@@ -263,32 +249,6 @@ class InicioAlumnoViewModel @Inject constructor(
         }
     }
 
-    /** Abre el diálogo de confirmación; ahí mismo se consulta si hay conexión (D-64). */
-    fun onCerrarSesion() {
-        if (cierreDeSesion.value != CierreDeSesion.NoPedido) return
-        cierreDeSesion.value = CierreDeSesion.Preguntando(sinConexion = !conectividad.hayConexion())
-    }
-
-    fun onCancelarCierreDeSesion() {
-        cierreDeSesion.update { if (it is CierreDeSesion.Preguntando) CierreDeSesion.NoPedido else it }
-    }
-
-    fun onConfirmarCierreDeSesion() {
-        if (cierreDeSesion.value !is CierreDeSesion.Preguntando) return
-        cierreDeSesion.value = CierreDeSesion.Cerrando
-        viewModelScope.launch {
-            try {
-                sesionRepository.logout()
-            } catch (cancelacion: CancellationException) {
-                throw cancelacion
-            } catch (_: Exception) {
-                // Si el logout falla, el botón tiene que volver a estar disponible y el alumno tiene que enterarse.
-                cierreDeSesion.value = CierreDeSesion.NoPedido
-                _errorAlCerrarSesion.send(Unit)
-            }
-        }
-    }
-
     private fun refrescarRacha(ahora: Instant) {
         if (trabajoDeRacha?.isActive == true) return
         ultimoRefrescoDeRacha = ahora
@@ -357,15 +317,6 @@ class InicioAlumnoViewModel @Inject constructor(
     private enum class Resultado { EXITOSA, SIN_CONEXION, ERROR }
 
     private enum class RefrescoDeRacha { SIN_INTENTAR, EN_CURSO, EXITOSO, SIN_CONEXION, ERROR }
-
-    private sealed interface CierreDeSesion {
-        data object NoPedido : CierreDeSesion
-
-        /** @property sinConexion no había conexión en el momento de abrir el diálogo. */
-        data class Preguntando(val sinConexion: Boolean) : CierreDeSesion
-
-        data object Cerrando : CierreDeSesion
-    }
 
     /**
      * @property resultado resultado del último intento terminado, `null` si todavía no terminó ninguno.

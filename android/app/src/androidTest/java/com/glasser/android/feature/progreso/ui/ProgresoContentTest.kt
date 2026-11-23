@@ -95,6 +95,7 @@ class ProgresoContentTest {
                         onIrAHoy = onIrAHoy,
                         onIrAEntrenar = {},
                         onIrANutricion = {},
+                        onIrAPerfil = {},
                         onRegistrarPeso = onRegistrarPeso,
                         onSacarFoto = onSacarFoto,
                         onVerTodas = onVerTodas,
@@ -442,8 +443,8 @@ class ProgresoContentTest {
         var fueAHoy = 0
         mostrar(conDatos, onIrAHoy = { fueAHoy++ })
 
-        rule.onNodeWithContentDescription("Progreso, pestaña 4 de 4").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 4").performClick()
+        rule.onNodeWithContentDescription("Progreso, pestaña 4 de 5").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 5").performClick()
 
         assertEquals(1, fueAHoy)
     }

@@ -12,14 +12,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -35,13 +31,10 @@ import com.glasser.android.core.designsystem.GlassSpacing
 import com.glasser.android.core.designsystem.GlasserTheme
 import com.glasser.android.core.designsystem.components.GlassCard
 import com.glasser.android.core.designsystem.components.GlassCardVariant
-import com.glasser.android.core.designsystem.components.GlassDialog
 import com.glasser.android.core.designsystem.components.GlassErrorBanner
 import com.glasser.android.core.designsystem.components.GlassIcon
 import com.glasser.android.core.designsystem.components.GlassPrimaryButton
 import com.glasser.android.core.designsystem.components.GlassScreen
-import com.glasser.android.core.designsystem.components.GlassTextButton
-import com.glasser.android.core.designsystem.components.GlassTextButtonTone
 import com.glasser.android.core.designsystem.components.GlassTopBar
 import com.glasser.android.feature.engagement.ui.StreakCard
 import com.glasser.android.feature.entrenamiento.domain.EstadoDeEnvio
@@ -58,8 +51,7 @@ import java.util.Locale
 
 /**
  * Desde esta escala de fuente la acción primaria pasa dentro del scroll para que las barras no se coman la
- * pantalla (Hoy y Resumen) y, en Hoy, "Cerrar sesión" sale de la barra superior y pasa al final del contenido
- * (3.9): la barra mide primero la acción y al título "Hoy" no le queda ancho.
+ * pantalla (Hoy y Resumen).
  */
 internal const val ESCALA_DE_FUENTE_GRANDE = 1.5f
 
@@ -70,8 +62,8 @@ private const val EJERCICIOS_VISIBLES = 3
 private val FORMATO_DE_HORA: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
 /**
- * Pantalla Hoy del alumno: qué día le toca, "Empezá" o "Continuar", el estado de sincronización y,
- * provisoriamente hasta que exista Perfil, el cierre de sesión. [onIrAEntrenar] cambia de pestaña;
+ * Pantalla Hoy del alumno: qué día le toca, "Empezá" o "Continuar" y el estado de sincronización. [onIrAEntrenar],
+ * [onIrANutricion], [onIrAProgreso] y [onIrAPerfil] cambian de pestaña;
  * [onSesionIniciada] abre la sesión recién creada y [onContinuar] la que quedó en curso.
  */
 @Composable
@@ -79,6 +71,7 @@ fun HoyScreen(
     onIrAEntrenar: () -> Unit,
     onIrANutricion: () -> Unit,
     onIrAProgreso: () -> Unit,
+    onIrAPerfil: () -> Unit,
     onIrATuSemana: () -> Unit,
     onSesionIniciada: (entrenamientoId: String, ejercicioRutinaId: String) -> Unit,
     onContinuar: (entrenamientoId: String) -> Unit,
@@ -101,11 +94,6 @@ fun HoyScreen(
         mensaje = stringResource(R.string.entrenamiento_snackbar_sin_conexion),
         snackbarHostState = snackbarHostState,
     )
-    AvisoPorSnackbar(
-        eventos = viewModel.errorAlCerrarSesion,
-        mensaje = stringResource(R.string.entrenamiento_logout_error),
-        snackbarHostState = snackbarHostState,
-    )
     AvisosDeInicio(
         eventos = viewModel.eventosDeInicio,
         snackbarHostState = snackbarHostState,
@@ -119,14 +107,12 @@ fun HoyScreen(
         onIrAEntrenar = onIrAEntrenar,
         onIrANutricion = onIrANutricion,
         onIrAProgreso = onIrAProgreso,
+        onIrAPerfil = onIrAPerfil,
         onVerSemana = onIrATuSemana,
         onReintentarRacha = viewModel::onReintentarRacha,
         onEmpezar = viewModel::onEmpezar,
         onContinuar = onContinuar,
         onReintentar = viewModel::onReintentar,
-        onCerrarSesion = viewModel::onCerrarSesion,
-        onCancelarCierreDeSesion = viewModel::onCancelarCierreDeSesion,
-        onConfirmarCierreDeSesion = viewModel::onConfirmarCierreDeSesion,
     )
 }
 
@@ -138,15 +124,13 @@ fun HoyContent(
     onIrAEntrenar: () -> Unit,
     onIrANutricion: () -> Unit,
     onIrAProgreso: () -> Unit,
+    onIrAPerfil: () -> Unit,
     onVerSemana: () -> Unit = {},
     onReintentarRacha: () -> Unit = {},
     ahora: Instant = Instant.now(),
     onEmpezar: (diaRutinaId: String) -> Unit,
     onContinuar: (entrenamientoId: String) -> Unit,
     onReintentar: () -> Unit,
-    onCerrarSesion: () -> Unit,
-    onCancelarCierreDeSesion: () -> Unit,
-    onConfirmarCierreDeSesion: () -> Unit,
 ) {
     val colors = GlasserTheme.colors
     val fuenteGrande = LocalDensity.current.fontScale >= ESCALA_DE_FUENTE_GRANDE
@@ -157,18 +141,10 @@ fun HoyContent(
     val boton: @Composable () -> Unit = {
         BotonDeSesion(state = state, onEmpezar = onEmpezar, onContinuar = onContinuar)
     }
-    val accionDeBarra: (@Composable () -> Unit)? = if (fuenteGrande) {
-        null
-    } else {
-        { BotonCerrarSesion(enabled = !state.cerrandoSesion, onClick = onCerrarSesion) }
-    }
 
     GlassScreen(
         topBar = {
-            GlassTopBar(
-                title = stringResource(R.string.entrenamiento_hoy_titulo),
-                action = accionDeBarra,
-            )
+            GlassTopBar(title = stringResource(R.string.entrenamiento_hoy_titulo))
         },
         bottomBar = {
             Column {
@@ -180,6 +156,7 @@ fun HoyContent(
                     onIrAEntrenar = onIrAEntrenar,
                     onIrANutricion = onIrANutricion,
                     onIrAProgreso = onIrAProgreso,
+                    onIrAPerfil = onIrAPerfil,
                 )
             }
         },
@@ -224,18 +201,12 @@ fun HoyContent(
                 TarjetaDeComidasDeHoy(comidas = it, onClick = onIrANutricion)
             }
             if (fuenteGrande) {
-                // Con fuente grande el botón y "Cerrar sesión" pasan dentro del scroll, para que las barras no se coman la pantalla.
+                // Con fuente grande el botón pasa dentro del scroll, para que las barras no se coman la pantalla.
                 // "Empezá" va antes de la racha: la tarjeta es alta y, con fuente grande, lo empujaría una pantalla abajo.
                 Spacer(Modifier.height(GlassSpacing.l))
                 boton()
                 Spacer(Modifier.height(GlassSpacing.m))
                 StreakCard(estado = state.racha, ahora = ahora, onVerSemana = onVerSemana, onReintentar = onReintentarRacha)
-                Spacer(Modifier.height(GlassSpacing.l))
-                BotonCerrarSesion(
-                    enabled = !state.cerrandoSesion,
-                    onClick = onCerrarSesion,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
             } else {
                 Spacer(Modifier.height(GlassSpacing.m))
                 StreakCard(estado = state.racha, ahora = ahora, onVerSemana = onVerSemana, onReintentar = onReintentarRacha)
@@ -253,34 +224,10 @@ fun HoyContent(
                 alFinal = {
                     Spacer(Modifier.height(GlassSpacing.l))
                     StreakCard(estado = state.racha, ahora = ahora, onVerSemana = onVerSemana, onReintentar = onReintentarRacha)
-                    if (fuenteGrande) {
-                        Spacer(Modifier.height(GlassSpacing.l))
-                        BotonCerrarSesion(enabled = !state.cerrandoSesion, onClick = onCerrarSesion)
-                    }
                 },
             )
         }
     }
-
-    if (state.confirmandoCierre) {
-        DialogoCerrarSesion(
-            envio = state.envio,
-            hayEntrenamientoEnCurso = state.entrenamiento != null,
-            sinConexion = state.cierreSinConexion,
-            onCancelar = onCancelarCierreDeSesion,
-            onConfirmar = onConfirmarCierreDeSesion,
-        )
-    }
-}
-
-@Composable
-private fun BotonCerrarSesion(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    GlassTextButton(
-        text = stringResource(R.string.entrenamiento_hoy_cerrar_sesion),
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-    )
 }
 
 /**
@@ -486,70 +433,6 @@ private fun TarjetaDelDia(dia: DiaDeRutina, posicion: Int) {
     }
 }
 
-/**
- * Confirmación de cierre de sesión (0.7). Siempre se pregunta, porque volver a entrar necesita red. El cuerpo
- * se arma con los párrafos que apliquen, en el orden de la spec: siempre, sin conexión, entrenamiento en
- * curso y lo pendiente (con la cantidad de registros, o solo operaciones de la sesión). No hay opción de
- * descartar: los registros sin enviar quedan en el celular. "Cancelar" es la salida segura y recibe el foco
- * inicial.
- */
-@Composable
-private fun DialogoCerrarSesion(
-    envio: EstadoDeEnvio,
-    hayEntrenamientoEnCurso: Boolean,
-    sinConexion: Boolean,
-    onCancelar: () -> Unit,
-    onConfirmar: () -> Unit,
-) {
-    val colors = GlasserTheme.colors
-    val foco = remember { FocusRequester() }
-    GlassDialog(
-        onDismiss = onCancelar,
-        titulo = stringResource(R.string.entrenamiento_logout_titulo),
-        contenido = {
-            Column(verticalArrangement = Arrangement.spacedBy(GlassSpacing.m)) {
-                Parrafo(stringResource(R.string.entrenamiento_logout_siempre), colors.textSecondary)
-                if (sinConexion) {
-                    Parrafo(stringResource(R.string.entrenamiento_logout_sin_conexion), colors.textSecondary)
-                }
-                if (hayEntrenamientoEnCurso) {
-                    Parrafo(stringResource(R.string.entrenamiento_logout_en_curso), colors.textSecondary)
-                }
-                if (envio.registrosSinEnviar > 0) {
-                    Parrafo(
-                        pluralStringResource(
-                            R.plurals.entrenamiento_logout_series_pendientes,
-                            envio.registrosSinEnviar,
-                            envio.registrosSinEnviar,
-                        ),
-                        colors.textSecondary,
-                    )
-                } else if (envio.hayOtrasOperacionesSinEnviar) {
-                    Parrafo(stringResource(R.string.entrenamiento_logout_otras_pendientes), colors.textSecondary)
-                }
-            }
-        },
-        acciones = {
-            LaunchedEffect(Unit) { foco.requestFocus() }
-            GlassTextButton(
-                text = stringResource(R.string.entrenamiento_logout_cancelar),
-                onClick = onCancelar,
-                tone = GlassTextButtonTone.Accent,
-                modifier = Modifier.focusRequester(foco),
-            )
-            GlassTextButton(
-                text = stringResource(R.string.entrenamiento_logout_confirmar),
-                onClick = onConfirmar,
-            )
-        },
-    )
-}
-
-@Composable
-private fun Parrafo(texto: String, color: Color) {
-    Text(text = texto, style = MaterialTheme.typography.bodyMedium, color = color)
-}
-
 @Preview(name = "Hoy — con rutina", widthDp = 360, heightDp = 640)
 @Composable
 private fun HoyConRutinaPreview() {
@@ -564,12 +447,10 @@ private fun HoyConRutinaPreview() {
             onIrAEntrenar = {},
             onIrANutricion = {},
             onIrAProgreso = {},
+            onIrAPerfil = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},
-            onCerrarSesion = {},
-            onCancelarCierreDeSesion = {},
-            onConfirmarCierreDeSesion = {},
         )
     }
 }
@@ -591,12 +472,10 @@ private fun HoySinRutinaPreview() {
             onIrAEntrenar = {},
             onIrANutricion = {},
             onIrAProgreso = {},
+            onIrAPerfil = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},
-            onCerrarSesion = {},
-            onCancelarCierreDeSesion = {},
-            onConfirmarCierreDeSesion = {},
         )
     }
 }
@@ -615,12 +494,10 @@ private fun HoyConRutinaFuenteGrandePreview() {
             onIrAEntrenar = {},
             onIrANutricion = {},
             onIrAProgreso = {},
+            onIrAPerfil = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},
-            onCerrarSesion = {},
-            onCancelarCierreDeSesion = {},
-            onConfirmarCierreDeSesion = {},
         )
     }
 }
@@ -636,12 +513,10 @@ private fun HoySinRutinaFuenteGrandePreview() {
             onIrAEntrenar = {},
             onIrANutricion = {},
             onIrAProgreso = {},
+            onIrAPerfil = {},
             onEmpezar = {},
             onContinuar = {},
             onReintentar = {},
-            onCerrarSesion = {},
-            onCancelarCierreDeSesion = {},
-            onConfirmarCierreDeSesion = {},
         )
     }
 }

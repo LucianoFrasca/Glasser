@@ -50,6 +50,7 @@ import com.glasser.android.feature.nutricion.ui.RegistrarComidaViewModel
 import com.glasser.android.feature.nutricion.ui.NutricionScreen
 import com.glasser.android.feature.nutricion.ui.NutricionViewModel
 import com.glasser.android.feature.nutricion.ui.RegistrarComidaScreen
+import com.glasser.android.feature.perfil.ui.PerfilScreen
 import com.glasser.android.feature.progreso.ui.AvisoDeProgreso
 import com.glasser.android.feature.progreso.ui.FotoAmpliadaScreen
 import com.glasser.android.feature.progreso.ui.FotosScreen
@@ -378,6 +379,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                     onIrAEntrenar = { navController.navigate(AlumnoEntrenar) { launchSingleTop = true } },
                     onIrANutricion = { navController.navigate(AlumnoNutricion) { launchSingleTop = true } },
                     onIrAProgreso = { navController.navigate(AlumnoProgreso) { launchSingleTop = true } },
+                    onIrAPerfil = { navController.navigate(AlumnoPerfil) { launchSingleTop = true } },
                     onIrATuSemana = { navController.navigate(AlumnoTuSemana) { launchSingleTop = true } },
                     onSesionIniciada = navController::abrirSesionConRegistro,
                     onContinuar = navController::abrirSesion,
@@ -391,6 +393,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                     onIrAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
                     onIrANutricion = { navController.cambiarAPestana(AlumnoNutricion) },
                     onIrAProgreso = { navController.cambiarAPestana(AlumnoProgreso) },
+                    onIrAPerfil = { navController.cambiarAPestana(AlumnoPerfil) },
                     onSesionIniciada = navController::abrirSesionConRegistro,
                     onContinuar = navController::abrirSesion,
                     viewModel = hiltViewModel(navController.alumnoGraphEntry(entry)),
@@ -402,6 +405,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                     onIrAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
                     onIrAEntrenar = { navController.cambiarAPestana(AlumnoEntrenar) },
                     onIrAProgreso = { navController.cambiarAPestana(AlumnoProgreso) },
+                    onIrAPerfil = { navController.cambiarAPestana(AlumnoPerfil) },
                     onCambiar = { comidaId -> navController.navigate(AlumnoRegistrarComida(comidaId)) },
                     viewModel = hiltViewModel(navController.alumnoGraphEntry(entry)),
                 )
@@ -415,6 +419,7 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                     onIrAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
                     onIrAEntrenar = { navController.cambiarAPestana(AlumnoEntrenar) },
                     onIrANutricion = { navController.cambiarAPestana(AlumnoNutricion) },
+                    onIrAPerfil = { navController.cambiarAPestana(AlumnoPerfil) },
                     onRegistrarPeso = { dia -> navController.navigate(AlumnoRegistrarPeso(dia?.toString())) },
                     onSacarFoto = { navController.navigate(AlumnoNuevaFoto) },
                     onVerTodas = { navController.navigate(AlumnoFotosDeProgreso) },
@@ -422,6 +427,17 @@ fun GlasserNavHost(navController: NavHostController = rememberNavController()) {
                     onRevisarConsentimiento = { navController.navigate(Consentimiento) },
                     aviso = aviso?.let(AvisoDeProgreso::valueOf),
                     onAvisoMostrado = { entry.savedStateHandle[CLAVE_AVISO_DE_PROGRESO] = null },
+                    viewModel = hiltViewModel(entry),
+                )
+            }
+            // Perfil se apila sobre Hoy como las demás pestañas. Cerrar sesión y eliminar la cuenta cambian la sesión y la
+            // navegación raíz vuelve sola a Login.
+            composable<AlumnoPerfil> { entry ->
+                PerfilScreen(
+                    onIrAHoy = { navController.popBackStack(AlumnoHoy, inclusive = false) },
+                    onIrAEntrenar = { navController.cambiarAPestana(AlumnoEntrenar) },
+                    onIrANutricion = { navController.cambiarAPestana(AlumnoNutricion) },
+                    onIrAProgreso = { navController.cambiarAPestana(AlumnoProgreso) },
                     viewModel = hiltViewModel(entry),
                 )
             }

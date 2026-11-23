@@ -90,6 +90,7 @@ fun NutricionScreen(
     onIrAHoy: () -> Unit,
     onIrAEntrenar: () -> Unit,
     onIrAProgreso: () -> Unit,
+    onIrAPerfil: () -> Unit,
     onCambiar: (comidaPlanificadaId: String) -> Unit,
     viewModel: NutricionViewModel,
 ) {
@@ -139,6 +140,7 @@ fun NutricionScreen(
         onIrAHoy = onIrAHoy,
         onIrAEntrenar = onIrAEntrenar,
         onIrAProgreso = onIrAProgreso,
+        onIrAPerfil = onIrAPerfil,
         onComiLoAsignado = viewModel::onComiLoAsignado,
         onCambiar = onCambiar,
         onReintentar = viewModel::onReintentar,
@@ -152,6 +154,7 @@ fun NutricionContent(
     onIrAHoy: () -> Unit,
     onIrAEntrenar: () -> Unit,
     onIrAProgreso: () -> Unit,
+    onIrAPerfil: () -> Unit,
     onComiLoAsignado: (comidaPlanificadaId: String) -> Unit,
     onCambiar: (comidaPlanificadaId: String) -> Unit,
     onReintentar: () -> Unit,
@@ -176,6 +179,7 @@ fun NutricionContent(
                     onIrAHoy = onIrAHoy,
                     onIrAEntrenar = onIrAEntrenar,
                     onIrAProgreso = onIrAProgreso,
+                    onIrAPerfil = onIrAPerfil,
                     onIrANutricion = {},
                 )
             }
@@ -718,6 +722,7 @@ private fun NutricionConComidasPreview() {
             onIrAHoy = {},
             onIrAEntrenar = {},
             onIrAProgreso = {},
+            onIrAPerfil = {},
             onComiLoAsignado = {},
             onCambiar = {},
             onReintentar = {},
@@ -735,6 +740,7 @@ private fun NutricionSinPlanFuenteGrandePreview() {
             onIrAHoy = {},
             onIrAEntrenar = {},
             onIrAProgreso = {},
+            onIrAPerfil = {},
             onComiLoAsignado = {},
             onCambiar = {},
             onReintentar = {},

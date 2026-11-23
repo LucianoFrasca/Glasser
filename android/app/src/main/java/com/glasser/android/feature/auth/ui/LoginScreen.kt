@@ -4,12 +4,15 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +31,7 @@ import com.glasser.android.core.designsystem.components.GlassErrorBanner
 import com.glasser.android.core.designsystem.components.GlassPrimaryButton
 import com.glasser.android.core.designsystem.components.GlassScreen
 import com.glasser.android.core.designsystem.components.GlassTextField
+import com.glasser.android.feature.entrenamiento.ui.AvisoPorSnackbar
 
 /**
  * Pantalla de login (parte 5, `docs/diseno/auth.md`). Delega todo el estado en [LoginViewModel];
@@ -41,10 +45,18 @@ import com.glasser.android.core.designsystem.components.GlassTextField
 fun LoginScreen(
     onAbrirGaleriaDebug: (() -> Unit)? = null,
     viewModel: LoginViewModel = hiltViewModel(),
+    avisos: AvisosDeLoginViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    AvisoPorSnackbar(
+        eventos = avisos.cuentaEliminada,
+        mensaje = stringResource(R.string.perfil_eliminar_exito),
+        snackbarHostState = snackbarHostState,
+    )
     LoginContent(
         state = uiState,
+        snackbarHostState = snackbarHostState,
         onEmailChange = viewModel::onEmailChange,
         onPasswordChange = viewModel::onPasswordChange,
         onIngresarClick = viewModel::onIngresarClick,
@@ -60,24 +72,28 @@ fun LoginContent(
     onPasswordChange: (String) -> Unit,
     onIngresarClick: () -> Unit,
     onAbrirGaleriaDebug: (() -> Unit)? = null,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val colors = GlasserTheme.colors
 
     GlassScreen(
         bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = GlassSpacing.MaxContentWidth)
-                    .padding(horizontal = GlassSpacing.ScreenMargin, vertical = GlassSpacing.l),
-            ) {
-                GlassPrimaryButton(
-                    text = stringResource(R.string.auth_login_button),
-                    onClick = onIngresarClick,
-                    enabled = state.puedeEnviar,
-                    loading = state.loading,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            Column {
+                SnackbarHost(hostState = snackbarHostState)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = GlassSpacing.MaxContentWidth)
+                        .padding(horizontal = GlassSpacing.ScreenMargin, vertical = GlassSpacing.l),
+                ) {
+                    GlassPrimaryButton(
+                        text = stringResource(R.string.auth_login_button),
+                        onClick = onIngresarClick,
+                        enabled = state.puedeEnviar,
+                        loading = state.loading,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
     ) {

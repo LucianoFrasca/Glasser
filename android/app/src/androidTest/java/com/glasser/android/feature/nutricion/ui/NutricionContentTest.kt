@@ -103,6 +103,7 @@ class NutricionContentTest {
                         onIrAHoy = onIrAHoy,
                         onIrAEntrenar = onIrAEntrenar,
                         onIrAProgreso = {},
+                        onIrAPerfil = {},
                         onComiLoAsignado = onComiLoAsignado,
                         onCambiar = onCambiar,
                         onReintentar = onReintentar,
@@ -533,14 +534,14 @@ class NutricionContentTest {
     // region Barra inferior
 
     @Test
-    fun laBarraTieneCuatroPestanasYNutricionEstaSeleccionada() {
+    fun laBarraTieneCincoPestanasYNutricionEstaSeleccionada() {
         var hoy = 0
         var entrenar = 0
         mostrar(conComidas, onIrAHoy = { hoy++ }, onIrAEntrenar = { entrenar++ })
 
-        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 4").assertIsSelected()
-        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 4").assertAreaTactilDe48dp().performClick()
-        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 4").performClick()
+        rule.onNodeWithContentDescription("Nutrición, pestaña 3 de 5").assertIsSelected()
+        rule.onNodeWithContentDescription("Hoy, pestaña 1 de 5").assertAreaTactilDe48dp().performClick()
+        rule.onNodeWithContentDescription("Entrenar, pestaña 2 de 5").performClick()
 
         assertEquals(1, hoy)
         assertEquals(1, entrenar)
