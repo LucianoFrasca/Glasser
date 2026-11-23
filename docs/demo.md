@@ -17,8 +17,23 @@ Verificado el 2026-11-23 contra una base vacía con las migraciones V1 a V14. Lo
 
    Cuando en el log aparece `Started GlasserApplication`, el backend ya responde en `http://localhost:8080`.
 2. Si ya tenés un PostgreSQL local en el puerto 5432, el compose no puede usar ese puerto: cambialo con `DB_PORT` (por ejemplo `5433`) tanto para `docker compose up -d` como para `./mvnw spring-boot:run` (PowerShell: `$env:DB_PORT = "5433"`).
-3. Si ya levantaste este compose antes, vuelve a usar su volumen con los datos de esa corrida y la base no arranca vacía. Para empezar con una base vacía, seguí los pasos de "Empezar de cero" al final.
-4. Con `curl` en Windows, mandá el cuerpo desde un archivo UTF-8 con `--data-binary @archivo.json`. Con `-d` en la línea de comandos, un nombre con tilde ("Lucía") llega mal codificado y el backend responde `400 JSON_INVALIDO`.
+3. Si ya levantaste este compose antes, la base conserva los datos de esa corrida (el volumen de Docker no se borra al apagar el contenedor), así que no arranca vacía. Si querés empezar con una base vacía, hacé primero "Empezar de cero" (al final de este documento), que borra esos datos.
+4. Con `curl`, mandá siempre la cabecera `Content-Type: application/json` y el cuerpo desde un archivo UTF-8 con `--data-binary @archivo.json`:
+
+   ```bash
+   # Rutas públicas (pasos 1, 2 y 7)
+   curl -X POST http://localhost:8080/api/auth/login \
+     -H "Content-Type: application/json" \
+     --data-binary @login.json
+
+   # Rutas protegidas (el resto)
+   curl -X POST http://localhost:8080/api/alumnos \
+     -H "Authorization: Bearer <TOKEN_COACH>" \
+     -H "Content-Type: application/json" \
+     --data-binary @alumno.json
+   ```
+
+   Sin la cabecera `Content-Type`, el backend responde `500 ERROR_INTERNO`. Con `-d` en la línea de comandos de Windows, un nombre con tilde ("Lucía") llega mal codificado y responde `400 JSON_INVALIDO`: por eso el cuerpo va en un archivo.
 5. Los endpoints protegidos llevan `Authorization: Bearer <accessToken>`. El token dura 15 minutos (`expiraEnSegundos: 900`): si vence, volvé a hacer login.
 
 Variables que usan los pasos:
@@ -110,11 +125,22 @@ El catálogo de alimentos arranca **vacío**: las migraciones cargan 40 ejercici
 
 Los macros son los de la porción entera, no por 100 g. Repetí el paso con un segundo alimento, por ejemplo "Arroz integral cocido", porción "1 taza (180 g)", 216 kcal, 5 g de proteínas, 44,8 g de carbohidratos y 1,8 g de grasas.
 
-Respuesta esperada: `201` con `fuente: "MANUAL"` y una lista `porciones` con el `id` de la porción. Anotá `<ALIMENTO_ID>` y `<PORCION_ID>` de cada alimento.
+Respuesta esperada: `201` con `fuente: "MANUAL"` y una lista `porciones` con el `id` de la porción. De cada alimento anotá su `id` y el `id` de su porción, con estos nombres (los usa el paso 6):
+
+| Alimento | Su `id` | El `id` de su porción |
+|---|---|---|
+| Pechuga de pollo grillada | `<ALIMENTO_ID_POLLO>` | `<PORCION_ID_POLLO>` |
+| Arroz integral cocido | `<ALIMENTO_ID_ARROZ>` | `<PORCION_ID_ARROZ>` |
 
 ## 5. Crear la rutina
 
-Los ejercicios salen del catálogo. Buscá los ids con `GET /api/ejercicios?q=press` (paginado; también `grupoMuscularId`, `page` y `size`). Los nombres que usa este ejemplo existen en el catálogo cargado por la migración V4: "Press de banca plano con barra", "Remo a un brazo con mancuerna" y "Sentadilla libre con barra".
+Los ejercicios salen del catálogo cargado por la migración V4. Buscá cada id con `GET /api/ejercicios?q=<texto>` (paginado; también `grupoMuscularId`, `page` y `size`). La búsqueda devuelve todos los ejercicios cuyo nombre contiene el texto, así que **elegí el resultado por el nombre exacto**:
+
+| Búsqueda | Resultados | Elegí | Anotalo como |
+|---|---|---|---|
+| `q=press` | 4 | "Press de banca plano con barra" | `<ID_PRESS_DE_BANCA>` |
+| `q=remo` | 3 | "Remo a un brazo con mancuerna" | `<ID_REMO_A_UN_BRAZO>` |
+| `q=sentadilla` | 1 | "Sentadilla libre con barra" | `<ID_SENTADILLA>` |
 
 `PUT /api/alumnos/<ALUMNO_ID>/rutina` (rol COACH)
 
