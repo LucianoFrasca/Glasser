@@ -75,6 +75,6 @@ Con Docker abierto: los tests de integración levantan su propio PostgreSQL.
 - `GET /api/me` devuelve el usuario del token.
 
 ## Probar el login desde la app
-La base arranca vacía y no hay usuarios de prueba. Por ahora solo se registran coaches (los alumnos llegan en la parte 6):
+La base arranca vacía y no hay usuarios de prueba. Los coaches se registran por la API; los alumnos los da de alta un coach desde la app:
 1. Con la app corriendo, abrí Swagger UI y ejecutá `POST /api/auth/registro-coach` con `{"nombre": "...", "email": "...", "password": "..."}` (contraseña de 8 a 72 caracteres). Si responde `201`, el usuario quedó creado.
 2. Corré la app Android en el **emulador** e iniciá sesión con ese email y contraseña. El build debug apunta a `http://10.0.2.2:8080/`, que es esta PC vista desde el emulador; desde un celular físico esa dirección no llega.
