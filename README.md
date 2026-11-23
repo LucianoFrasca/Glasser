@@ -86,6 +86,15 @@ Detalle completo, incluido el modelo de datos de 32 entidades: [docs/arquitectur
 
 La justificación de cada decisión, y las que se tomaron después de la preentrega, están en [docs/decisiones.md](docs/decisiones.md).
 
+## Decisiones relevantes
+
+| ID | Decisión | Motivo |
+|---|---|---|
+| D-10 y D-55 | Offline first: lo que registra el alumno se guarda en Room y en una cola de salida (outbox), y cada registro lleva un UUID generado en el dispositivo que el backend usa como clave de idempotencia | Lo exigen el RNF-07 y la §14.4 de la preentrega |
+| D-38 y D-71 | Las rutinas y los planes de alimentación se versionan: cada guardado crea una versión nueva completa y la anterior queda cerrada, sin modificarse | Copiar la versión completa cuesta poco y deja cada versión autocontenida, y sin cascada el histórico no se pierde por un borrado accidental (D-38); los planes copian ese esquema para tener una sola forma de versionar (D-71) |
+| D-186 | El aviso "Sin conexión" de Hoy sigue la red en vivo con `ConnectivityManager`; el resto de las pantallas lo revisa al abrirse | Con la red de vuelta el aviso seguía hasta reabrir la app, aunque los registros ya se hubieran enviado |
+| D-188 | Eliminar la cuenta borra todo lo del alumno con una función SQL (`SECURITY DEFINER`) que deshabilita solo los triggers de inmutabilidad, sin tocar las migraciones anteriores | Resuelve cómo borrar históricos inmutables (D-38, D-156) y el alumno siempre puede exportar y borrar lo suyo (RNF-29) |
+
 ## Cómo ejecutarla
 
 ### Requisitos
