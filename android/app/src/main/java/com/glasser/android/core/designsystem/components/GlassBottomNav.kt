@@ -165,8 +165,8 @@ private fun GlassNavItem(
 @Composable
 private fun GlassBottomNavPreview() {
     val destinations = listOf(
-        GlassNavDestination(label = "Hoy", icon = R.drawable.ic_house),
-        GlassNavDestination(label = "Entrenar", icon = R.drawable.ic_dumbbell),
+        GlassNavDestination(label = stringResource(R.string.alumno_nav_hoy), icon = R.drawable.ic_house),
+        GlassNavDestination(label = stringResource(R.string.alumno_nav_entrenar), icon = R.drawable.ic_dumbbell),
     )
     GlassPreviewSurface {
         GlassBottomNav(destinations = destinations, selectedIndex = 0, onSelect = {})

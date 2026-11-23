@@ -182,10 +182,9 @@ fun ConfirmacionAltaContent(
 /**
  * Copia la contraseña al portapapeles marcándola como sensible en API >= 33 (Android 13)
  * para que no aparezca en el preview del portapapeles del sistema.
- * En API < 33 se copia igual, sin la marca (no hay alternativa disponible en la plataforma).
- *
- * Decisión: no registrada en docs/decisiones.md (pendiente para el orquestador).
- * Se usa ClipDescription.EXTRA_IS_SENSITIVE para ocultarla del tile de portapapeles en API >= 33.
+ * En API < 33 se copia igual, sin la marca (no hay alternativa disponible en la plataforma, D-33).
+ * La etiqueta del clip ("contraseña") solo describe el contenido para el sistema: no se dibuja en la
+ * app ni incluye el valor copiado.
  */
 private fun copiarAlPortapapeles(context: Context, password: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

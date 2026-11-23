@@ -138,7 +138,7 @@
     <string name="alumnos_confirmacion_label_password">Contraseña provisoria</string>
     <string name="alumnos_confirmacion_copiar">copiar contraseña</string>
     <string name="alumnos_confirmacion_compartir">compartir</string>
-    <string name="alumnos_confirmacion_listo">listo</string>
+    <string name="alumnos_confirmacion_listo">Listo</string>
     <string name="alumnos_confirmacion_copiado">Contraseña copiada.</string>
     <string name="alumnos_confirmacion_nota">Cuando %1$s inicie sesión le vamos a pedir que use esta contraseña.</string>
     <string name="alumnos_confirmacion_compartir_texto">Hola, %1$s. Te invito a usar Glasser. Entrá con tu email (%2$s) y esta contraseña: %3$s.</string>
