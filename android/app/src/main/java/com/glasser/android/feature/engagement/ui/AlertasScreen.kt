@@ -1,5 +1,6 @@
 package com.glasser.android.feature.engagement.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -249,7 +250,9 @@ private fun TarjetaDeAlertaAbierta(
                 .semantics(mergeDescendants = true) { contentDescription = descripcion },
         ) {
             // Violeta Info con ícono y texto: un aviso para mirar, no una falta ni un error (engagement.md 0.1).
-            GlassStatusChip(text = tipo, tone = GlassStatusTone.Info, icon = R.drawable.ic_alert)
+            // Cada tipo lleva su propio ícono: "sin actividad" (nada registrado) y "sin entrenar" (no hay
+            // entrenamientos, aunque pueda haber otros registros) no son lo mismo. El color no distingue solo.
+            GlassStatusChip(text = tipo, tone = GlassStatusTone.Info, icon = iconoDelTipo(alerta.tipo))
             Spacer(Modifier.height(GlassSpacing.s))
             Text(text = mensaje, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
             if (extra != null) {
@@ -309,6 +312,14 @@ private fun TarjetaDeAlertaVista(tarjeta: TarjetaDeAlerta) {
             Text(text = texto, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
         }
     }
+}
+
+/** Ícono del chip de cada tipo. Decorativo: el texto del chip ya dice el tipo. */
+@DrawableRes
+internal fun iconoDelTipo(tipo: TipoDeAlerta): Int = when (tipo) {
+    TipoDeAlerta.INACTIVIDAD -> R.drawable.ic_alert
+    TipoDeAlerta.SIN_ENTRENAR -> R.drawable.ic_dumbbell
+    TipoDeAlerta.RACHA_PERDIDA -> R.drawable.ic_flame
 }
 
 @Composable
