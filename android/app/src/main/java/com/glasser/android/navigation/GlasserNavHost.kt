@@ -74,10 +74,8 @@ import com.glasser.android.feature.rutinas.ui.SelectorEjerciciosScreen
  * primera emisión de `sesionActual()`; desde ahí, un único efecto reactivo decide Login o el
  * destino post-login y los mantiene sincronizados con la sesión.
  *
- * [PostLogin] ya no muestra [SessionPlaceholderScreen]: actúa como routing hub que, según el rol
- * del usuario, navega a [CoachTablero] (COACH) o [Consentimiento] (ALUMNO).
- *
- * [SessionPlaceholderScreen] sigue compilando (sus tests siguen pasando); ya no está en el grafo.
+ * [PostLogin] es un routing hub: según el rol del usuario, navega a [CoachTablero] (COACH) o
+ * [Consentimiento] (ALUMNO).
  *
  * [AlumnoSeleccionadoViewModel] se inyecta en el NavHost para compartirlo entre [ListadoAlumnos]
  * y [DetalleAlumno]: guarda el alumnoId seleccionado sin pasar argumentos por las rutas.
