@@ -69,7 +69,6 @@ fun ConsentimientoContent(
     }
 
     val colors = GlasserTheme.colors
-    val coachNombre = state.coachNombre ?: "tu coach"
 
     GlassScreen(
         topBar = {
@@ -110,7 +109,9 @@ fun ConsentimientoContent(
         }
 
         Text(
-            text = stringResource(R.string.alumnos_consentimiento_cuerpo, coachNombre),
+            text = state.coachNombre
+                ?.let { stringResource(R.string.alumnos_consentimiento_cuerpo, it) }
+                ?: stringResource(R.string.alumnos_consentimiento_cuerpo_sin_nombre),
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textPrimary,
         )
