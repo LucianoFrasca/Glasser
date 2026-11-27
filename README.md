@@ -64,7 +64,7 @@ PostgreSQL  +  almacenamiento de archivos (fotos de progreso)
 - **Versionado:** lo ejecutado apunta a la versión de la rutina o del plan con la que se hizo.
 - **Macros:** se guardan en la porción del alimento y el resto se calcula. En una comida libre los macros son `null`, no `0`.
 
-Detalle completo, incluido el modelo de datos de 32 entidades: [docs/arquitectura.md](docs/arquitectura.md).
+Detalle completo, incluido el modelo de datos de 28 entidades: [docs/arquitectura.md](docs/arquitectura.md).
 
 ## Tecnologías y por qué
 
