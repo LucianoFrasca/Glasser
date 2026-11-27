@@ -124,7 +124,7 @@ config/         SecurityConfig, OpenAPI, etc.
 - PostgreSQL. El esquema **solo se cambia con migraciones Flyway** (`V{n}__descripcion.sql`). Una migración ya aplicada nunca se edita.
 - `spring.jpa.hibernate.ddl-auto=validate`.
 
-## 5. Modelo de datos (32 entidades, 5 dominios)
+## 5. Modelo de datos (28 entidades, 5 dominios)
 
 - **Usuarios:** `Rol`, `Usuario`, `Coach` (1:1 con Usuario), `Alumno` (1:1 con Usuario, N:1 con Coach), `RestriccionAlumno`, `InvitacionAlumno`, `ConsentimientoUsuario` (solo alta), `CoachAlumno` (auditoría del vínculo).
 - **Entrenamiento:** `GrupoMuscular`, `Ejercicio` (catálogo), `Rutina` (contenedor 1:1 con Alumno), `VersionRutina` (la vigente es la que tiene `fecha_fin` en null), `DiaRutina`, `EjercicioRutina`, `EntrenamientoRealizado` (apunta a la **versión**), `SerieRealizada` (peso, repeticiones, RIR 0 a 5 opcional).
